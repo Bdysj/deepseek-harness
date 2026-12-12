@@ -2951,10 +2951,10 @@ export interface Config {
 
 - `inject`: `llm`
 - `refs`: `Api` (`@earendil-works/pi-ai`) · `CacheRetention` (`@earendil-works/pi-ai`) · `ChatTemplateKwargValue` (`@earendil-works/pi-ai`) · `Model` (`@earendil-works/pi-ai`) · `ModelThinkingLevel` (`@earendil-works/pi-ai`) · `OpenAICompletionsCompat` (`@earendil-works/pi-ai`) · [`RetryPolicyConfig`](../packages/llm/llm/src/index.ts) · `ThinkingBudgets` (`@earendil-works/pi-ai`) · `Transport` (`@earendil-works/pi-ai`) · `Volatile` (`@deepseek-ai/cordis`)
-- `source`: [`packages/llm/llm-pi-ai/src/config.ts:261`](../packages/llm/llm-pi-ai/src/config.ts)
+- `source`: [`packages/llm/llm-pi-ai/src/config.ts:284`](../packages/llm/llm-pi-ai/src/config.ts)
 
 ```ts config-catalog
-/** Plugin configuration: the provider routes this instance owns. */
+/** Plugin configuration: provider routes and their shared discovery budget. */
 export interface Config {
   /**
    * pi-ai provider routes, keyed by provider. An empty (or omitted) dict is
@@ -2962,6 +2962,8 @@ export interface Config {
    * and registers them the moment a settings section supplies profiles.
    */
   providers: Volatile<Record<string, PiAiProviderProfile>>
+  /** Live model listing budgets: 60000 ms overall, 5000 ms per GET, and five retries with 250 ms backoff capped at 4000 ms by default. */
+  modelDiscovery: Volatile<ModelDiscoveryPolicy>
 }
 
 /** Configuration for one pi-ai provider route; the `providers` dict key IS the route. */
@@ -3073,6 +3075,20 @@ export interface PiAiProviderProfile {
   requestImageMaxBytes?: number
   /** Provider-owned model-request retry policy; omission uses normal mode with five retries. */
   retryPolicy?: RetryPolicyConfig
+}
+
+/** Request and retry budgets for model discovery, independent of inference. */
+export interface ModelDiscoveryPolicy {
+  /** Maximum time to receive headers and read the body of one GET attempt. */
+  readonly timeoutMs: number
+  /** Maximum time for a live refresh, including pagination and retry delays. */
+  readonly totalTimeoutMs: number
+  /** Maximum additional attempts per page after a transient failure. */
+  readonly maxRetries: number
+  /** Initial exponential retry delay, in milliseconds. */
+  readonly initialDelayMs: number
+  /** Upper bound on the delay between retries, in milliseconds. */
+  readonly maxDelayMs: number
 }
 
 /** One configured model entry: an id plus the catalog fields it overrides. */

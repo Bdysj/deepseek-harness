@@ -759,18 +759,11 @@ interface ToolSchema {
 
 ```ts type-equiv
 /**
- * One interrogation of a provider endpoint that configuration has not stored
- * yet. Configuration surfaces send the draft a user is still editing, so the
- * request carries the endpoint and credential directly instead of naming a
- * route: a provider being added has no route to name.
+ * List candidate models for the settings draft without saving it. A new route
+ * can supply an endpoint and a one-shot credential without a provider name.
  */
 interface LlmModelDiscoveryRequest {
-  /**
-   * Route the draft is editing, when it edits an existing one. A route whose
-   * adapter already knows its models answers from that knowledge instead of
-   * asking the endpoint — the adapter's own registry is the better answer, and
-   * it costs no network call.
-   */
+  /** Provider route, if named. The adapter determines whether to use its catalog or the endpoint. */
   provider?: string
   /**
    * Endpoint to interrogate. Optional because a route the adapter already
@@ -1104,10 +1097,9 @@ registerConfigurableProviders(entries: readonly LlmConfigurableProvider[]): Dire
 registerModelDiscovery( settingsNs: string, discover: ( request: LlmModelDiscoveryRequest, signal?: AbortSignal, ) => Promise<readonly LlmDiscoveredModel[]>, ): () => void
 
 /**
- * Interrogate one provider endpoint for the models it advertises. The
- * request describes a draft, not a stored route, so nothing here reads or
- * writes settings or credentials — the caller owns both, and the reply is
- * candidate metadata a surface may offer for adoption.
+ * List candidate models for a provider draft without writing settings or
+ * credentials. The registered adapter chooses an installed catalog or a
+ * live listing and may resolve credentials bound to the listing endpoint.
  * @param settingsNs - namespace whose registered discovery serves this draft.
  * @param request - the endpoint, protocol, and one-shot credential to use.
  * @param signal - caller cancellation.

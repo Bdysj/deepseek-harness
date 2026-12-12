@@ -32,11 +32,16 @@ Switch the card to **Custom model API** for a relay, a company gateway, a self-h
 
 The Provider ID is permanent because requests, saved sessions, model defaults, and credential references use it. To rename a provider, add a new provider and delete the old one. The display name, base URL, protocol, credential, and models remain editable.
 
-### Discover models
+<a id="discover-models"></a>
+## Discover models
 
-Under **Models**, choose **Fetch available models** to ask the endpoint which models it serves. The request uses the base URL, protocol, and key currently in the form, or a saved provider's stored key, and the reply opens a searchable picker: models already in the list start ticked, so search, tick the models to add, untick the ones to remove, and choose **Update list**. Configured models the endpoint does not list stay. Nothing is stored until you save or create the provider.
+Under **Models**, choose **Fetch available models** to open a searchable list of candidates. For the built-in `openai` and `anthropic` providers, this action queries the current **Base URL**, or the provider's default if you leave it blank. Other built-in providers answer from the installed catalog. Custom providers query the current endpoint using the selected API protocol. Opening a card does not fetch a live list for a built-in provider.
 
-Discovery reads the listing formats common gateways publish, but not every endpoint answers in one of them, so treat it as a convenience rather than a guarantee: when it fails or lists nothing, add the model ids by hand and they work just the same. A built-in provider is always answered from the installed catalog, even when its base URL points at a gateway, so fetch through a custom provider to see what the gateway really serves.
+For an endpoint query, a key typed into the form takes precedence. Harness reuses credentials and deployment headers explicitly configured on the saved route only when the draft targets the same model-listing URL with the same API protocol. If you change the address or API protocol, or rely on automatic authentication for inference, enter the key for the listing endpoint if it requires one.
+
+Tick the models to add, untick listed models to remove, then choose **Update list** and save or create the provider. Existing model settings and models absent from the reply stay unless you edit them. If `openai` or `anthropic` still uses the installed model list, IDs that are not in that catalog start unchecked.
+
+A listing advertises models but does not test chat requests; it can include models meant for other endpoints, such as image generation. If the list is empty, unavailable, or incomplete, you can enter the model IDs manually. Set [image input](#image-input) or [reasoning effort](#reasoning-effort) when the model's capabilities are known but not supplied by the catalog.
 
 ## Select a model
 
@@ -56,6 +61,7 @@ The Models page exposes the API key, display name, base URL, API protocol, and e
 For the standard Web UI launch with `dsh web`, `<profile>` is `web`, so the path is `$DSH_HOME/profiles/web/cordis.patch.yml`. If you launch a custom profile, use the name selected at startup instead.
 :::
 
+<a id="image-input"></a>
 ### Image input
 
 In **Settings → Models**, edit the provider and expand the model's **Model options**. **Input types** occupies its own row below the capacity fields. Select **Image** for a model that accepts images, and save. **Text** starts selected for a new custom model with no inherited image capability. At least one type must remain selected; select Image before clearing Text for an image-only model.
@@ -131,6 +137,7 @@ A signed-in DeepSeek account lists its models from the account service, so the M
 
 A model that needs a newer DeepSeek Harness fails with `CLIENT_UPGRADE_REQUIRED`, which names the version to install. The [account provider reference](../../../packages/llm/llm-deepseek-account/README.md) owns the listing, fallback, and gating rules.
 
+<a id="reasoning-effort"></a>
 ### Reasoning effort
 
 The model picker offers an **Effort** menu for a model that declares reasoning levels. A built-in provider's models inherit their levels from the installed catalog, and DeepSeek's models keep the adapter's levels. A model you enter by hand declares none until you add them, so until then the Effort entry does not appear in the menu and the endpoint's own default decides whether the model thinks.
@@ -240,7 +247,9 @@ The Models page lists such a provider beside your own and opens it with the sett
 - **`MISSING_CREDENTIAL`** — Store the provider key through the Models page or supply the referenced environment variable.
 - **`UNKNOWN_MODEL`** — Select a configured model or add the missing model to the custom provider.
 - **A built-in provider cannot serve a model you added by hand** — The installed catalog does not list the model, and that provider's models use more than one API protocol, so dsh cannot tell which protocol the new model speaks. Add the model through **Custom model API** instead, with the provider's base URL and the protocol that model's endpoint speaks.
-- **Fetching available models returns 401** — Check the key. Model discovery asks the listing endpoint of the provider's API protocol: `GET {baseURL}/models` with a bearer key for the two OpenAI protocols, `GET /v1/models` with `x-api-key` for Anthropic Messages, and `GET {baseURL}/models` with `x-goog-api-key` for the Gemini API. Enter models manually for endpoints that provide none.
+- **Fetching available models returns 401 or 403** — Check the endpoint, protocol, and API key. Harness does not retry these responses.
+- **The model listing redirects** — Enter the final base URL directly. Discovery does not follow redirects.
+- **Fetching available models cannot reach the endpoint** — Discovery retries transient failures up to five times per request by default, within a time limit. If it still fails, check that the endpoint is reachable from the Harness host, or add the models manually.
 - **Fetching available models reports neither a `data` array nor a `models` object** — The endpoint's listing is in a format discovery does not read. Enter the models by hand.
 - **The gateway refuses every request although the key and URL are right** — Its request shape differs from OpenAI's. Start with `compat.maxTokensField: max_tokens` on an `openai-completions` route and `compat.supportsDeveloperRole: false` on a Responses route.
 - **Only reasoning models fail** — On a Responses route pi-ai sends their system prompt as the `developer` role, which the gateway rejects; set `compat.supportsDeveloperRole: false`. An `openai-completions` route outside `api.openai.com` sends `system`; set `compat.supportsDeveloperRole: true` for a gateway that requires `developer`.

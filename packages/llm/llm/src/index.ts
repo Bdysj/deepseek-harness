@@ -571,10 +571,9 @@ export class LlmRuntime extends TypertRemoteService {
   }
 
   /**
-   * Interrogate one provider endpoint for the models it advertises. The
-   * request describes a draft, not a stored route, so nothing here reads or
-   * writes settings or credentials — the caller owns both, and the reply is
-   * candidate metadata a surface may offer for adoption.
+   * List candidate models for a provider draft without writing settings or
+   * credentials. The registered adapter chooses an installed catalog or a
+   * live listing and may resolve credentials bound to the listing endpoint.
    * @param settingsNs - namespace whose registered discovery serves this draft.
    * @param request - the endpoint, protocol, and one-shot credential to use.
    * @param signal - caller cancellation.
@@ -633,10 +632,7 @@ export class LlmRuntime extends TypertRemoteService {
       throw new RemoteError(
         'llm/model-discovery-rejected',
         error instanceof Error ? error.message : String(error),
-        {
-          settingsNs,
-          ...request.baseURL === undefined ? {} : { baseURL: request.baseURL },
-        },
+        { settingsNs },
         { cause: error },
       )
     }

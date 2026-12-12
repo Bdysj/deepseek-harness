@@ -293,18 +293,11 @@ export interface LlmNativeAuth {
 }
 
 /**
- * One interrogation of a provider endpoint that configuration has not stored
- * yet. Configuration surfaces send the draft a user is still editing, so the
- * request carries the endpoint and credential directly instead of naming a
- * route: a provider being added has no route to name.
+ * List candidate models for the settings draft without saving it. A new route
+ * can supply an endpoint and a one-shot credential without a provider name.
  */
 export interface LlmModelDiscoveryRequest {
-  /**
-   * Route the draft is editing, when it edits an existing one. A route whose
-   * adapter already knows its models answers from that knowledge instead of
-   * asking the endpoint — the adapter's own registry is the better answer, and
-   * it costs no network call.
-   */
+  /** Provider route, if named. The adapter determines whether to use its catalog or the endpoint. */
   provider?: string
   /**
    * Endpoint to interrogate. Optional because a route the adapter already

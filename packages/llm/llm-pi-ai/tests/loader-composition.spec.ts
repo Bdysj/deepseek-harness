@@ -180,6 +180,43 @@ describe('llm-pi-ai real dormant composition', () => {
     expect(server.headers[0]?.['user-agent']).toBe(userAgent())
   })
 
+  it('retries a gateway listing for a built-in route and dispatches an adopted model by its exact ID', async () => {
+    vi.stubEnv('PI_COMPOSITION_KEY', '')
+    const id = 'fixture/new-chat-model'
+    const server = await mockServer([
+      { status: 503 },
+      { body: JSON.stringify({ object: 'list', data: [{ id, object: 'model' }] }) },
+      { events: textEvents },
+    ])
+    const { ctx, settingsPath } = await loadComposition()
+    const baseURL = `${server.url}/gateway/v1`
+    const profile = [
+      '- id: llm-pi-ai', '  config:', '    providers:', '      openai:',
+      '        apiKeyEnv: PI_COMPOSITION_KEY', '        api: openai-completions', `        baseURL: ${baseURL}`,
+    ]
+    await writeFile(settingsPath, [...profile, ''].join('\n'))
+    await vi.waitFor(() => {
+      expect(ctx.llm.listProviders().map(provider => provider.id)).toEqual(['openai'])
+    }, { timeout: 5000 })
+
+    const offline = await ctx.llm.discoverModels('llm-pi-ai', { provider: 'openai' })
+    expect(offline.some(model => model.id === id)).toBe(false)
+    expect(server.paths).toEqual([])
+    await expect(ctx.llm.discoverModels('llm-pi-ai', {
+      provider: 'openai', baseURL, api: 'openai-completions',
+    })).resolves.toEqual([{ id, name: id }])
+    expect(server.paths).toEqual(['/gateway/v1/models', '/gateway/v1/models'])
+    expect(server.headers.map(headers => headers.authorization)).toEqual(['Bearer key-from-store', 'Bearer key-from-store'])
+    expect((await ctx.llm.listModels('openai')).some(model => model.id === id)).toBe(false)
+
+    await ctx.settings.mutate('llm-pi-ai', [{ op: 'set', path: ['providers', 'openai', 'models'], value: [{ id }] }])
+    expect((await ctx.llm.listModels('openai')).map(model => model.id)).toEqual([id])
+    const result = await assemble(ctx, { provider: 'openai', model: id, messages: [] })
+    expect(result.finish).toEqual({ kind: 'stop' })
+    expect(server.paths.at(-1)).toBe('/gateway/v1/chat/completions')
+    expect(server.requests.at(-1)).toMatchObject({ model: id })
+  })
+
   it('continues natively after max-token assembly drops a tool call, with pruned replay metadata', async () => {
     vi.stubEnv('PI_COMPOSITION_KEY', '')
     const server = await mockServer([

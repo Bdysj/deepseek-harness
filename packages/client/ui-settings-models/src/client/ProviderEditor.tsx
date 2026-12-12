@@ -243,7 +243,10 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
   const root = useMemo(() => schema.rehydrate(namespace.schema), [namespace.schema, schema])
   const node = useMemo(() => schema.nodeAtPath(root, settingsPath), [root, schema, settingsPath])
   const fallback = schema.getPath(namespace.value, settingsPath)
+  const inheritedProfile = schema.getPath(namespace.base, settingsPath)
+  const endpointProfile = props.readOnly ? fallback : inheritedProfile
   const disabled = props.readOnly || busy
+  const endpointDisabled = disabled || listBusy
   const adapterNs = props.adapterNs ?? namespace.ns
   const layout = layoutOf(adapterNs)
   const keyRef = refFor(schema, namespace, settingsPath, props.provider)
@@ -284,7 +287,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
   )
   // What the form currently shows, which is what an interrogation must ask and
   // what decides the protocol's own constraints: an edited-but-unsaved protocol.
-  const probeApi = stringAt(draft, 'api') ?? stringAt(fallback, 'api')
+  const probeApi = stringAt(draft, 'api') ?? stringAt(endpointProfile, 'api')
   const reasoning = protocolReasoningLevels(probeApi, schemaReasoningLevels)
   const editsReasoning = reasoning.levels.length > 0
   const validateModels = (value: unknown): DeepSeekModelsValidationFailure | ReasoningEffortsFailure | undefined =>
@@ -321,11 +324,10 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
   const shownKeyFailure = credentialRequiredFailure ?? keyFailure
   const keyRequirementQuiet = protocolKeyMissing && !refused.keyMissing
   // An edited-but-unsaved endpoint, and a key typed but not yet stored.
-  const probeBaseURL = stringAt(draft, 'baseURL') ?? stringAt(fallback, 'baseURL')
+  const inheritedBaseURL = stringAt(endpointProfile, 'baseURL') ?? props.defaultBaseURL
+  const probeBaseURL = stringAt(draft, 'baseURL') ?? inheritedBaseURL
   const probe = {
     settingsNs: adapterNs,
-    // Naming the route lets an adapter that already describes it answer from
-    // its own registry — better metadata, no network call, no endpoint needed.
     provider: props.provider,
     ...probeBaseURL === undefined ? {} : { baseURL: probeBaseURL },
     ...probeApi === undefined ? {} : { api: probeApi },
@@ -518,7 +520,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     const defaultContextWindow = schema.getPath(fallback, ['defaultContextWindow'])
     const defaultMaxTokens = schema.getPath(fallback, ['maxTokens'])
     const defaultInput = schema.getPath(fallback, ['defaultInput'])
-    const baseURL = stringAt(fallback, 'baseURL') ?? props.defaultBaseURL
+    const baseURL = inheritedBaseURL
     const endpointHint = family === 'deepseek' ? t('deepSeekEndpointHint')
       : baseURL === undefined && endpointEnv.length > 0 ? t('baseUrlEnvironment').replace('{env}', () => endpointEnv.join(', ')) : undefined
     /** What both family editors take: the rows, whose layer owns them, and the two writes. */
@@ -557,7 +559,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
               aria-describedby={credentialHint === undefined ? undefined : `${props.provider}-credential-hint`}
               required={props.credentialRequired === true || protocolNeedsKeyHere}
               autoFocus={props.autoFocusCredential === true}
-              disabled={disabled || keyRemoval?.removed === true}
+              disabled={endpointDisabled || keyRemoval?.removed === true}
               onChange={changeKey}
             />
             {credentialHint !== undefined && <p id={`${props.provider}-credential-hint`} className={styles[keyRemoval !== undefined || missingRefs ? 'notice' : detectedRef === undefined ? 'advancedHint' : 'savedNotice']}>{credentialHint}</p>}
@@ -634,7 +636,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
                         : t('baseUrlPlaceholder').replace('{url}', () => baseURL)}
                     aria-describedby={endpointHint === undefined ? undefined : `${props.provider}-endpoint-hint`}
                     aria-label={t('baseUrl')}
-                    disabled={disabled}
+                    disabled={endpointDisabled}
                     onChange={(event) => {
                       setField('baseURL', event.target.value === '' ? undefined : event.target.value)
                     }}
@@ -651,7 +653,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
                         className={`${styles['input']} ${styles['selectInput']}`}
                         value={probeApi ?? ''}
                         aria-label={t('customApi')}
-                        disabled={disabled}
+                        disabled={endpointDisabled}
                         onChange={(event) => { setField('api', event.target.value) }}
                       >
                         {/* A profile naming no protocol — hand-written into

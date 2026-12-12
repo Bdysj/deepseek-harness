@@ -279,15 +279,17 @@ describe('model discovery registry', () => {
       signal,
     )
 
-    await expect(ctx.llm.remoteDiscoverModels(
+    const failure = ctx.llm.remoteDiscoverModels(
       'llm-example',
-      { baseURL: 'https://gateway.example/v1' },
+      { baseURL: 'https://user:ignored@gateway.example/v1?key=not-for-errors' },
       signal,
-    )).rejects.toMatchObject({
+    )
+    await expect(failure).rejects.toMatchObject({
       code: 'llm/model-discovery-rejected',
       message: 'endpoint offline',
-      details: { settingsNs: 'llm-example', baseURL: 'https://gateway.example/v1' },
+      details: { settingsNs: 'llm-example' },
     })
+    await expect(failure).rejects.not.toHaveProperty('details.baseURL')
     await expect(ctx.llm.remoteDiscoverModels(
       'llm-example',
       { provider: 'known-route' },

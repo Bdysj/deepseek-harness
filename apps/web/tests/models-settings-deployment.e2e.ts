@@ -1,18 +1,22 @@
 /**
- * A deployment's pi-ai provider rows on the assembled Models settings page. The profile patch holds a person's
+ * Provider editing and discovery on the assembled Models settings page. The profile patch holds a person's
  * providers in the `llm-pi-ai` row's `providers` dict; the home patch adds provider rows, whose keys the
  * deployment supplies through the environment. The page lists the rows' routes without a delete control and
  * opens them as pi-ai routes with the config they run with; a typed key is stored for the row, a changed field
  * is refused by the Host, and the person's own providers stay editable beside them. No model is called: every
- * step is settings, credentials, and LLM-directory traffic.
+ * step is settings, credentials, or model-directory traffic, including discovery against a loopback proxy.
  */
+import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { credentialRef } from '@deepseek-ai/dsh-credentials'
+import { createLaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed, vi } from 'vitest'
-import { launchWebScaffold, watchConsole, type WebScaffold } from './scaffold.ts'
-import { openSettings, saveFailureShot, ZH_BROWSER_LOCALE } from './support.ts'
+import { launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold } from './scaffold.ts'
+import { connectFreshWorkspace, openSettings, saveFailureShot, ZH_BROWSER_LOCALE } from './support.ts'
 
 // minimax-cn stands for a catalog provider that both files name, so that a developer's own OPENAI or ANTHROPIC
 // environment key cannot change what the page shows.
@@ -175,4 +179,113 @@ describe('web e2e: Models settings page beside a deployment\'s provider rows', (
     expect(await dialog.getByRole('button', { name: '编辑 Team Gateway (team-gateway)', exact: true }).count()).toBe(1)
     expect(tripwire.pageErrors).toEqual([])
   })
+})
+
+it.skipIf(webSnapshotMode() === 'record')('fetches new models from the built-in OpenAI provider’s proxy without saving them until Apply', async () => {
+  const modelId = 'fixture-new-chat'
+  const keyRef = credentialRef('FIXTURE_OPENAI_API_KEY')
+  const key = 'fixture-discovery-key'
+  const requests: { method: string | undefined; path: string | undefined; fixtureAuth: boolean }[] = []
+  const releaseListing = Promise.withResolvers<undefined>()
+  const modelList = { object: 'list', data: [{ object: 'model', id: modelId, created: 0, owned_by: 'fixture' }] }
+  await using proxy = createServer((request, response) => {
+    const fixtureAuth = request.headers.authorization === `Bearer ${key}`
+    requests.push({ method: request.method, path: request.url, fixtureAuth })
+    if (request.method !== 'GET' || request.url !== '/v1/models') {
+      response.writeHead(404).end()
+      return
+    }
+    if (requests.length === 1) {
+      response.writeHead(503).end()
+      return
+    }
+    void releaseListing.promise.then(() => {
+      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(modelList))
+    })
+  })
+  const listening = once(proxy, 'listening')
+  proxy.listen(0, '127.0.0.1')
+  await listening
+  const address = proxy.address()
+  if (address === null || typeof address === 'string') throw new Error('OpenAI fixture has no loopback address')
+  const proxyOrigin = `http://127.0.0.1:${address.port}`
+  const baseURL = `${proxyOrigin}/v1`
+  const storedBaseURL = `${proxyOrigin}/previous/v1`
+
+  const scaffold = await launchWebScaffold({
+    openInAppEnvironment: createLaunchEnvironmentSnapshot([
+      { source: 'process', values: { [keyRef]: 'fixture-previous-key' } },
+    ]),
+  })
+  let browser: Browser | undefined
+  try {
+    // An erroneous probe on editor open also targets the fixture, while the form still edits the stored URL.
+    await scaffold.ctx.settings.mutate('llm-pi-ai', [
+      { op: 'set', path: ['providers', 'openai'], value: { apiKeyEnv: keyRef, baseURL: storedBaseURL } },
+    ])
+    const patchPath = join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml')
+    const beforeFetch = await readFile(patchPath, 'utf8')
+
+    browser = await chromium.launch()
+    const page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: 'en-US' })
+    const tripwire = watchConsole(page)
+    await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+    await connectFreshWorkspace(page, scaffold.workspaceCwd)
+    await openSettings(page, 'en')
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+    await settings.getByRole('button', { name: 'Models', exact: true }).click()
+    await settings.getByRole('button', { name: 'Edit openai', exact: true }).click()
+    const card = settings.locator('li').filter({ has: page.getByText('openai', { exact: true }) })
+    const inherited = card.getByText('Using every model in the built-in catalog.', { exact: false })
+    await inherited.waitFor()
+    await card.getByRole('button', { name: 'Advanced settings', exact: true }).click()
+    const urlInput = card.getByLabel('Base URL', { exact: true })
+    expect(await urlInput.inputValue()).toBe(storedBaseURL)
+    await urlInput.fill(baseURL)
+    await card.getByLabel('API key', { exact: true }).fill(key)
+    expect(requests).toEqual([])
+
+    await card.getByRole('button', { name: 'Fetch available models', exact: true }).click()
+    const chooser = page.getByRole('dialog', { name: 'Choose models', exact: true })
+    const getListing = { method: 'GET', path: '/v1/models', fixtureAuth: true }
+    const expectedRequests = [getListing, getListing]
+    // Hold the retry reply so the checks run after the 503 and before discovery succeeds.
+    await expect.poll(() => requests, { timeout: 10_000 }).toEqual(expectedRequests)
+    expect(await chooser.isVisible()).toBe(false)
+    expect(await inherited.count()).toBe(1)
+    expect(await readFile(patchPath, 'utf8')).toBe(beforeFetch)
+    releaseListing.resolve(undefined)
+
+    const candidate = chooser.getByRole('checkbox', { name: modelId, exact: true })
+    await candidate.waitFor()
+    expect(await candidate.isChecked()).toBe(false)
+    expect(await inherited.count()).toBe(1)
+    expect(await readFile(patchPath, 'utf8')).toBe(beforeFetch)
+    await candidate.check()
+    await chooser.getByRole('button', { name: 'Update list', exact: true }).click()
+    await chooser.waitFor({ state: 'hidden' })
+    await card.getByRole('button', { name: 'Model options 1', exact: true }).click()
+    expect(await card.getByLabel('Model ID 1', { exact: true }).inputValue()).toBe(modelId)
+    expect(await readFile(patchPath, 'utf8')).toBe(beforeFetch)
+
+    await card.getByRole('button', { name: 'Apply', exact: true }).click()
+    await settings.getByText('Saved openai.', { exact: true }).waitFor()
+    const saved = await readFile(patchPath, 'utf8')
+    expect(saved).toContain(`baseURL: ${baseURL}\n`)
+    expect(saved).toContain(`id: ${modelId}\n`)
+    await page.keyboard.press('Escape')
+    await settings.waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: /^Select model/ }).click()
+    await page.getByRole('menuitem', { name: /^Model\b/ }).click()
+    await page.getByRole('menuitemradio', { name: modelId, exact: true }).waitFor()
+    expect(requests).toEqual(expectedRequests)
+    expect(tripwire.pageErrors).toEqual([])
+  } finally {
+    releaseListing.resolve(undefined)
+    try {
+      await browser?.close()
+    } finally {
+      await scaffold.close()
+    }
+  }
 })
