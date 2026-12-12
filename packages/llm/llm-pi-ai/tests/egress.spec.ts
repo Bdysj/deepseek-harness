@@ -35,6 +35,7 @@ import { vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
 import * as LlmPiAi from '../src/index.ts'
+import { DEFAULT_MODEL_DISCOVERY_POLICY } from '../src/config.ts'
 import { discoverModels } from '../src/discovery.ts'
 
 /** Drive the shipping adapter's provider stream at an unresolvable endpoint. */
@@ -55,7 +56,11 @@ async function streamOnce(): Promise<void> {
 }
 describe('pi-ai discovery egress', () => {
   it('goes through the proxy', async () => {
-    const observed = await observe(() => discoverModels({ baseURL: 'http://pi-probe.invalid/v1', api: 'openai-completions', apiKey: 'probe' }))
+    const observed = await observe(() => discoverModels(
+      { baseURL: 'http://pi-probe.invalid/v1', api: 'openai-completions', apiKey: 'probe' },
+      undefined,
+      { ...DEFAULT_MODEL_DISCOVERY_POLICY, maxRetries: 0 },
+    ))
     expect(observed.join('|')).toContain('pi-probe.invalid')
   })
 })

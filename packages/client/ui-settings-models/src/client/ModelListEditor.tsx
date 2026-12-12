@@ -289,6 +289,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
     }))
   }, [models, onChange])
 
+  const liveCatalog = Boolean(probe.baseURL) && (catalogProvider === 'openai' || catalogProvider === 'anthropic')
   const fetchModels = useCallback(async (): Promise<void> => {
     setBusy(true)
     setFailure(undefined)
@@ -304,7 +305,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
         return
       }
       const found = answer.models
-      if (catalogProvider !== undefined) setInheritedCatalog({ provider: catalogProvider, models: found })
+      if (catalogProvider !== undefined && !liveCatalog) setInheritedCatalog({ provider: catalogProvider, models: found })
       if (found.length === 0) {
         setFailure(t('fetchEmpty'))
         return
@@ -316,7 +317,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
     } finally {
       setBusy(false)
     }
-  }, [catalogProvider, operations, probe, t])
+  }, [catalogProvider, liveCatalog, operations, probe, t])
 
   const onFetch = useCallback((): void => { void fetchModels() }, [fetchModels])
 
@@ -326,11 +327,13 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
     setCandidateQuery('')
   }, [])
 
-  // The picker opens on the current list so a few models can be added or
-  // removed in one place. A list with no identified model serves the whole
-  // catalog or nothing yet, so every candidate starts checked.
   const configuredIds = new Set(models.map(model => textOf(model, 'id')).filter(id => id.length > 0))
-  const pickedByDefault = (id: string): boolean => configuredIds.size === 0 || configuredIds.has(id)
+  const inheritedIds = new Set(catalog?.map(model => model.id))
+  const pickedByDefault = (id: string): boolean => {
+    if (configuredIds.size > 0) return configuredIds.has(id)
+    // A listing may include non-chat models; new entries in an inherited route need an explicit selection.
+    return !liveCatalog || inheritedIds.has(id)
+  }
   const isPicked = (id: string): boolean => pickedByDefault(id) !== flipped.has(id)
 
   const activeCandidates = candidates ?? []

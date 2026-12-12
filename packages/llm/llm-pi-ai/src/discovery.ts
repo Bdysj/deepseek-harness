@@ -1,33 +1,22 @@
 /**
- * Answering "which models can this provider serve?" for the configuration
- * surface's "fetch available models" action.
- *
- * A route the installed pi-ai catalog ships is answered **from that catalog**,
- * with no network call at all: pi-ai's registry is the authoritative list for
- * its own providers, and it carries the capacities a listing endpoint would
- * not disclose. Only a route the catalog does not describe — a gateway, a
- * self-hosted server — is interrogated over the wire.
- *
- * Neither path is a catalog refresh. Nothing here is stored: the request
- * carries a draft the user is still editing, and the reply is candidate
- * metadata the surface offers for adoption. `cordis.patch.yml` remains the only
- * thing that decides what a route serves.
- *
- * OpenAI-compatible, Anthropic Messages, and Gemini protocols are interrogated
- * through their native model-listing endpoints. The OpenAI and Anthropic parser
- * accepts the standard `data` array and the enriched `models` map some
- * compatible gateways expose; Gemini replies with its own `models` array.
- * Every other protocol reports that it cannot be interrogated so the surface
- * falls back to hand-entry rather than guessing its response fields.
+ * Lists candidate models for provider settings without persisting their selection.
+ * Built-in routes use the installed catalog except OpenAI and Anthropic with an
+ * explicit endpoint. Live lists are advertisements, not checks of chat support.
  *
  * @module dsh-llm-pi-ai/discovery
  */
 
+import { addAbortListener } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
 import { normalizeApiKey } from '@deepseek-ai/dsh-credentials'
 import { INVALID_CREDENTIAL_CODE, LlmError } from '@deepseek-ai/dsh-llm'
 import type { LlmDiscoveredModel, LlmModelDiscoveryOperation } from '@deepseek-ai/dsh-llm'
 import { attributionHeaders } from '@deepseek-ai/dsh-llm'
+import { deadline, timeoutOf } from '@deepseek-ai/dsh-timeout'
+import type { Api, Model } from '@earendil-works/pi-ai'
 import { catalogModels } from './catalog.ts'
+import { DEFAULT_MODEL_DISCOVERY_POLICY } from './config.ts'
+import type { ModelDiscoveryPolicy } from './config.ts'
 
 /**
  * Protocols whose model listing this module can read. OpenAI protocols use
@@ -51,18 +40,17 @@ const LISTABLE_PROTOCOLS: ReadonlySet<string> = new Set([
 /** Stable API version required by Anthropic's model-listing endpoint. */
 const ANTHROPIC_VERSION = '2023-06-01'
 
-/** Largest model-list page accepted by Anthropic's public endpoint; discovery reads one page and does not follow `has_more`. */
+/** Largest model-list page accepted by Anthropic's public endpoint. */
 const ANTHROPIC_MODEL_LIMIT = 1000
+const MAX_LISTING_PAGES = 20
+const MAX_CURSOR_LENGTH = 1024
 
 /** Largest model-list page accepted by the Gemini API; discovery reads one page and does not follow `nextPageToken`. */
 const GEMINI_MODEL_LIMIT = 1000
 
 /**
- * Endpoint replies larger than this are refused. The endpoint is whatever URL
- * the user typed, so the ceiling holds on the bytes actually read rather than
- * on the length the server claims — the same two-stage shape `dsh-web-fetch`
- * uses for its own caller-supplied URLs, except that a truncated model listing
- * is not parseable, so overflow rejects instead of truncating.
+ * Maximum cumulative reply bytes, enforced on the decoded HTTP body stream
+ * regardless of the server's declared length.
  */
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 
@@ -94,6 +82,7 @@ interface ListingEntry {
   maxTokens?: unknown
   limit?: ListingLimit | null
   top_provider?: ListingTopProvider | null
+  capabilities?: { image_input?: { supported?: unknown } | null } | null
 }
 
 /** A positive integer field of a listing entry, or `undefined` when absent or unusable. */
@@ -113,23 +102,22 @@ function label(...candidates: readonly unknown[]): string | undefined {
 }
 
 /**
- * Join the endpoint base with the protocol's listing path. The base is
- * treated as a prefix rather than a URL to resolve against, so a deployment
- * path such as `https://gateway.example/openai/v1` keeps its segments instead
- * of losing them to `URL` resolution. OpenAI protocols list at
- * `{baseURL}/models`, and Gemini at `{baseURL}/models` with a page size,
- * because its `baseURL` already carries the API version. Anthropic lists at
- * `{root}/v1/models`, where the root is the base without trailing slashes and
- * without one trailing `/v1` segment: gateway documentation publishes both
- * spellings of the same root. Only this listing URL normalizes that segment;
- * model requests receive the configured `baseURL` unchanged.
+ * Resolve a plain HTTP(S) base to the exact request URL, retaining gateway
+ * path prefixes. Anthropic accepts bases with or without a trailing `/v1`.
  */
-function listingUrl(baseURL: string, api: string): string {
-  const base = baseURL.replace(/\/+$/, '')
-  if (api === 'google-generative-ai') return `${base}/models?pageSize=${String(GEMINI_MODEL_LIMIT)}`
-  if (api !== 'anthropic-messages') return `${base}/models`
-  const root = base.endsWith('/v1') ? base.slice(0, -3) : base
-  return `${root}/v1/models?limit=${String(ANTHROPIC_MODEL_LIMIT)}`
+function listingUrl(baseURL: string, api: string): URL | undefined {
+  const url = URL.parse(baseURL)
+  if (url === null || (url.protocol !== 'http:' && url.protocol !== 'https:')
+    || url.username || url.password || url.href.includes('?') || url.href.includes('#')) return undefined
+  const path = url.pathname.replace(/\/+$/, '')
+  if (api === 'anthropic-messages') {
+    url.pathname = `${path.replace(/\/v1$/, '')}/v1/models`
+    url.searchParams.set('limit', String(ANTHROPIC_MODEL_LIMIT))
+  } else {
+    url.pathname = `${path}/models`
+    if (api === 'google-generative-ai') url.searchParams.set('pageSize', String(GEMINI_MODEL_LIMIT))
+  }
+  return url
 }
 
 /**
@@ -138,33 +126,32 @@ function listingUrl(baseURL: string, api: string): string {
  * anything; the accumulated total is what actually enforces the bound, because
  * a server that under-declares (or streams) tells us nothing up front.
  */
-async function readBounded(response: Response, url: string): Promise<string> {
+async function readBounded(response: Response, remainingBytes: number, signal: AbortSignal): Promise<{ text: string; bytes: number }> {
   const oversized = (): LlmError =>
-    new LlmError(`${url} answered with more than ${MAX_RESPONSE_BYTES} bytes`, 'DISCOVERY_FAILED')
+    new LlmError(`the endpoint answered with more than ${MAX_RESPONSE_BYTES} bytes of model listing data`, 'DISCOVERY_FAILED')
   const declared = Number(response.headers.get('content-length') ?? Number.NaN)
-  if (Number.isFinite(declared) && declared > MAX_RESPONSE_BYTES) {
-    await response.body?.cancel()
+  if (Number.isFinite(declared) && declared > remainingBytes) {
+    discardBody(response)
     throw oversized()
   }
-  /* v8 ignore next -- fetch always exposes a body stream on a 2xx Response; the null guard is defensive. */
-  if (response.body === null) return ''
+  if (response.body === null) return { text: '', bytes: 0 }
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
   try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      total += value.byteLength
-      if (total > MAX_RESPONSE_BYTES) throw oversized()
-      chunks.push(value)
-    }
-  } finally {
-    /* v8 ignore next 4 -- cancel() after a completed or abandoned read settles without rejecting; unobserved best-effort cleanup. */
-    await reader.cancel().catch(() => {
-      // Cancel after a drained read, or after this function walked away from
-      // an oversized one, is cleanup; the reply is already decided either way.
+    await withSignal(signal, async () => {
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        total += value.byteLength
+        if (total > remainingBytes) throw oversized()
+        chunks.push(value)
+      }
     })
+  } finally {
+    // A tee branch can wait for its peer to close. Cancel this read without extending its deadline.
+    void reader.cancel().catch(() => undefined)
+    reader.releaseLock()
   }
   const body = new Uint8Array(total)
   let offset = 0
@@ -172,7 +159,12 @@ async function readBounded(response: Response, url: string): Promise<string> {
     body.set(chunk, offset)
     offset += chunk.byteLength
   }
-  return new TextDecoder().decode(body)
+  return { text: new TextDecoder().decode(body), bytes: total }
+}
+
+/** Discard an unused body without replacing the HTTP status or size failure with a stream error. */
+function discardBody(response: Response): void {
+  void response.body?.cancel().catch(() => undefined)
 }
 
 /**
@@ -189,7 +181,11 @@ async function readBounded(response: Response, url: string): Promise<string> {
  * a working endpoint's catalog. Missing names fall back to the adopted id so
  * the Web form receives a complete human-readable row.
  */
-function readListing(body: unknown): LlmDiscoveredModel[] {
+function readListing(
+  body: unknown,
+  api: string,
+  catalogEntry: (id: string) => LlmDiscoveredModel | undefined,
+): LlmDiscoveredModel[] {
   const listing = body as { data?: unknown; models?: unknown } | null
   const data = listing?.data
   let listed: { readonly key?: string; readonly raw: unknown }[]
@@ -214,14 +210,15 @@ function readListing(body: unknown): LlmDiscoveredModel[] {
     const entry = raw as ListingEntry | null
     const id = label(key, entry?.id)
     if (id === undefined) continue
-    const name = label(entry?.name, entry?.display_name, entry?.displayName) ?? id
+    const installed = catalogEntry(id)
+    const name = label(entry?.name, entry?.display_name, entry?.displayName) ?? installed?.name ?? id
     const contextWindow = capacity(
       entry?.contextWindow,
       entry?.context_window,
       entry?.context_length,
       entry?.max_input_tokens,
       entry?.limit?.context,
-    )
+    ) ?? installed?.contextWindow
     const maxTokens = capacity(
       entry?.maxOutputTokens,
       entry?.max_output_tokens,
@@ -230,11 +227,18 @@ function readListing(body: unknown): LlmDiscoveredModel[] {
       entry?.limit?.output,
       entry?.top_provider?.max_completion_tokens,
     )
+    let inputModalities = installed?.inputModalities
+    if (api === 'anthropic-messages') {
+      const image = entry?.capabilities?.image_input?.supported
+      if (image === true) inputModalities = ['text', 'image']
+      if (image === false) inputModalities = ['text']
+    }
     models.push({
       id,
       name,
       ...contextWindow === undefined ? {} : { contextWindow },
       ...maxTokens === undefined ? {} : { maxTokens },
+      ...inputModalities === undefined ? {} : { inputModalities },
     })
   }
   return models
@@ -284,10 +288,7 @@ function readGeminiListing(body: unknown): LlmDiscoveredModel[] {
 }
 
 /**
- * Accept one probe key, or refuse it before the header is built. Without this
- * the `fetch` below would throw a ByteString `TypeError` that this function's
- * catch reports as `could not reach <url>` — blaming the network for a local,
- * deterministic fault.
+ * Reject invalid probe keys before building HTTP headers.
  * @param raw - the key typed into the form or read from storage.
  * @returns the trimmed, usable key.
  */
@@ -304,116 +305,228 @@ function usableProbeKey(raw: string): string {
 
 /** Host-owned profile inputs that a configuration draft deliberately omits. */
 export interface StoredModelDiscoveryProfile {
+  /** Configured or installed base URL, absent when there is no fixed destination. */
+  readonly baseURL: string | undefined
+  /** Configured wire protocol, absent to use the provider's listing default. */
+  readonly api: string | undefined
   /** Deployment headers configured on the named route. */
   readonly headers: Readonly<Record<string, string>> | undefined
-  /** Resolve the named route's credential only when the draft carries none. */
+  /** Resolve a credential after destination matching, if the draft carries no replacement key. */
   readonly resolveApiKey: () => Promise<string | undefined>
 }
 
+function listingApi(provider: string | undefined, api: string | undefined): string {
+  if (api !== undefined) return api
+  if (provider === 'openai') return 'openai-responses'
+  if (provider === 'anthropic') return 'anthropic-messages'
+  return 'openai-completions'
+}
+
+function boundProfile(
+  profile: StoredModelDiscoveryProfile | undefined,
+  provider: string | undefined,
+  api: string,
+  url: URL,
+): StoredModelDiscoveryProfile | undefined {
+  if (profile?.baseURL === undefined || listingApi(provider, profile.api) !== api) return undefined
+  if (listingUrl(profile.baseURL, api)?.href !== url.href) return undefined
+  return profile
+}
+
+function discoveredCatalogModel(model: Model<Api>): LlmDiscoveredModel {
+  return {
+    id: model.id,
+    name: model.name,
+    contextWindow: model.contextWindow,
+    maxTokens: model.maxTokens,
+    inputModalities: [...model.input],
+  }
+}
+
+function aborted(cause: unknown): LlmError {
+  return new LlmError('model discovery aborted by caller', 'ABORTED', { cause })
+}
+
+// Fetch receives the same signal, but an interrupted body read can stay pending in undici.
+async function withSignal<T>(signal: AbortSignal, operation: () => Promise<T>): Promise<T> {
+  signal.throwIfAborted()
+  const interrupted = Promise.withResolvers<never>()
+  using _listener = addAbortListener(signal, () => { interrupted.reject(signal.reason) })
+  return await Promise.race([operation(), interrupted.promise])
+}
+
+const DISCOVERY_TIMEOUT = 'MODEL_DISCOVERY_GET_TIMEOUT'
+const TOTAL_DISCOVERY_TIMEOUT = 'MODEL_DISCOVERY_TOTAL_TIMEOUT'
+
+function retryableStatus(status: number): boolean {
+  return status === 408 || status === 429 || status === 500 || status === 502 || status === 503
+    || status === 504 || status === 529
+}
+
+/** Read one page; each retry uses the same GET, including the bound headers and cursor. */
+async function fetchListingPage(
+  url: URL,
+  headers: Headers,
+  remainingBytes: number,
+  policy: ModelDiscoveryPolicy,
+  signal: AbortSignal,
+): Promise<{ text: string; bytes: number }> {
+  const subject = `${url.origin}${url.pathname}`
+  for (let attempt = 0; ; attempt++) {
+    let failure: LlmError
+    {
+      using timer = deadline(signal, policy.timeoutMs, DISCOVERY_TIMEOUT)
+      try {
+        const response = await withSignal(timer.signal, () =>
+          fetch(url, { method: 'GET', headers, signal: timer.signal, redirect: 'manual' }))
+        if (response.ok) return await readBounded(response, remainingBytes, timer.signal)
+        discardBody(response)
+        let guidance = ''
+        if (response.status === 401 || response.status === 403) guidance = '; check the API key'
+        if (response.status >= 300 && response.status < 400) guidance = '; redirects are not followed; set the final baseURL'
+        failure = new LlmError(`${subject} answered ${response.status}${guidance}`, 'DISCOVERY_FAILED')
+        if (!retryableStatus(response.status)) throw failure
+      } catch (error: unknown) {
+        signal.throwIfAborted()
+        if (error instanceof LlmError) throw error
+        if (timeoutOf(timer.signal, DISCOVERY_TIMEOUT) !== undefined) {
+          failure = new LlmError(`${subject} did not finish model discovery within ${policy.timeoutMs} ms`, 'DISCOVERY_FAILED', { cause: error })
+        } else {
+          failure = new LlmError(`could not complete the model listing GET to ${subject}`, 'DISCOVERY_FAILED', { cause: error })
+        }
+      }
+    }
+    if (attempt >= policy.maxRetries) throw failure
+    const wait = Math.min(policy.maxDelayMs, policy.initialDelayMs * 2 ** attempt)
+    await delay(wait, undefined, { signal })
+  }
+}
+
+function anthropicCursor(body: unknown): string | undefined {
+  const { has_more: more, last_id: lastId } = body as { has_more?: unknown; last_id?: unknown }
+  if (more === undefined || more === false) return undefined
+  if (more === true && typeof lastId === 'string' && lastId.trim().length > 0 && lastId.length <= MAX_CURSOR_LENGTH) return lastId
+  throw new LlmError('the endpoint returned invalid Anthropic model pagination fields', 'DISCOVERY_FAILED')
+}
+
 /**
- * Interrogate one draft provider endpoint for the models it advertises.
+ * Read a draft's catalog or interrogate its listing endpoint. Live results are
+ * not saved. Cancellation and any page failure reject without a partial result.
  * @param request - the endpoint, protocol, and one-shot credential to use.
- * @param storedProfile - Host-owned headers and lazy credential resolution for
- *   the named route. It is read only on the path that reaches the network; the
- *   credential is resolved only when the draft carries none.
+ * @param storedProfile - optional Host-owned profile. Its headers and credential
+ *   apply only to the stored listing URL and protocol; a draft key replaces the credential.
+ * @param policy - configured retry and timeout budgets; omission uses the default discovery policy.
  * @returns the advertised models in endpoint order.
  * @throws LlmError when the protocol has no readable listing, the endpoint
- *   refuses or fails the request, or the reply is not a model listing.
+ *   refuses or fails the request, the reply is not a model listing, or the caller aborts.
  */
 export async function discoverModels(
   request: LlmModelDiscoveryOperation,
   storedProfile?: () => StoredModelDiscoveryProfile | undefined,
+  policy: ModelDiscoveryPolicy = DEFAULT_MODEL_DISCOVERY_POLICY,
 ): Promise<readonly LlmDiscoveredModel[]> {
-  // A catalog route already has its answer, and a better one: the installed
-  // entries carry context windows and output caps no listing endpoint reports.
-  if (request.provider !== undefined) {
-    const installed = catalogModels(request.provider)
-    if (installed.size > 0) {
-      return [...installed.values()].map(model => ({
-        id: model.id,
-        name: model.name,
-        contextWindow: model.contextWindow,
-        maxTokens: model.maxTokens,
-        inputModalities: [...model.input],
-      }))
-    }
+  const { provider, baseURL, signal } = request
+  if (signal?.aborted) throw aborted(signal.reason)
+  const nativeListing = provider === 'openai' || provider === 'anthropic'
+  const installed = provider === undefined ? undefined : catalogModels(provider)
+  if (!(nativeListing && baseURL) && installed !== undefined && (nativeListing || installed.size > 0)) {
+    return [...installed.values()].map(discoveredCatalogModel)
   }
-  if (request.baseURL === undefined || request.baseURL.length === 0) {
+  if (baseURL === undefined || baseURL.length === 0) {
     throw new LlmError(
       `pi-ai ships no catalog for provider "${request.provider ?? ''}", so its models can only come from its`
       + " endpoint; set a baseURL, or enter this provider's models by hand",
       'DISCOVERY_FAILED',
     )
   }
-  // A draft that has not chosen a protocol yet is asked as OpenAI Chat
-  // Completions: it is the shape a gateway is overwhelmingly likely to speak,
-  // and the alternative — refusing until the field is filled — would withhold
-  // the action from the case it exists for. The cost is a misdirected message
-  // when the endpoint speaks something else (an Anthropic gateway answers 401,
-  // which reads as a credential problem), and hand-entry remains the way out.
-  const api = request.api ?? 'openai-completions'
+  const api = listingApi(provider, request.api)
   if (!LISTABLE_PROTOCOLS.has(api)) {
     throw new LlmError(
       `pi-ai protocol "${api}" has no model listing this build can read; enter this provider's models by hand`,
       'DISCOVERY_UNSUPPORTED',
     )
   }
-  const url = listingUrl(request.baseURL, api)
-  // A key typed into the form wins: it may replace the stored key that is
-  // failing. The stored profile is asked past the catalog and protocol checks,
-  // and its credential resolver remains lazy so a typed key cannot fail over a
-  // stored credential it supersedes. A route may still authenticate through a
-  // deployment-owned Authorization header when neither key exists.
-  const stored = storedProfile?.()
-  const supplied = request.apiKey ?? await stored?.resolveApiKey()
-  const apiKey = supplied === undefined ? undefined : usableProbeKey(supplied)
-  let response: Response
-  try {
-    const headers = new Headers(stored?.headers === undefined ? undefined : Object.entries(stored.headers))
-    headers.set('accept', 'application/json')
-    if (api === 'anthropic-messages') {
-      headers.set('anthropic-version', ANTHROPIC_VERSION)
-      if (apiKey !== undefined) headers.set('x-api-key', apiKey)
-    } else if (api === 'google-generative-ai') {
-      if (apiKey !== undefined) headers.set('x-goog-api-key', apiKey)
-    } else if (apiKey !== undefined) {
-      headers.set('authorization', `Bearer ${apiKey}`)
-    }
-    for (const [name, value] of Object.entries(attributionHeaders())) headers.set(name, value)
-    response = await fetch(url, {
-      method: 'GET',
-      headers,
-      ...request.signal === undefined ? {} : { signal: request.signal },
-    })
-  } catch (error: unknown) {
-    if (request.signal?.aborted) {
-      throw new LlmError('model discovery aborted by caller', 'ABORTED', { cause: error })
-    }
-    throw new LlmError(`could not reach ${url}`, 'DISCOVERY_FAILED', { cause: error })
+  const url = listingUrl(baseURL, api)
+  if (url === undefined) {
+    throw new LlmError('model discovery requires an absolute HTTP(S) baseURL without credentials, a query, or a fragment', 'DISCOVERY_FAILED')
   }
-  if (!response.ok) {
-    throw new LlmError(
-      `${url} answered ${response.status}${response.status === 401 || response.status === 403 ? '; check the API key' : ''}`,
-      'DISCOVERY_FAILED',
-    )
-  }
-  let text: string
+  const stored = boundProfile(storedProfile?.(), provider, api, url)
+  using overall = deadline(signal, policy.totalTimeoutMs, TOTAL_DISCOVERY_TIMEOUT)
   try {
-    text = await readBounded(response, url)
+    const headers = await discoveryHeaders(api, request.apiKey, stored, overall.signal)
+    return await discoverAtEndpoint(url, api, installed, headers, policy, overall.signal)
   } catch (error: unknown) {
-    // Cancellation during the body read rejects with the abort reason, which
-    // may be any value; the caller gets the same coded failure it would have
-    // for a cancellation before the request went out.
-    if (request.signal?.aborted) {
-      throw new LlmError('model discovery aborted by caller', 'ABORTED', { cause: error })
+    if (signal?.aborted) throw aborted(error)
+    if (timeoutOf(overall.signal, TOTAL_DISCOVERY_TIMEOUT) !== undefined) {
+      throw new LlmError(`the model listing did not finish within ${policy.totalTimeoutMs} ms`, 'DISCOVERY_FAILED', { cause: error })
     }
     throw error
   }
-  let body: unknown
-  try {
-    body = JSON.parse(text)
-  } catch (error: unknown) {
-    throw new LlmError(`${url} did not answer with JSON`, 'DISCOVERY_FAILED', { cause: error })
+}
+
+async function discoveryHeaders(
+  api: string,
+  typedKey: string | undefined,
+  stored: StoredModelDiscoveryProfile | undefined,
+  signal: AbortSignal,
+): Promise<Headers> {
+  let supplied = typedKey
+  if (supplied === undefined && stored !== undefined) {
+    supplied = await withSignal(signal, () => stored.resolveApiKey())
   }
-  return api === 'google-generative-ai' ? readGeminiListing(body) : readListing(body)
+  const apiKey = supplied === undefined ? undefined : usableProbeKey(supplied)
+  const headers = new Headers(Object.entries(stored?.headers ?? {}))
+  headers.set('accept', 'application/json')
+  if (api === 'anthropic-messages') {
+    headers.set('anthropic-version', ANTHROPIC_VERSION)
+    if (apiKey !== undefined) headers.set('x-api-key', apiKey)
+  } else if (api === 'google-generative-ai') {
+    if (apiKey !== undefined) headers.set('x-goog-api-key', apiKey)
+  } else if (apiKey !== undefined) {
+    headers.set('authorization', `Bearer ${apiKey}`)
+  }
+  for (const [name, value] of Object.entries(attributionHeaders())) headers.set(name, value)
+  return headers
+}
+
+async function discoverAtEndpoint(
+  url: URL,
+  api: string,
+  installed: ReadonlyMap<string, Model<Api>> | undefined,
+  headers: Headers,
+  policy: ModelDiscoveryPolicy,
+  signal: AbortSignal,
+): Promise<readonly LlmDiscoveredModel[]> {
+  const catalogEntry = (id: string): LlmDiscoveredModel | undefined => {
+    const model = installed?.get(id)
+    if (model === undefined || model.api !== api || listingUrl(model.baseUrl, api)?.href !== url.href) return undefined
+    return discoveredCatalogModel(model)
+  }
+  const models: LlmDiscoveredModel[] = []
+  const seenCursors = new Set<string>()
+  const pageUrl = new URL(url)
+  let remainingBytes = MAX_RESPONSE_BYTES
+  for (let page = 1; page <= MAX_LISTING_PAGES; page++) {
+    const { text, bytes } = await fetchListingPage(pageUrl, headers, remainingBytes, policy, signal)
+    remainingBytes -= bytes
+    let body: unknown
+    try {
+      body = JSON.parse(text)
+    } catch (error: unknown) {
+      throw new LlmError('the endpoint did not answer with JSON', 'DISCOVERY_FAILED', { cause: error })
+    }
+    if (api === 'google-generative-ai') return readGeminiListing(body)
+    const listed = readListing(body, api, catalogEntry)
+    if (api !== 'anthropic-messages') return listed
+
+    for (const model of listed) models.push(model)
+    const cursor = anthropicCursor(body)
+    if (cursor === undefined) return models
+    if (seenCursors.has(cursor)) {
+      throw new LlmError('the endpoint repeated an Anthropic model pagination cursor', 'DISCOVERY_FAILED')
+    }
+    seenCursors.add(cursor)
+    pageUrl.searchParams.set('after_id', cursor)
+  }
+  throw new LlmError(`the endpoint advertised more than ${MAX_LISTING_PAGES} model listing pages`, 'DISCOVERY_FAILED')
 }

@@ -1,6 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { assertServiceable, Config, resolveProfiles, type Options } from '../src/config.ts'
 
+describe('model discovery policy', () => {
+  it('defaults omitted fields and accepts zero retries', () => {
+    expect(Config({ modelDiscovery: { maxRetries: 0 } }).modelDiscovery.get()).toEqual({
+      timeoutMs: 5000, totalTimeoutMs: 60_000, maxRetries: 0, initialDelayMs: 250, maxDelayMs: 4000,
+    })
+  })
+
+  it.each([
+    { timeoutMs: 0 }, { timeoutMs: 2_147_483_648 }, { totalTimeoutMs: 0 }, { maxRetries: 21 }, { maxRetries: 1.5 },
+    { initialDelayMs: -1 }, { maxDelayMs: 0 },
+  ])('rejects an invalid discovery budget %j', (modelDiscovery) => {
+    expect(() => Config({ modelDiscovery })).toThrow()
+  })
+})
+
 /** Validate one hand-declared route, with the caller's fields layered onto it. */
 const routeWith = (profile: Record<string, unknown>): (() => unknown) =>
   () => ({ providers: Config({

@@ -151,7 +151,15 @@ profile 的 `models` 列表会替换而非扩展路由的已安装目录；每�
 
 ### 从端点发现模型
 
-插件会回答「该提供方可以提供哪些模型？」，供配置界面正在编辑或起草的路由使用。已安装目录提供的路由直接由目录回答，不发网络请求，并将其 `input` 数组保留为发现结果的 `inputModalities`；只有目录未描述的路由才会经网络询问。`openai-completions` 与 `openai-responses` 使用带 bearer 鉴权的 `GET {baseURL}/models`，`anthropic-messages` 则以 `x-api-key` 和 `anthropic-version` 使用原生 `GET /v1/models?limit=1000` 语义；其列表 URL 接受带或不带末尾 `/v1` 的 API 根地址，因为网关文档两种写法都会发布，且只有该列表 URL 会归一化这一段，模型请求收到的仍是配置原样的 `baseURL`。`google-generative-ai` 以 `x-goog-api-key` 使用 `GET {baseURL}/models?pageSize=1000`，因为其 `baseURL` 已包含 API 版本，例如 `/v1beta`。已配置且具名的路由会在 Host 内部提供已存凭据与 profile `headers`，因此通过 `cordis.patch.yml` 或 Cordis 配置设置的部署标头可以到达模型发现请求，但不会成为发现请求或 Models 页面的字段；表单中新键入的密钥仍优先于已存凭据。解析器接受标准 `data` 数组或富信息 `models` 对象，并归一化每个候选的 id、显示名、上下文窗口与最大输出 token 数；Anthropic 的 `max_input_tokens` 与 `max_tokens` 会进入相同容量字段，即使对象条目点名了另一个规范 id，对象键仍是请求 id，原始类型的对象属性会被忽略，缺失的显示名则回退到该请求 id。Gemini 的回答则是 `models` 数组：每个 `name` 去掉 `models/` 前缀后成为请求 id，`displayName`、`inputTokenLimit` 与 `outputTokenLimit` 填入相同字段，`supportedGenerationMethods` 不含 `generateContent` 的条目会被跳过。回答是界面可以提供给用户采纳的候选元数据——不存储任何内容，`cordis.patch.yml` 仍然是决定路由服务内容的唯一事实。
+打开模型编辑器时，内置提供方读取已安装目录，不查询端点。点击**获取可用模型**时，内置 `openai`、`anthropic` 和自定义路由会查询端点，其他内置提供方仍使用已安装目录。此操作不发送对话内容，也不更改已配置的目录。
+
+列表请求发往提供方当前的基础 URL，保留其路径前缀。OpenAI Chat Completions 和 Responses 使用带 Bearer 密钥的 `GET {baseURL}/models`。Anthropic Messages 对 API 根地址请求 `GET /v1/models`，使用 `x-api-key` 和 `anthropic-version`；Anthropic 根地址可以带末尾的 `/v1`，此归一化仅影响探测。Gemini 使用带 `x-goog-api-key` 的 `GET {baseURL}/models`，基础 URL 必须包含 API 版本。请使用不含凭据、查询参数或片段的绝对 HTTP(S) 基础 URL。
+
+查询端点时，Host 向该端点发送协议和应用标识请求头，以及可用的认证请求头。优先使用表单中输入的 API 密钥。未输入时，仅在归一化后的列表 URL 和协议都与已保存路由相同的情况下，Host 才解析该路由显式配置的 `apiKeyEnv` 引用；部署配置中的 `headers` 也只在相同条件下发送。探测不使用提供方自行发现的环境凭据，不跟随重定向，也不调用管理 API。如不想发送探测请求，请直接手动输入模型 ID，无需选择**获取可用模型**。这不会改变推理请求的认证。
+
+OpenAI 和 Anthropic 的响应可使用标准 `data` 数组或带扩展字段的 `models` 对象。如果对象条目中的规范 ID 不同，仍以对象的键为请求 ID。Gemini 返回 `models` 数组；探测去掉 `models/` 前缀，并跳过已声明生成方式但不含 `generateContent` 的条目。探测会读取端点提供的模型名称与容量。对于 Anthropic 列表，`capabilities.image_input.supported` 为真时填入文本和图片输入，为假时仅填入文本。只有模型的列表 URL 和协议均与已安装目录一致时，缺少的值才可从该目录继承。探测不会根据模型 ID 推断推理等级，也不会发起生成请求确认能力。
+
+在适配器配置中与 `providers` 并列设置 `modelDiscovery`，即可独立于推理请求调整列表请求策略。`timeoutMs` 限制每次尝试的时长，包括读取响应体（默认 `5000`）。`totalTimeoutMs` 限制凭据解析、所有分页与重试等待的总时长（默认 `60000`）。`maxRetries` 限制每页的额外尝试次数（默认 `5`，设为 `0` 可关闭重试）。指数退避从 `initialDelayMs` 开始（默认 `250`），上限是 `maxDelayMs`（默认 `4000`）。探测重试暂时性传输及 HTTP 错误，不重试 401 或 403 等拒绝、重定向或无效列表。Anthropic 探测按 `has_more` 和 `last_id` 获取后续页。取消或任一页失败时，不返回部分列表。
 
 ### 失败与恢复
 
@@ -161,7 +169,7 @@ Config 更新严格验证发生变化的 provider。初始加载将已存储的�
 
 只修改 `displayName`、`apiKeyEnv` 或 `baseURL` 而未解决提供方的模型配置错误时，保存仍会被拒绝。例如，OpenRouter 路由的模型 `111` 缺少 `api` 时，不能单独保存路由名称的修改：需要在同一份编辑草稿中修复或删除该模型，再保存完整的提供方配置。中间修复状态保留在草稿中，直到整条提供方配置通过校验；其他提供方可以独立保存。
 
-模型发现会解析各路由的凭据配置。缺少必需凭据时返回空目录；其他解析错误继续抛出。使用原生认证或无需密钥的路由保留其配置的目录。此检查不会探测推理端点。
+列出已配置的推理模型时，适配器会解析路由的凭据配置。缺少必需凭据时返回空目录；其他解析错误继续抛出。使用原生认证或无需密钥的路由保留其配置的目录。此检查不会探测推理端点。
 
 -----
 
@@ -304,7 +312,7 @@ pi-ai 事件变成 harness 的推理、文本、工具调用、用量与 finish 
 - **Models 页不区分部署方的提供方条目与用户自己的提供方**——除了没有删除控件之外，两种卡片外观相同；修改由 home patch 或 overlay 添加的条目的字段，要到保存时才被配置编辑器拒绝。输入的密钥可以保存，因为它是凭据，不是条目的字段。
 - **`headers` 可以携带 redactor 永远看不到的凭据**——profile 解析会拒绝 Fetch 无法表示的名称与值，但该字典仍是纯字符串；以 `apiKeyEnv` 引用存储凭据。
 - **发现操作不更改已配置模型**——需显式将发现结果采纳到路由配置中。
-- **Anthropic 与 Gemini 模型发现最多读取 1,000 个模型**——请求使用 API 的最大页大小，但不会遍历 `has_more` 或 `nextPageToken`；第一页之外的条目需要手工添加。
+- **模型列表存在读取上限**——探测读取的各页响应体合计最多 4 MiB。Anthropic 探测最多读取 20 页；Gemini 探测请求最多 1,000 条，不跟随 `nextPageToken`。如果网关无法在这些上限内返回所需模型，请手动添加。
 - **目录外模型需要明确的协议**——目录路由保留每个模型的协议，包括 `azure` 下的两种 Azure API。混合协议目录中不存在的模型需要显式设置路由级 `api`；该设置覆盖路由上的所有模型，且必须属于受支持的自定义协议。未设置时路由拒绝该模型，诊断信息指引改用自定义模型 API。Azure 部署名称应通过 `AZURE_OPENAI_DEPLOYMENT_NAME_MAP` 设置，模型 ID 保持为目录中的 ID。
 - **模态声明不受校验**——声明 `image` 而其网关不支持的模型会在提示词准入后被提供方拒绝。持久图片仍留在历史中，同一误声明模型可能再次失败；切换到纯文本模型仍然可行，因为共享 LLM 运行时会针对该请求把图片引用投影为稳定文本。
 - **未认证路由取决于其协议**——不点名凭据的路由解析为已配置但无密钥，但 pi-ai 的 OpenAI 兼容实现仍要求 API 密钥或 `Authorization` 标头，因此无密钥本地服务器需要由 `apiKeyEnv` 引用或 `headers` 中的 `Authorization` 条目提供的占位凭据。pi-ai 的 Gemini 实现会拒绝没有 API 密钥的请求，因此 `google-generative-ai` 路由始终需要 `apiKeyEnv`，其值以 `x-goog-api-key` 发送。

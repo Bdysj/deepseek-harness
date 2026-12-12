@@ -1,28 +1,34 @@
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
+import { setTimeout as delay } from 'node:timers/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import LlmRuntime, { userAgent } from '@deepseek-ai/dsh-llm'
 import * as LlmPiAi from '@deepseek-ai/dsh-llm-pi-ai'
 import { getBuiltinModels } from '@earendil-works/pi-ai/providers/all'
 import { discoverModels } from '../src/discovery.ts'
+import type { ModelDiscoveryPolicy, PiAiProviderProfile } from '../src/config.ts'
+
+vi.mock('node:timers/promises', { spy: true })
 
 const servers: Server[] = []
-/** Credential variables a test set, cleared so the next one starts unset. */
-const touchedEnv: string[] = []
 
 afterEach(async () => {
-  // A no-op when the test never stubbed `fetch`; only 'probe key format'
-  // below installs one.
   vi.unstubAllGlobals()
-  for (const name of touchedEnv.splice(0)) Reflect.deleteProperty(process.env, name)
-  await Promise.all(servers.splice(0).map(server => new Promise(resolve => server.close(resolve))))
+  vi.unstubAllEnvs()
+  vi.clearAllMocks()
+  vi.useRealTimers()
+  await Promise.all(servers.splice(0).map(server => new Promise<void>((resolve) => {
+    server.close(() => { resolve() })
+    server.closeAllConnections()
+  })))
 })
 
 interface ListingServer {
   url: string
   paths: string[]
+  methods: (string | undefined)[]
   headers: IncomingMessage['headers'][]
 }
 
@@ -30,25 +36,26 @@ interface ListingServer {
  * A stand-in provider that answers one scripted `GET /models`. `chunks` writes
  * without a declared length, which is how a real streamed reply arrives.
  */
-async function listingServer(behavior: {
+interface StaticReply {
   status?: number
   body?: string
   chunks?: string[]
-  holdOpenMs?: number
-}): Promise<ListingServer> {
+}
+
+async function listingServer(behavior: StaticReply | ((response: ServerResponse, count: number) => void)): Promise<ListingServer> {
   const paths: string[] = []
+  const methods: (string | undefined)[] = []
   const headers: IncomingMessage['headers'][] = []
   const server = createServer((request: IncomingMessage, response: ServerResponse) => {
     paths.push(request.url ?? '')
+    methods.push(request.method)
     headers.push(request.headers)
+    if (typeof behavior === 'function') { behavior(response, paths.length); return }
     if (behavior.chunks !== undefined) {
       // No declared length: the ceiling has to hold on what is read.
       response.writeHead(behavior.status ?? 200, { 'content-type': 'application/json' })
       for (const chunk of behavior.chunks) response.write(chunk)
-      if (behavior.holdOpenMs === undefined) { response.end(); return }
-      // Left open so a caller's cancellation lands while the body is still
-      // being read rather than after it completed.
-      setTimeout(() => { response.end() }, behavior.holdOpenMs)
+      response.end()
       return
     }
     const body = behavior.body ?? '{}'
@@ -62,15 +69,25 @@ async function listingServer(behavior: {
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
   const address = server.address()
   if (address === null || typeof address === 'string') throw new Error('no port')
-  return { url: `http://127.0.0.1:${address.port}`, paths, headers }
+  return { url: `http://127.0.0.1:${address.port}`, paths, methods, headers }
 }
 
-/** A bare dormant mount: discovery is offered whether or not a route exists. */
-async function harness(): Promise<Context> {
+/** A dormant mount by default; individual tests may install routes or tune their discovery budget. */
+async function harness(config: {
+  providers?: Record<string, PiAiProviderProfile>
+  modelDiscovery?: Partial<ModelDiscoveryPolicy>
+} = {}): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(LlmRuntime)
-  await ctx.plugin(LlmPiAi, {})
+  await ctx.plugin(LlmPiAi, config)
   return ctx
+}
+
+const FAST_RETRY = { modelDiscovery: { initialDelayMs: 1, maxDelayMs: 1 } }
+
+function reply(response: ServerResponse, body: object, status = 200): void {
+  response.writeHead(status, { 'content-type': 'application/json' })
+  response.end(JSON.stringify(body))
 }
 
 describe('catalog-route model discovery', () => {
@@ -99,6 +116,43 @@ describe('catalog-route model discovery', () => {
   it('needs no endpoint for a route the catalog describes', async () => {
     const ctx = await harness()
     await expect(ctx.llm.discoverModels('llm-pi-ai', { provider: 'deepseek' })).resolves.not.toHaveLength(0)
+  })
+
+  it('queries an explicit OpenAI base and lists only the IDs returned by that endpoint', async () => {
+    const storedId = getBuiltinModels('openai')[0]!.id
+    const server = await listingServer({ body: JSON.stringify({ data: [{ id: 'fixture-alias' }, { id: storedId }] }) })
+    const baseURL = `${server.url}/proxy/v1`
+    vi.stubEnv('PI_DISCOVERY_TEST_KEY', 'stored-key')
+    const ctx = await harness({ providers: {
+      openai: { baseURL, api: 'openai-responses', apiKeyEnv: 'PI_DISCOVERY_TEST_KEY', headers: { 'x-fixture': 'tenant' } },
+    } })
+
+    const models = [{ id: 'fixture-alias', name: 'fixture-alias' }, { id: storedId, name: storedId }]
+    await expect(ctx.llm.discoverModels('llm-pi-ai', { provider: 'openai', baseURL })).resolves.toEqual(models)
+    await expect(ctx.llm.discoverModels('llm-pi-ai', { provider: 'openai', baseURL, api: 'openai-completions' })).resolves.toEqual(models)
+    expect(server.paths).toEqual(['/proxy/v1/models', '/proxy/v1/models'])
+    expect(server.methods).toEqual(['GET', 'GET'])
+    expect(server.headers.map(headers => [headers.authorization, headers['x-fixture']]))
+      .toEqual([['Bearer stored-key', 'tenant'], [undefined, undefined]])
+  })
+
+  it('fills missing model metadata from an exact installed ID only at its listing destination and protocol', async () => {
+    const [installed, other] = getBuiltinModels('openai').filter(model => model.api === 'openai-responses')
+    if (installed === undefined || other === undefined) throw new Error('the OpenAI Responses catalog must contain two models')
+    const body = { data: [{ id: installed.id, max_output_tokens: 16 }, { id: other.id }, { id: 'fixture-alias' }] }
+    const fetchStub = vi.fn(async () => Response.json(body))
+    vi.stubGlobal('fetch', fetchStub)
+    const ctx = await harness()
+
+    await expect(ctx.llm.discoverModels('llm-pi-ai', { provider: 'openai', baseURL: installed.baseUrl })).resolves.toEqual([
+      { id: installed.id, name: installed.name, contextWindow: installed.contextWindow, maxTokens: 16, inputModalities: installed.input },
+      { id: other.id, name: other.name, contextWindow: other.contextWindow, inputModalities: other.input },
+      { id: 'fixture-alias', name: 'fixture-alias' },
+    ])
+    await expect(ctx.llm.discoverModels('llm-pi-ai', {
+      provider: 'openai', baseURL: installed.baseUrl, api: 'openai-completions',
+    })).resolves.toContainEqual({ id: installed.id, name: installed.id, maxTokens: 16 })
+    expect(fetchStub).toHaveBeenCalledTimes(2)
   })
 
   it('says where a route the catalog does not describe must get its models', async () => {
@@ -189,8 +243,8 @@ describe('draft-provider model discovery', () => {
     const ctx = await harness()
 
     const rootModels = await ctx.llm.discoverModels('llm-pi-ai', {
+      provider: 'anthropic',
       baseURL: server.url,
-      api: 'anthropic-messages',
       apiKey: 'anthropic-key',
     })
     const versionedModels = await ctx.llm.discoverModels('llm-pi-ai', {
@@ -218,6 +272,61 @@ describe('draft-provider model discovery', () => {
       .toEqual(['2023-06-01', '2023-06-01', '2023-06-01'])
     expect(server.headers.map(headers => headers.authorization)).toEqual([undefined, undefined, undefined])
     expect(server.headers.map(headers => headers['user-agent'])).toEqual([userAgent(), userAgent(), userAgent()])
+  })
+
+  it('follows Anthropic pages on the original endpoint and retries only the interrupted page', async () => {
+    const server = await listingServer((response, count) => {
+      if (count === 1) reply(response, {
+        data: [{ id: 'fixture-vision', capabilities: { image_input: { supported: true } } }],
+        has_more: true,
+        last_id: 'cursor&ignored=1',
+      })
+      else if (count === 2) reply(response, { error: 'temporarily unavailable' }, 503)
+      else reply(response, {
+        data: [{ id: 'fixture-text', capabilities: { image_input: { supported: false } } }, { id: 'fixture-vision' }],
+        has_more: false,
+        last_id: null,
+      })
+    })
+    const ctx = await harness(FAST_RETRY)
+
+    await expect(ctx.llm.discoverModels('llm-pi-ai', {
+      provider: 'anthropic', baseURL: `${server.url}/proxy/v1`, apiKey: 'fixture-key',
+    })).resolves.toEqual([
+      { id: 'fixture-vision', name: 'fixture-vision', inputModalities: ['text', 'image'] },
+      { id: 'fixture-text', name: 'fixture-text', inputModalities: ['text'] },
+    ])
+    const nextPath = '/proxy/v1/models?limit=1000&after_id=cursor%26ignored%3D1'
+    expect(server.paths).toEqual(['/proxy/v1/models?limit=1000', nextPath, nextPath])
+    expect(server.headers.map(headers => headers['x-api-key'])).toEqual(Array(3).fill('fixture-key'))
+  })
+
+  it.each([
+    { pagination: { has_more: true }, requests: 1, message: /invalid Anthropic model pagination/ },
+    { pagination: { has_more: 'true' }, requests: 1, message: /invalid Anthropic model pagination/ },
+    { pagination: { has_more: true, last_id: 'fixture-cursor' }, requests: 2, message: /repeated an Anthropic model pagination/ },
+  ])('rejects invalid Anthropic pagination after $requests requests', async ({ pagination, requests, message }) => {
+    const server = await listingServer({ body: JSON.stringify({ data: [{ id: 'fixture-model' }], ...pagination }) })
+    const ctx = await harness(FAST_RETRY)
+
+    await expect(ctx.llm.discoverModels('llm-pi-ai', { provider: 'anthropic', baseURL: server.url })).rejects.toThrow(message)
+    expect(server.paths).toHaveLength(requests)
+  })
+
+  it('refuses partial Anthropic output after the page count or combined byte budget is exhausted', async () => {
+    const pageFlood = await listingServer((response, count) => {
+      reply(response, { data: [{ id: 'fixture-model' }], has_more: true, last_id: `cursor-${count}` })
+    })
+    const byteFlood = await listingServer((response, count) => {
+      reply(response, { data: [{ id: 'fixture-model', pad: 'é'.repeat(1_200_000) }], has_more: true, last_id: `cursor-${count}` })
+    })
+    const ctx = await harness(FAST_RETRY)
+
+    const discover = (baseURL: string) => ctx.llm.discoverModels('llm-pi-ai', { provider: 'anthropic', baseURL })
+    await expect(discover(pageFlood.url)).rejects.toThrow(/more than 20 model listing pages/)
+    await expect(discover(byteFlood.url)).rejects.toThrow(/more than 4194304 bytes/)
+    expect(pageFlood.paths).toHaveLength(20)
+    expect(byteFlood.paths).toHaveLength(2)
   })
 
   it('uses the Gemini model-listing path, header, and fields', async () => {
@@ -305,8 +414,7 @@ describe('draft-provider model discovery', () => {
     const server = await listingServer({ body: JSON.stringify({ data: [{ id: 'm' }] }) })
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)
-    process.env['ACME_GATEWAY_KEY'] = 'stored-key'
-    touchedEnv.push('ACME_GATEWAY_KEY')
+    vi.stubEnv('ACME_GATEWAY_KEY', 'stored-key')
     await ctx.plugin(LlmPiAi, {
       providers: {
         'acme-gateway': {
@@ -329,7 +437,7 @@ describe('draft-provider model discovery', () => {
     // A key typed into the form is the one being tested — possibly the
     // replacement for the stored one — so it wins without resolving the
     // missing stored credential, while the route's headers still apply.
-    Reflect.deleteProperty(process.env, 'ACME_GATEWAY_KEY')
+    vi.stubEnv('ACME_GATEWAY_KEY', undefined)
     await ctx.llm.discoverModels('llm-pi-ai', { provider: 'acme-gateway', baseURL: server.url, apiKey: 'typed' })
     // A route no profile declares yet is the create case: nothing is stored.
     await ctx.llm.discoverModels('llm-pi-ai', { provider: 'not-declared-yet', baseURL: server.url })
@@ -349,10 +457,83 @@ describe('draft-provider model discovery', () => {
     // failing over a key the interrogation never needed.
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)
-    Reflect.deleteProperty(process.env, 'ABSENT_FOR_DISCOVERY')
+    vi.stubEnv('ABSENT_FOR_DISCOVERY', undefined)
     await ctx.plugin(LlmPiAi, { providers: { deepseek: { apiKeyEnv: 'ABSENT_FOR_DISCOVERY' } } })
 
     await expect(ctx.llm.discoverModels('llm-pi-ai', { provider: 'deepseek' })).resolves.not.toHaveLength(0)
+  })
+
+  it('binds stored credentials and headers to the actual scheme, host, port, path, and protocol', async () => {
+    const requests: { href: string; authorization: string | null; tenant: string | null }[] = []
+    vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+      const headers = new Headers(init.headers)
+      requests.push({ href: url.href, authorization: headers.get('authorization'), tenant: headers.get('x-fixture-tenant') })
+      return Response.json({ data: [] })
+    })
+    vi.stubEnv('PI_DISCOVERY_TEST_KEY', 'stored-key')
+    const baseURL = 'https://gateway.example:8443/proxy/v1'
+    const ctx = await harness({ providers: {
+      openai: { baseURL, apiKeyEnv: 'PI_DISCOVERY_TEST_KEY', headers: { 'x-fixture-tenant': 'fixture-tenant' } },
+    } })
+    const request = (url: string, options: { api?: string; apiKey?: string } = {}) =>
+      ctx.llm.discoverModels('llm-pi-ai', { provider: 'openai', baseURL: url, ...options })
+
+    await request(`${baseURL}/`)
+    vi.stubEnv('PI_DISCOVERY_TEST_KEY', undefined)
+    await request('http://gateway.example:8443/proxy/v1')
+    await request('https://other.example:8443/proxy/v1')
+    await request('https://gateway.example:8080/proxy/v1')
+    await request('https://gateway.example:8443/other/v1')
+    await request(baseURL, { api: 'openai-completions' })
+    await request('https://other.example:8443/proxy/v1', { apiKey: 'entered-key' })
+
+    expect(requests).toEqual([
+      { href: `${baseURL}/models`, authorization: 'Bearer stored-key', tenant: 'fixture-tenant' },
+      { href: 'http://gateway.example:8443/proxy/v1/models', authorization: null, tenant: null },
+      { href: 'https://other.example:8443/proxy/v1/models', authorization: null, tenant: null },
+      { href: 'https://gateway.example:8080/proxy/v1/models', authorization: null, tenant: null },
+      { href: 'https://gateway.example:8443/other/v1/models', authorization: null, tenant: null },
+      { href: `${baseURL}/models`, authorization: null, tenant: null },
+      { href: 'https://other.example:8443/proxy/v1/models', authorization: 'Bearer entered-key', tenant: null },
+    ])
+  })
+
+  it.each([
+    'https://user:fixture-secret@gateway.example/v1', 'https://user@gateway.example/v1',
+    'https://gateway.example/v1?key=fixture-secret', 'https://gateway.example/v1?',
+    'https://gateway.example/v1#fixture-secret', 'https://gateway.example/v1#',
+    'ftp://gateway.example/v1', '/v1',
+  ])('rejects the invalid discovery URL %s before loading credentials or issuing a GET', async (baseURL) => {
+    const fetchStub = vi.fn()
+    vi.stubGlobal('fetch', fetchStub)
+    const stored = vi.fn()
+
+    const outcome = discoverModels({ provider: 'openai', baseURL }, stored)
+    await expect(outcome).rejects.toMatchObject({ code: 'DISCOVERY_FAILED' })
+    await expect(outcome).rejects.toThrow(
+      /^model discovery requires an absolute HTTP\(S\) baseURL without credentials, a query, or a fragment$/,
+    )
+    expect(stored).not.toHaveBeenCalled()
+    expect(fetchStub).not.toHaveBeenCalled()
+  })
+
+  it.each([307, 302])('does not follow or retry HTTP %s, even with headers not stripped by Fetch', async (status) => {
+    const redirected = await listingServer({ body: JSON.stringify({ data: [{ id: 'must-not-be-seen' }] }) })
+    const server = await listingServer((response) => {
+      response.writeHead(status, { location: `${redirected.url}/different` })
+      response.end('redirect')
+    })
+    vi.stubEnv('PI_DISCOVERY_TEST_KEY', 'stored-key')
+    const ctx = await harness({ ...FAST_RETRY, providers: { anthropic: {
+      baseURL: `${server.url}/v1`, apiKeyEnv: 'PI_DISCOVERY_TEST_KEY', headers: { 'x-fixture-tenant': 'fixture-tenant' },
+    } } })
+
+    await expect(ctx.llm.discoverModels('llm-pi-ai', { baseURL: server.url, provider: 'anthropic' }))
+      .rejects.toThrow(/redirects are not followed/)
+    expect(server.paths).toEqual(['/v1/models?limit=1000'])
+    expect(server.headers[0]?.['x-api-key']).toBe('stored-key')
+    expect(server.headers[0]?.['x-fixture-tenant']).toBe('fixture-tenant')
+    expect(redirected.paths).toEqual([])
   })
 
   it('drops unusable rows rather than failing the whole listing', async () => {
@@ -375,12 +556,13 @@ describe('draft-provider model discovery', () => {
   })
 
   it('points at the credential for a rejected one, and only then', async () => {
-    const ctx = await harness()
+    const ctx = await harness(FAST_RETRY)
 
     for (const status of [401, 403]) {
       const refused = await listingServer({ status, body: '{"error":"nope"}' })
       await expect(ctx.llm.discoverModels('llm-pi-ai', { baseURL: refused.url, apiKey: 'wrong' }))
         .rejects.toThrow(new RegExp(`answered ${status}; check the API key`))
+      expect(refused.paths).toEqual(['/models'])
     }
 
     // A server fault is not a credential problem, so it must not send the user
@@ -388,6 +570,125 @@ describe('draft-provider model discovery', () => {
     const broken = await listingServer({ status: 500, body: '{"error":"boom"}' })
     await expect(ctx.llm.discoverModels('llm-pi-ai', { baseURL: broken.url, apiKey: 'fine' }))
       .rejects.toThrow(/answered 500$/)
+    expect(broken.paths).toEqual(Array(6).fill('/models'))
+  })
+
+  it.each([404, 501])('stops on a permanent HTTP %s without returning the installed catalog', async (status) => {
+    const ctx = await harness(FAST_RETRY)
+    const refused = await listingServer({ status })
+
+    await expect(ctx.llm.discoverModels('llm-pi-ai', { provider: 'openai', baseURL: refused.url }))
+      .rejects.toThrow(new RegExp(`answered ${status}$`))
+    expect(refused.paths).toEqual(['/models'])
+  })
+
+  it('keeps the permanent HTTP error even when discarding its body fails', async () => {
+    const fetchStub = vi.fn(async () => new Response(new ReadableStream({
+      start(controller) { controller.error(new Error('fixture body failure')) },
+    }), { status: 404 }))
+    vi.stubGlobal('fetch', fetchStub)
+    const ctx = await harness(FAST_RETRY)
+
+    await expect(ctx.llm.discoverModels('llm-pi-ai', { provider: 'openai', baseURL: 'https://gateway.example' }))
+      .rejects.toThrow(/answered 404$/)
+    expect(fetchStub).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries a network failure, interrupted body, 408, 429 and 503 on the same GET before a success', async () => {
+    const server = await listingServer((response, count) => {
+      if (count === 1) { response.destroy(); return }
+      if (count === 2) {
+        response.writeHead(200, { 'connection': 'close', 'content-length': '256' })
+        response.end('{"data":[')
+        return
+      }
+      const status = [408, 429, 503][count - 3]
+      if (status !== undefined) reply(response, { error: 'retry fixture' }, status)
+      else reply(response, { data: [{ id: 'fixture-model' }] })
+    })
+    const ctx = await harness(FAST_RETRY)
+
+    await expect(ctx.llm.discoverModels('llm-pi-ai', {
+      provider: 'openai', baseURL: `${server.url}/v1`, apiKey: 'fixture-key',
+    })).resolves.toEqual([{ id: 'fixture-model', name: 'fixture-model' }])
+    expect(server.paths).toEqual(Array(6).fill('/v1/models'))
+    expect(server.methods).toEqual(Array(6).fill('GET'))
+    expect(server.headers.map(headers => headers.authorization)).toEqual(Array(6).fill('Bearer fixture-key'))
+    expect(delay).toHaveBeenCalledTimes(5)
+  })
+
+  it('obeys the discovery retry override instead of an unbounded inference retry policy', async () => {
+    const server = await listingServer({ status: 503 })
+    const ctx = await harness({ providers: {
+      openai: { baseURL: server.url, retryPolicy: { mode: 'always' } },
+    }, modelDiscovery: { maxRetries: 0 } })
+
+    await expect(ctx.llm.discoverModels('llm-pi-ai', { provider: 'openai', baseURL: server.url }))
+      .rejects.toThrow(/answered 503$/)
+    expect(server.paths).toEqual(['/models'])
+  })
+
+  it('times out during a body read and retries without waiting for stream cancellation to settle', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const reading = Promise.withResolvers<undefined>()
+    const releaseCancellation = Promise.withResolvers<undefined>()
+    const cancelBody = vi.fn(() => releaseCancellation.promise)
+    const fetchStub = vi.fn(async () => Response.json({ data: [{ id: 'fixture-model' }] }))
+    fetchStub.mockImplementationOnce(async () => new Response(new ReadableStream<Uint8Array>({
+      pull() { reading.resolve(undefined) },
+      cancel: cancelBody,
+    })))
+    vi.stubGlobal('fetch', fetchStub)
+    const ctx = await harness({ modelDiscovery: { ...FAST_RETRY.modelDiscovery, timeoutMs: 30 } })
+
+    const outcome = ctx.llm.discoverModels('llm-pi-ai', { baseURL: 'https://gateway.example' })
+    try {
+      await reading.promise
+      await vi.advanceTimersByTimeAsync(30)
+      await expect(outcome).resolves.toEqual([{ id: 'fixture-model', name: 'fixture-model' }])
+      expect(cancelBody).toHaveBeenCalledTimes(1)
+      expect(fetchStub).toHaveBeenCalledTimes(2)
+    } finally {
+      releaseCancellation.resolve(undefined)
+    }
+  })
+
+  it('applies the cumulative deadline to a paginated refresh without publishing a partial result', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const secondPage = Promise.withResolvers<undefined>()
+    const paths: string[] = []
+    vi.stubGlobal('fetch', async (url: URL, { signal }: RequestInit) => {
+      paths.push(`${url.pathname}${url.search}`)
+      if (paths.length === 1) return Response.json({ data: [{ id: 'fixture-model' }], has_more: true, last_id: 'fixture-id' })
+      secondPage.resolve(undefined)
+      return await new Promise<Response>((_, reject) => {
+        signal?.addEventListener('abort', () => { reject(new Error('fixture received abort', { cause: signal.reason })) }, { once: true })
+      })
+    })
+    const ctx = await harness({ modelDiscovery: { totalTimeoutMs: 40 } })
+    const outcome = ctx.llm.discoverModels('llm-pi-ai', { baseURL: 'https://gateway.example', provider: 'anthropic' })
+    const timedOut = expect(outcome).rejects.toThrow(/the model listing did not finish within 40 ms/)
+
+    await secondPage.promise
+    await vi.advanceTimersByTimeAsync(40)
+    await timedOut
+    expect(paths).toEqual(['/v1/models?limit=1000', '/v1/models?limit=1000&after_id=fixture-id'])
+  })
+
+  it('cancels a scheduled retry without sending another GET', async () => {
+    const server = await listingServer({ status: 429 })
+    const controller = new AbortController()
+    const ctx = await harness({ modelDiscovery: { initialDelayMs: 60_000, maxDelayMs: 60_000 } })
+    const outcome = ctx.llm.discoverModels('llm-pi-ai', { baseURL: server.url }, controller.signal)
+    const aborted = expect(outcome).rejects.toMatchObject({ code: 'ABORTED' })
+
+    try {
+      await vi.waitFor(() => { expect(delay).toHaveBeenCalledTimes(1) })
+    } finally {
+      controller.abort('fixture cancellation')
+    }
+    await aborted
+    expect(server.paths).toEqual(['/models'])
   })
 
   it('reports a reply that is not a model listing', async () => {
@@ -396,9 +697,14 @@ describe('draft-provider model discovery', () => {
 
     await expect(ctx.llm.discoverModels('llm-pi-ai', { baseURL: server.url }))
       .rejects.toThrow(/neither a "data" array nor a "models" object/)
+    expect(server.paths).toEqual(['/models'])
 
     const broken = await listingServer({ body: 'not json at all' })
     await expect(ctx.llm.discoverModels('llm-pi-ai', { baseURL: broken.url }))
+      .rejects.toThrow(/did not answer with JSON/)
+    expect(broken.paths).toEqual(['/models'])
+    const empty = await listingServer({ status: 204 })
+    await expect(ctx.llm.discoverModels('llm-pi-ai', { baseURL: empty.url }))
       .rejects.toThrow(/did not answer with JSON/)
   })
 
@@ -410,19 +716,14 @@ describe('draft-provider model discovery', () => {
     const declared = await listingServer({ body: oversized })
     await expect(ctx.llm.discoverModels('llm-pi-ai', { baseURL: declared.url }))
       .rejects.toThrow(/answered with more than 4194304 bytes/)
+    expect(declared.paths).toEqual(['/models'])
 
     // A streamed reply declares no length, so the ceiling has to hold on the
     // body the harness actually read.
     const streamed = await listingServer({ chunks: ['{"data":[{"id":"m","pad":"', 'x'.repeat(4 * 1024 * 1024), '"}]}'] })
     await expect(ctx.llm.discoverModels('llm-pi-ai', { baseURL: streamed.url }))
       .rejects.toThrow(/answered with more than 4194304 bytes/)
-  })
-
-  it('reports an unreachable endpoint instead of an empty catalog', async () => {
-    const ctx = await harness()
-    // Port 9 is the discard service: nothing accepts a connection there.
-    await expect(ctx.llm.discoverModels('llm-pi-ai', { baseURL: 'http://127.0.0.1:9/v1' }))
-      .rejects.toMatchObject({ code: 'DISCOVERY_FAILED' })
+    expect(streamed.paths).toEqual(['/models'])
   })
 
   it.each(['azure-openai-responses', 'openai-codex-responses'])(
@@ -468,9 +769,11 @@ describe('draft-provider model discovery', () => {
   it('honors caller cancellation', async () => {
     const ctx = await harness()
     const aborted = AbortSignal.abort('test cancellation')
+    const server = await listingServer({ body: '{"data":[]}' })
     await expect(ctx.llm.discoverModels('llm-pi-ai', {
-      baseURL: 'http://127.0.0.1:9/v1',
+      baseURL: server.url,
     }, aborted)).rejects.toMatchObject({ code: 'ABORTED' })
+    expect(server.paths).toEqual([])
   })
 
   it('is offered for the namespace, and refuses one it does not serve', async () => {
@@ -582,14 +885,17 @@ const RECORDED_LISTINGS = [
     api: 'anthropic-messages',
     // The reference example fills both capacities with 0, which is not a
     // usable capacity, so the row carries the name alone.
-    models: [{ id: 'claude-opus-5', name: 'Claude Opus 5' }],
+    models: [{ id: 'claude-opus-5', name: 'Claude Opus 5', inputModalities: ['text', 'image'] }],
   },
 ]
 
 describe('recorded provider listings', () => {
   it.each(RECORDED_LISTINGS)('reads $name as recorded', async ({ file, api, models }) => {
     const body = await readFile(new URL(`./fixtures/model-listings/${file}`, import.meta.url), 'utf8')
-    const server = await listingServer({ body })
+    const server = await listingServer((response, count) => {
+      if (count === 1) { response.end(body); return }
+      reply(response, { data: [], has_more: false })
+    })
     const ctx = await harness()
 
     await expect(ctx.llm.discoverModels('llm-pi-ai', { baseURL: server.url, api })).resolves.toEqual(models)

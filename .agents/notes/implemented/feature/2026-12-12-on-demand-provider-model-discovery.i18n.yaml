@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-12-on-demand-provider-model-discovery.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-12-12-on-demand-provider-model-discovery.md
+/agent-note-on-demand-model-discovery-for-provider-settings:
+  en: a87965fdf9d1bde5
+  zh: 737e3710efd747dc
+/agent-note-on-demand-model-discovery-for-provider-settings/problem:
+  en: 06e28d5777d92089
+  zh: 1f17d4bfd0b80e08
+/agent-note-on-demand-model-discovery-for-provider-settings/decision:
+  en: b0d65a047e8d4739
+  zh: 78078da284cef673
+/agent-note-on-demand-model-discovery-for-provider-settings/alternatives-considered:
+  en: c43b664c42a0d564
+  zh: 455def04685564f9
+/agent-note-on-demand-model-discovery-for-provider-settings/consequences:
+  en: 9b7f59138fedafed
+  zh: 7e3e7b3df4512cd1
+/agent-note-on-demand-model-discovery-for-provider-settings/verification:
+  en: 3ed56ca4940f607f
+  zh: 14963e0ff81e3b0c

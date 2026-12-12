@@ -106,6 +106,7 @@ function scriptedFace(options: {
   baseProviders?: Record<string, JsonValue>
   /** Routes the adapter reports as hand-declared; the rest come back as shipped. */
   declaredRoutes?: readonly string[]
+  defaultEndpoints?: Readonly<Record<string, string>>
   discover?: ReturnType<typeof vi.fn>
   mutate?: ReturnType<typeof vi.fn>
   set?: ReturnType<typeof vi.fn>
@@ -129,6 +130,7 @@ function scriptedFace(options: {
           settingsNs: 'llm-pi-ai',
           settingsPath: ['providers', provider],
           declared: options.declaredRoutes?.includes(provider) ?? false,
+          ...options.defaultEndpoints?.[provider] === undefined ? {} : { defaultBaseURL: options.defaultEndpoints[provider] },
         })),
       ))),
       discoverModels: discover,
@@ -818,8 +820,6 @@ describe('endpoint interrogation', () => {
     await waitFor(() => { expect(discover).toHaveBeenCalled() })
     expect(lastProbe(discover)).toEqual({
       settingsNs: 'llm-pi-ai',
-      // The route is named, so an adapter that already describes it answers
-      // from its own registry rather than the endpoint.
       provider: 'openai',
       baseURL: 'https://edited.example/v1',
       apiKey: 'typed-not-saved',
@@ -843,6 +843,55 @@ describe('endpoint interrogation', () => {
       baseURL: 'https://proxy.example/v1',
       api: 'openai-responses',
     })
+  })
+
+  it('probes the inherited endpoint after clearing a saved override and locks endpoint editing during discovery', async () => {
+    const inherited = 'https://inherited.example/v1'
+    const end = Promise.withResolvers<ReturnType<typeof ok>>()
+    const discover = vi.fn()
+      .mockResolvedValueOnce(ok([]))
+      .mockReturnValueOnce(end.promise)
+    await mountSection({
+      discover,
+      providers: { openai: { baseURL: 'https://previous.example/v1' } },
+      baseProviders: { openai: { baseURL: inherited } },
+    })
+    openEditor('openai')
+    await waitFor(() => { expect(discover).toHaveBeenCalledTimes(1) })
+    const url = screen.getByLabelText<HTMLInputElement>(en.baseUrl)
+    fireEvent.change(url, { target: { value: '' } })
+    expect(url.placeholder).toContain(inherited)
+    fireEvent.click(screen.getByText(en.fetchModels))
+    await waitFor(() => { expect(url.disabled).toBe(true) })
+    expect(discover).toHaveBeenNthCalledWith(2, 'llm-pi-ai', { provider: 'openai', baseURL: inherited })
+    await act(async () => { end.resolve(ok([])) })
+    await screen.findByText(en.fetchEmpty)
+    await waitFor(() => { expect(url.disabled).toBe(false) })
+  })
+
+  it.each(['openai', 'anthropic'])('uses the displayed default endpoint for an explicit %s fetch, not the offline catalog read', async (provider) => {
+    const baseURL = 'https://provider.example/v1'
+    const discover = vi.fn()
+      .mockResolvedValueOnce(ok([{ id: 'catalog-model' }]))
+      .mockResolvedValueOnce(ok([{ id: 'endpoint-model' }]))
+    const { mutate } = await mountSection({ providers: { [provider]: {} }, defaultEndpoints: { [provider]: baseURL }, discover })
+    openEditor(provider)
+    await waitFor(() => { expect(discover).toHaveBeenCalledExactlyOnceWith('llm-pi-ai', { provider }) })
+
+    fireEvent.click(screen.getByText(en.fetchModels))
+    const picker = await screen.findByRole('dialog', { name: en.fetchTitle })
+    expect(discover).toHaveBeenNthCalledWith(2, 'llm-pi-ai', { provider, baseURL })
+    expect(within(picker).queryByRole('checkbox', { name: 'catalog-model' })).toBeNull()
+    const candidate = within(picker).getByRole<HTMLInputElement>('checkbox', { name: 'endpoint-model' })
+    expect(candidate.checked).toBe(false)
+    fireEvent.click(candidate)
+    fireEvent.click(within(picker).getByRole('button', { name: en.fetchAdopt }))
+    expect(mutate).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: en.apply }))
+    await waitFor(() => { expect(mutate).toHaveBeenCalledTimes(1) })
+    expect(firstMutate(mutate).ops).toEqual([{
+      op: 'set', path: ['providers', provider, 'models'], value: [{ id: 'endpoint-model' }],
+    }])
   })
 
   it('opens on the configured models and appends a newly checked one, keeping a row the user already tuned', async () => {

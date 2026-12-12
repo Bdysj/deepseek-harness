@@ -1761,12 +1761,11 @@ describe('ModelsSection', () => {
     // The saved key shows only its preview; no input holds a stored value.
     expect(await screen.findByText('••••••••')).toBeTruthy()
     expect(screen.queryByLabelText(en.keyInput)).toBeNull()
-    // pi-ai carries Base URL too: the stored override shows as the value and
-    // the effective profile endpoint, ahead of the catalog's, as its placeholder.
+    // The stored override is the value; the placeholder is the endpoint clearing it restores.
     fireEvent.click(screen.getByText(en.customized))
     const url = screen.getByLabelText<HTMLInputElement>(en.baseUrl)
     expect(url.value).toBe('https://proxy')
-    expect(url.placeholder).toBe('https://proxy')
+    expect(url.placeholder).toBe('https://api.openai.com/v1')
     fireEvent.change(url, { target: { value: 'https://proxy/v2' } })
     fireEvent.click(screen.getByText(en.apply))
     await waitFor(() => { expect(mutate).toHaveBeenCalledTimes(1) })
@@ -3175,7 +3174,8 @@ it('checks all native fallback names and displays a later configured source', ()
 
 it('keeps an inherited profile endpoint ahead of dynamic provider configuration', () => {
   const namespace = wireNamespaces().find(view => view.ns === 'llm-pi-ai')!
-  renderPiAiEditor('azure', { ...namespace, value: { providers: { azure: { baseURL: 'https://team.example/openai/v1' } } } }, {
+  const inherited = { providers: { azure: { baseURL: 'https://team.example/openai/v1' } } }
+  renderPiAiEditor('azure', { ...namespace, base: inherited, value: inherited }, {
     baseURLEnv: ['AZURE_OPENAI_BASE_URL'],
   })
   fireEvent.click(screen.getByText(en.customized))

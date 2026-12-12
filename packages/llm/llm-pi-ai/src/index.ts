@@ -342,7 +342,7 @@ export function apply(ctx: Context, config: Config): void {
     directoryFacts = entries
   }
   ensureDirectory()
-  /** Host-owned request inputs for discovery of one configured route. */
+  /** Discovery resolves explicit credential references and does not invoke pi-ai's ambient or OAuth authentication. */
   const storedDiscoveryProfile = (
     provider: string | undefined,
   ): StoredModelDiscoveryProfile | undefined => {
@@ -350,19 +350,17 @@ export function apply(ctx: Context, config: Config): void {
     const profile = profiles().get(provider)
     if (profile === undefined) return undefined
     return {
+      baseURL: profile.baseURL ?? catalogProvider(provider)?.baseUrl,
+      api: profile.api,
       headers: profile.headers,
       resolveApiKey: () => resolveApiKey(provider, profile),
     }
   }
-  // Interrogating an endpoint is a configuration-time action over a draft, so
-  // it is offered for the whole namespace rather than per route: the provider
-  // a surface is adding does not exist yet. The draft is the whole request
-  // except the stored credential and deployment-owned headers: the curated UI
-  // accepts neither, so an already-configured route supplies both inside the
-  // Host rather than widening the discovery request.
+  // Discovery serves the namespace, including drafts with no configured route.
   ctx.llm.registerModelDiscovery(settingsNs, (request, signal) => discoverModels(
     { ...request, ...signal === undefined ? {} : { signal } },
     () => storedDiscoveryProfile(request.provider),
+    config.modelDiscovery.get(),
   ))
   // Route effects bind to this apply fiber via the stable `ctx` reference,
   // even when a provider row's registration causes the swap. A bare

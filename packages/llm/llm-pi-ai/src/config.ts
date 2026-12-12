@@ -261,7 +261,30 @@ export interface ResolvedPiAiProviderProfile
   configuredMaxTokens: ReadonlyMap<string, number>
 }
 
-/** Plugin configuration: the provider routes this instance owns. */
+/** Request and retry budgets for model discovery, independent of inference. */
+export interface ModelDiscoveryPolicy {
+  /** Maximum time to receive headers and read the body of one GET attempt. */
+  readonly timeoutMs: number
+  /** Maximum time for a live refresh, including pagination and retry delays. */
+  readonly totalTimeoutMs: number
+  /** Maximum additional attempts per page after a transient failure. */
+  readonly maxRetries: number
+  /** Initial exponential retry delay, in milliseconds. */
+  readonly initialDelayMs: number
+  /** Upper bound on the delay between retries, in milliseconds. */
+  readonly maxDelayMs: number
+}
+
+/** Budgets used when no discovery settings are configured. */
+export const DEFAULT_MODEL_DISCOVERY_POLICY: ModelDiscoveryPolicy = Object.freeze({
+  timeoutMs: 5_000,
+  totalTimeoutMs: 60_000,
+  maxRetries: 5,
+  initialDelayMs: 250,
+  maxDelayMs: 4_000,
+})
+
+/** Plugin configuration: provider routes and their shared discovery budget. */
 export interface Config {
   /**
    * pi-ai provider routes, keyed by provider. An empty (or omitted) dict is
@@ -269,10 +292,15 @@ export interface Config {
    * and registers them the moment a settings section supplies profiles.
    */
   providers: Volatile<Record<string, PiAiProviderProfile>>
+  /** Live model listing budgets: 60000 ms overall, 5000 ms per GET, and five retries with 250 ms backoff capped at 4000 ms by default. */
+  modelDiscovery: Volatile<ModelDiscoveryPolicy>
 }
 
-/** Plain options accepted by the provider resolver. */
-export type Options = { [K in keyof Config]?: Config[K] extends Volatile<infer T> ? T : never }
+/** Plain plugin input before defaults and live config references. */
+export type Options = {
+  providers?: Record<string, PiAiProviderProfile>
+  modelDiscovery?: Partial<ModelDiscoveryPolicy>
+}
 
 /**
  * Configuration of one provider row, written flat: the route key, then the fields of {@link PiAiProviderProfile}.
@@ -411,9 +439,18 @@ const profile = z.object({
   retryPolicy: RetryPolicySchema,
 })
 
+const modelDiscovery = z.object({
+  timeoutMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS).default(DEFAULT_MODEL_DISCOVERY_POLICY.timeoutMs),
+  totalTimeoutMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS).default(DEFAULT_MODEL_DISCOVERY_POLICY.totalTimeoutMs),
+  maxRetries: z.number().step(1).min(0).max(20).default(DEFAULT_MODEL_DISCOVERY_POLICY.maxRetries),
+  initialDelayMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS).default(DEFAULT_MODEL_DISCOVERY_POLICY.initialDelayMs),
+  maxDelayMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS).default(DEFAULT_MODEL_DISCOVERY_POLICY.maxDelayMs),
+})
+
 /** Runtime schema for {@link Config}. */
 export const Config = z.object({
   providers: z.dict(profile).default({}).volatile(),
+  modelDiscovery: modelDiscovery.default({ ...DEFAULT_MODEL_DISCOVERY_POLICY }).volatile(),
 })
 
 /** Field schemas of one route's profile, which an entry of the `providers` dict and a provider row share. */
