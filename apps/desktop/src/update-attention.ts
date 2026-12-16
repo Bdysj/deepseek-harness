@@ -1,5 +1,6 @@
 /** Best-effort background attention never grants update or task-stop authorization. */
 import { app, type BrowserWindow, Notification } from 'electron'
+import { applicationIconPngPath } from './app-icons.ts'
 import type { DesktopLocale } from './locale.ts'
 
 /** Owns one reminder per downloaded version until reset for a new download. */
@@ -41,7 +42,8 @@ export class DesktopUpdateAttention {
     try {
       if (!Notification.isSupported()) return
       const notification = new Notification({ title: this.locale.messages.mandatoryReady,
-        body: this.locale.messages.mandatoryNotification, silent: true })
+        body: this.locale.messages.mandatoryNotification, silent: true,
+        ...(this.platform === 'win32' ? { icon: applicationIconPngPath(this.platform) } : {}) })
       this.notification = notification
       notification.on('failed', () => {
         if (this.notification === notification) this.notification = undefined

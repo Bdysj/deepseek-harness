@@ -40,6 +40,7 @@ import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState } fro
 import { readDeviceInfo } from './device-info.ts'
 import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale } from './locale.ts'
 import type { DesktopMessages } from './locale.ts'
+import { applicationIconPngPath, windowsApplicationIconPath } from './app-icons.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
 import { DesktopUpdateCoordinator } from './update-coordinator.ts'
 import { prepareDesktopUpdateWindow } from './update-window.ts'
@@ -57,6 +58,7 @@ import { DesktopUpdatePreparationError } from './update-error.ts'
 import { DesktopUpdateSchedule, resolveDesktopUpdateScheduleConfig } from './update-schedule.ts'
 import { desktopUpdateErrorSummary, presentDesktopUpdate } from './update-presentation.ts'
 import { desktopErrorState } from './startup-error.ts'
+import { SKIP_STARTUP_SPLASH_ARGUMENT, startDesktopSplash } from './startup-splash.ts'
 import { readDesktopLoginShellEnvironment, resolveDesktopLoginShellConfig } from './login-shell-environment.ts'
 import { DesktopMandatoryUpdatePolicy, resolveDesktopPolicyConfig, type DesktopPolicyState } from './mandatory-update-policy.ts'
 import { desktopClientMetadata, desktopClientVersion } from './client-metadata.ts'
@@ -76,6 +78,13 @@ import { DesktopBackgroundNotice } from './background-notice.ts'
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
 let shuttingDown = false
+let startupSplash: ReturnType<typeof startDesktopSplash>
+
+function dismissStartupSplash(): void {
+  const splash = startupSplash
+  startupSplash = undefined
+  splash?.dismiss()
+}
 /**
  * Set by quit entries that must not ask: crash recovery exit and restart, and the
  * development restart command. The installer handoff has its own before-quit branch.
@@ -103,6 +112,13 @@ function quitWithoutConfirmation(): void {
   skipQuitConfirmation = true
   app.quit()
 }
+
+function restartDesktop(): void {
+  const args = process.argv.slice(1).filter(argument => argument !== SKIP_STARTUP_SPLASH_ARGUMENT)
+  app.relaunch({ args: [...args, SKIP_STARTUP_SPLASH_ARGUMENT] })
+  quitWithoutConfirmation()
+}
+
 const recovery = new DesktopFatalRecovery({
   messages: () => currentDesktopLocale().messages,
   show: options => dialog.showMessageBox(options),
@@ -113,7 +129,7 @@ const recovery = new DesktopFatalRecovery({
     console.info('Desktop profile recovery completed:', { profilePatchBackup: backupPath ?? null, homePatch: 'unchanged' })
   },
   exit: () => { quitWithoutConfirmation() },
-  restart: () => { app.relaunch(); quitWithoutConfirmation() },
+  restart: restartDesktop,
   writeReport: (error, source) => persistCrashReport(error, source),
   revealReport: async (path) => { await access(path); shell.showItemInFolder(path) },
 })
@@ -173,6 +189,7 @@ function persistCrashReport(error: unknown, source: CrashReportSource): Promise<
 }
 
 function reportFatal(error: unknown, source: CrashReportSource): void {
+  dismissStartupSplash()
   console.error(error)
   if (shuttingDown) {
     // No dialog during shutdown, but the report still records what failed on the way out.
@@ -272,6 +289,7 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     minWidth: 520,
     minHeight: 600,
     show,
+    ...(process.platform === 'win32' ? { icon: windowsApplicationIconPath() } : {}),
     ...(process.platform === 'win32' && primary ? {
       backgroundColor: chromeFallbackFill(),
       titleBarStyle: 'hidden' as const,
@@ -468,6 +486,7 @@ async function main(): Promise<void> {
   const isMandatory = (): boolean => mandatoryPolicy?.state.blocking === true
   const ordinaryMessageBox = async (options: UpdateDialogOptions,
     parent = currentDialogWindow()): Promise<Electron.MessageBoxReturnValue> => {
+    dismissStartupSplash()
     const controller = new AbortController()
     ordinaryDialogs.add(controller)
     try {
@@ -663,6 +682,7 @@ async function main(): Promise<void> {
     updateState = state
     mandatoryUI?.sync()
     for (const window of BrowserWindow.getAllWindows()) {
+      if (window === startupSplash?.window) continue
       window.webContents.send(DESKTOP_IPC.updatesPresentation, updatePresentation(state))
     }
     if (state.phase === 'error' && state.failedOperation !== 'check' && state.failedOperation !== 'configuration') {
@@ -808,6 +828,7 @@ async function main(): Promise<void> {
   const publishChannel = (state: DesktopChannelState): DesktopChannelState => {
     channelState = state
     for (const window of BrowserWindow.getAllWindows()) {
+      if (window === startupSplash?.window) continue
       window.webContents.send(DESKTOP_IPC.updatesChannelChanged, state)
       window.webContents.send(DESKTOP_IPC.updatesPresentation, updatePresentation(updates.state))
     }
@@ -1205,6 +1226,7 @@ async function main(): Promise<void> {
       || policyAuth === undefined || mandatoryPolicy === undefined || quitting) return undefined
     const parent = mandatoryUI?.confirmationWindow ?? currentDialogWindow()
     if (parent === undefined) return undefined
+    dismissStartupSplash()
     const consent = await updateDialog.show(parent, { type: 'info', title: locale.messages.policyLoginTitle,
       message: locale.messages.policyLoginRequired, buttons: [locale.messages.policyLogin, locale.messages.later], cancelId: 1 })
     if (consent.response !== 0 || isQuitting()) return undefined
@@ -1241,10 +1263,9 @@ async function main(): Promise<void> {
     updates.dispose()
   })
 
-  const applicationIconPath = development ? join(app.getAppPath(), 'resources', 'icon-windows.png')
-    : join(process.resourcesPath, 'icon.png')
+  const applicationIconPath = applicationIconPngPath()
   app.setAboutPanelOptions({
-    applicationName: 'DeepSeek Harness',
+    applicationName: currentDesktopLocale().messages.aboutProduct,
     applicationVersion: app.getVersion(),
     // The release has no separate build number; omit Electron's bundle version.
     version: '',
@@ -1305,8 +1326,7 @@ async function main(): Promise<void> {
       { label: currentDesktopLocale().messages.reloadPageMenu, role: 'reload' as const },
       { label: currentDesktopLocale().messages.restartAppHostMenu, click: () => {
         if (quitting) return
-        app.relaunch()
-        quitWithoutConfirmation()
+        restartDesktop()
       } },
     ] : [],
     { role: 'toggleDevTools', label: currentDesktopLocale().messages.toggleDevToolsMenu },
@@ -1323,7 +1343,7 @@ async function main(): Promise<void> {
   const refreshApplicationMenu = (): void => {
     Menu.setApplicationMenu(Menu.buildFromTemplate(process.platform === 'win32'
       ? windowsDevToolsShortcuts : [{
-        label: darwin ? app.name : currentDesktopLocale().messages.application,
+        label: darwin ? currentDesktopLocale().messages.aboutProduct : currentDesktopLocale().messages.application,
         submenu: [...applicationItems(), devToolsF12Shortcut],
       }, ...platformMenus()]))
     tray?.relabel()
@@ -1351,7 +1371,7 @@ async function main(): Promise<void> {
     focus: () => { if (process.platform === 'darwin') app.focus({ steal: true }) },
     // The task dialog draws its main icon at the system icon size; the multi-size ICO yields that
     // size directly, where the 1024 px PNG would be scaled down by GDI.
-    ...(process.platform === 'win32' ? { icon: nativeImage.createFromPath(trayIconPath) } : {}),
+    ...(process.platform === 'win32' ? { icon: nativeImage.createFromPath(windowsApplicationIconPath()) } : {}),
   })
 
   if (process.platform === 'win32') {
@@ -1471,6 +1491,7 @@ async function main(): Promise<void> {
     const window = mainWindow ?? createMainWindow()
     await navigateMain(applicationUrl)
     if (isQuitting() || recovery.active || window.isDestroyed()) return
+    dismissStartupSplash()
     if (process.platform === 'win32') window.setBackgroundColor(chromeFallbackFill())
     if (activate) window.show()
     else window.showInactive()
@@ -1494,6 +1515,7 @@ async function main(): Promise<void> {
   let openingWelcome: Promise<void> | undefined
   const showWelcome = (): Promise<void> => {
     if (quitting) return Promise.resolve()
+    dismissStartupSplash()
     if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) {
       if (!welcomeWindow.isVisible()) void track('auth_page_view', {})
       welcomeWindow.show()
@@ -1593,7 +1615,7 @@ async function main(): Promise<void> {
   })
 
   app.on('activate', (_event, hasVisibleWindows) => {
-    if (!hasVisibleWindows) focusPrimaryWindow()
+    if (!hasVisibleWindows || startupSplash?.window.isVisible()) focusPrimaryWindow()
   })
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit()
@@ -1623,6 +1645,7 @@ async function main(): Promise<void> {
       .then(() => { app.quit() })
   }
   app.on('before-quit', (event) => {
+    dismissStartupSplash()
     if (shellInstallerOwnsQuit) {
       shuttingDown = true
       quitConfirmation.dispose()
@@ -1647,6 +1670,8 @@ async function main(): Promise<void> {
   })
 
   mainWindow = createMainWindow()
+  startupSplash = startDesktopSplash(locale.id)
+  startupSplash?.window.once('closed', () => { startupSplash = undefined })
   if (typeof manifest !== 'object' || manifest === null) throw new Error('desktop policy: invalid application manifest')
   const developmentPolicy = app.isPackaged ? undefined : process.env.DSH_DESKTOP_MANDATORY_UPDATE_CONFIG
   const policyInput: unknown = app.isPackaged
@@ -1668,6 +1693,7 @@ async function main(): Promise<void> {
     }, (state) => {
       if (state.error !== 'authentication-required') policyAuthenticationQueued = false
       if (state.blocking) {
+        dismissStartupSplash()
         for (const controller of ordinaryDialogs) controller.abort()
         if (!wasBlocking) updateDialog.cancel()
       }

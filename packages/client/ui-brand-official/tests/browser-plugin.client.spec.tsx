@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
+import { en } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
+import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { apply, inject } from '../src/client/index.ts'
 import { OfficialBrandMark, OfficialBrandName } from '../src/client/Brand.tsx'
@@ -17,10 +19,9 @@ afterEach(() => {
 const HOLES = [
   'sidebar.brand.mark',
   'sidebar.brand.name',
+  'conversation.hero.brand.mark',
   'conversation.hero.frame',
 ] as const
-
-const HERO_HOLE = 'conversation.hero.brand.mark'
 
 async function bench(declare = true) {
   const ctx = new Context()
@@ -30,7 +31,7 @@ async function bench(declare = true) {
   const slots = ctx.get('slots') as SlotRegistry
   const declareHoles = () => slots.register({
     name: 'root',
-    children: Object.fromEntries([...HOLES, HERO_HOLE].map(name => [name, {
+    children: Object.fromEntries(HOLES.map(name => [name, {
       kind: name === 'conversation.hero.frame' ? 'hoc' : 'single',
       scope: 'root',
     }])),
@@ -39,7 +40,7 @@ async function bench(declare = true) {
   return { ctx, slots, declareHoles, disposeHoles }
 }
 
-describe('official browser-brand plugin', () => {
+describe('bundled browser-brand plugin', () => {
   it('keeps the host Loader entry inert', () => {
     expect(hostApply).not.toThrow()
   })
@@ -48,44 +49,50 @@ describe('official browser-brand plugin', () => {
     expect(inject).toEqual(['slots', 'theme'])
   })
 
-  it('keeps local sidebar branding and provides the same blank-home feedback', async () => {
+  it('fills both local-build marks while leaving the sidebar name and version to the fallback', async () => {
     vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', 'local')
     const subject = await bench()
-    await subject.ctx.plugin({ inject: [...inject], apply }).await()
-    expect(subject.slots.entries('sidebar.brand.mark')).toHaveLength(0)
-    expect(subject.slots.entries('sidebar.brand.name')).toHaveLength(0)
-    expect(subject.slots.entries('conversation.hero.frame')).toHaveLength(1)
+    const fiber = subject.ctx.plugin({ inject: [...inject], apply })
+    try {
+      await fiber.await()
+      expect(subject.slots.entries('sidebar.brand.mark')).toHaveLength(1)
+      expect(subject.slots.entries('sidebar.brand.name')).toHaveLength(0)
+      expect(subject.slots.entries('conversation.hero.brand.mark')).toHaveLength(1)
+      expect(subject.slots.entries('conversation.hero.frame')).toHaveLength(1)
+    } finally {
+      await fiber.dispose()
+    }
   })
 
   it('fills declarations before or after apply and removes every occupant on teardown', async () => {
     vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', 'official')
     const before = await bench()
     const fiber = before.ctx.plugin({ inject: [...inject], apply })
-    await fiber.await()
-    for (const hole of HOLES) expect(before.slots.entries(hole)).toHaveLength(1)
+    try {
+      await fiber.await()
+      for (const hole of HOLES) expect(before.slots.entries(hole)).toHaveLength(1)
 
-    before.disposeHoles?.()
-    for (const hole of HOLES) expect(before.slots.entries(hole)).toHaveLength(0)
-    before.declareHoles()
-    await Promise.resolve()
-    for (const hole of HOLES) expect(before.slots.entries(hole)).toHaveLength(1)
-
-    await fiber.dispose()
+      before.disposeHoles?.()
+      for (const hole of HOLES) expect(before.slots.entries(hole)).toHaveLength(0)
+      before.declareHoles()
+      await Promise.resolve()
+      for (const hole of HOLES) expect(before.slots.entries(hole)).toHaveLength(1)
+    } finally {
+      await fiber.dispose()
+    }
     for (const hole of HOLES) expect(before.slots.entries(hole)).toHaveLength(0)
 
     const after = await bench(false)
-    await after.ctx.plugin({ inject: [...inject], apply }).await()
-    for (const hole of HOLES) expect(after.slots.entries(hole)).toHaveLength(0)
-    after.declareHoles()
-    await Promise.resolve()
-    for (const hole of HOLES) expect(after.slots.entries(hole)).toHaveLength(1)
-  })
-
-  it('leaves the conversation hero on its declaring fallback even in official builds', async () => {
-    vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', 'official')
-    const subject = await bench()
-    await subject.ctx.plugin({ inject: [...inject], apply }).await()
-    expect(subject.slots.entries(HERO_HOLE)).toHaveLength(0)
+    const earlyFiber = after.ctx.plugin({ inject: [...inject], apply })
+    try {
+      await earlyFiber.await()
+      for (const hole of HOLES) expect(after.slots.entries(hole)).toHaveLength(0)
+      after.declareHoles()
+      await Promise.resolve()
+      for (const hole of HOLES) expect(after.slots.entries(hole)).toHaveLength(1)
+    } finally {
+      await earlyFiber.dispose()
+    }
   })
 
   it('registers the whale as a self-contained frame layer without replacing the hero mark', async () => {
@@ -97,20 +104,23 @@ describe('official browser-brand plugin', () => {
       const [entry] = subject.slots.entries('conversation.hero.frame')
       expect(entry?.options.id).toBe('pixel-whale')
       expect(entry?.inject).toBeUndefined()
-      expect(subject.slots.entries(HERO_HOLE)).toHaveLength(0)
+      expect(subject.slots.entries('conversation.hero.brand.mark')).toHaveLength(1)
     } finally {
       await fiber.dispose()
     }
   })
 
-  it('renders the official name independently from both requested mark sizes', () => {
-    const name = render(<OfficialBrandName />)
-    expect(name.container.querySelector('svg')?.getAttribute('viewBox')).toBe('26 0 156 24')
-    name.unmount()
+  it('renders the exact name as text', () => {
+    render(<OfficialBrandName t={makeTranslate(en)} />)
+    expect(screen.getByText('deepshit Harness')).toBeTruthy()
+  })
 
-    const mark = render(<OfficialBrandMark size={34} />)
-    expect(mark.container.querySelector('svg')?.getAttribute('width')).toBe('34')
-    mark.rerender(<OfficialBrandMark size={24} />)
-    expect(mark.container.querySelector('svg')?.getAttribute('width')).toBe('24')
+  it.each([24, 34])('renders a decorative mascot at %dpx', (size) => {
+    const { container } = render(<OfficialBrandMark size={size} />)
+    const image = container.querySelector('img')
+    expect(image?.getAttribute('src')).toContain('deepshit-mark.svg')
+    expect(image?.width).toBe(size)
+    expect(image?.height).toBe(size)
+    expect(image?.alt).toBe('')
   })
 })

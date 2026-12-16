@@ -1,0 +1,247 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 230" fill="none">
+
+    <g transform="translate(12, -2) scale(0.9)">
+
+  <g id="deepshit-mark-cartoon">
+
+
+
+    <!-- Playful flat cartoon blowhole water spout -->
+    <g id="blowhole-spout">
+      <path d="M 74 68 C 70 48, 56 38, 42 44" fill="none" stroke="#78C6FF" stroke-width="7.5" stroke-linecap="round"/>
+      <path d="M 79 67 C 84 46, 98 37, 111 44" fill="none" stroke="#78C6FF" stroke-width="7.5" stroke-linecap="round"/>
+      <circle cx="34" cy="51" r="4.5" fill="#78C6FF" stroke="#080E1E" stroke-width="2.6"/>
+      <circle cx="118" cy="52" r="4" fill="#78C6FF" stroke="#080E1E" stroke-width="2.6"/>
+      <circle cx="77" cy="34" r="3.6" fill="#78C6FF" stroke="#080E1E" stroke-width="2.4"/>
+    </g>
+
+
+
+    <!-- Goofy cartoon stink squiggle lines positioned cleanly in open air -->
+    <g id="stink-lines" fill="none" stroke="#A4DE58" stroke-width="4.8" stroke-linecap="round">
+      <path d="M 180 144 C 175 137, 184 131, 179 123"/>
+      <path d="M 224 148 C 219 139, 229 132, 223 122"/>
+      <path d="M 237 167 C 232 159, 241 152, 236 143"/>
+    </g>
+
+
+    <!-- Back pectoral fin -->
+    <path d="M 54 166 C 42 180, 44 194, 58 190 C 66 188, 74 176, 76 168 Z"
+          fill="#3A68D8" stroke="#080E1E" stroke-width="6.2" stroke-linejoin="round"/>
+
+    <!-- WHALE BODY (Iconic DeepSeek U-curve silhouette, flat cartoon cel-shaded, zero gloss) -->
+    <g id="whale-body">
+      <path d="
+        M 31 128
+        C 27 84, 58 64, 96 70
+        C 122 74, 132 100, 150 105
+        C 167 110, 178 96, 184 80
+        C 169 70, 157 57, 161 43
+        C 165 31, 182 35, 192 53
+        C 198 63, 200 65, 205 58
+        C 215 42, 232 41, 236 53
+        C 240 65, 223 81, 205 87
+        C 201 108, 185 127, 163 136
+        C 148 166, 120 184, 82 182
+        C 48 180, 33 158, 31 128 Z
+      " fill="#5286FF"/>
+
+      <!-- Flat cel-shade underside strip -->
+      <path d="
+        M 203 86
+        C 198 106, 183 125, 162 134
+        C 148 162, 126 178, 96 181
+        C 122 172, 141 154, 153 128
+        C 172 121, 188 106, 195 85 Z
+      " fill="#3A68D8"/>
+
+      <!-- Flat light-blue whale belly patch -->
+      <path d="
+        M 37 151
+        C 50 171, 74 182, 108 179
+        C 119 178, 128 173, 134 166
+        C 112 169, 82 165, 58 152
+        C 49 147, 42 146, 37 151 Z
+      " fill="#E0ECFF"/>
+
+      <!-- DeepSeek-inspired whale belly rib stripes -->
+      <path d="M 55 159 C 72 169, 98 173, 124 169" fill="none" stroke="#080E1E" stroke-width="3.6" stroke-linecap="round"/>
+      <path d="M 70 172 C 84 176, 100 177, 114 175" fill="none" stroke="#080E1E" stroke-width="3.2" stroke-linecap="round"/>
+
+      <!-- Crisp cartoon outer ink contour -->
+      <path d="
+        M 31 128
+        C 27 84, 58 64, 96 70
+        C 122 74, 132 100, 150 105
+        C 167 110, 178 96, 184 80
+        C 169 70, 157 57, 161 43
+        C 165 31, 182 35, 192 53
+        C 198 63, 200 65, 205 58
+        C 215 42, 232 41, 236 53
+        C 240 65, 223 81, 205 87
+        C 201 108, 185 127, 163 136
+        C 148 166, 120 184, 82 182
+        C 48 180, 33 158, 31 128 Z
+      " fill="none" stroke="#080E1E" stroke-width="6.2" stroke-linejoin="round" stroke-linecap="round"/>
+
+      <!-- Front cartoon pectoral flipper -->
+      <path d="M 96 154 C 102 178, 124 195, 136 188 C 145 182, 136 160, 118 150"
+            fill="#5286FF" stroke="#080E1E" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <!-- HILARIOUS DERPY / SMUG-RELIEVED CARTOON FACE (razor-clean D-shaped half-lids, zero seam bugs!) -->
+    <g id="whale-face">
+      <!-- Flat rosy cartoon cheeks (cleanly separated from smirk) -->
+      <ellipse cx="39" cy="128" rx="6.2" ry="4.2" fill="#FF8FA3"/>
+      <ellipse cx="97" cy="130" rx="9.5" ry="5.6" fill="#FF8FA3"/>
+
+      <!-- Left smug half-lidded cartoon eye (clean closed D-bowl) -->
+      <path d="M 45 107 Q 56 103 67 107 C 68.5 117, 63 124.5, 56 124.5 C 49 124.5, 43.5 117, 45 107 Z"
+            fill="#FFFFFF" stroke="#080E1E" stroke-width="4.2" stroke-linejoin="round"/>
+      <circle cx="60.5" cy="115" r="4.3" fill="#080E1E"/>
+      <!-- Tiny relaxed eyebrow -->
+      <path d="M 48 99 Q 56 96 63 99" fill="none" stroke="#080E1E" stroke-width="3.2" stroke-linecap="round"/>
+
+      <!-- Right smug half-lidded cartoon eye (slightly wider for absurd meme energy!) -->
+      <path d="M 71 107 Q 84 102 97 108 C 98.5 119, 92 126.5, 84 126.5 C 76 126.5, 69.5 119, 71 107 Z"
+            fill="#FFFFFF" stroke="#080E1E" stroke-width="4.2" stroke-linejoin="round"/>
+      <circle cx="89" cy="116" r="4.7" fill="#080E1E"/>
+      <!-- Slightly raised smug eyebrow -->
+      <path d="M 76 98 Q 85 95 93 99" fill="none" stroke="#080E1E" stroke-width="3.2" stroke-linecap="round"/>
+
+      <!-- Proud wavy cartoon smirk ("ahh, mission accomplished") -->
+      <path d="M 44 136 C 52 146, 65 146, 73 138 C 76 135, 79 135.5, 82 138"
+            fill="none" stroke="#080E1E" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M 81 134 L 85 137.5" fill="none" stroke="#080E1E" stroke-width="3" stroke-linecap="round"/>
+    </g>
+
+
+    <!-- Comical cartoon effort sweat-drop on temple -->
+    <path d="M 111 86 C 111 86, 121 100, 118 107 C 116 112, 106 112, 104 107 C 101 100, 111 86, 111 86 Z"
+          fill="#78C6FF" stroke="#080E1E" stroke-width="3.6" stroke-linejoin="round"/>
+
+
+    <!-- THE STAR OF THE SHOW: FLAT CARTOON 3-TIER SWIRL POOP (classic curved soft-serve tip, ZERO gloss!) -->
+    <g id="cartoon-poop">
+      <!-- Bottom tier -->
+      <path d="
+        M 164 198
+        C 158 205, 161 217, 173 218
+        L 218 218
+        C 230 217, 233 205, 227 198
+        C 223 193, 214 192, 196 192
+        C 178 192, 168 193, 164 198 Z
+      " fill="#A4622F"/>
+      <path d="M 164 209 C 166 215, 171 218, 176 218 L 216 218 C 222 218, 227 215, 229 209 C 216 212, 178 212, 164 209 Z"
+            fill="#7D461D"/>
+
+      <!-- Middle tier -->
+      <path d="
+        M 171 177
+        C 164 182, 165 196, 177 197
+        L 215 197
+        C 227 196, 228 182, 221 177
+        C 216 173, 206 172, 196 172
+        C 186 172, 176 173, 171 177 Z
+      " fill="#A4622F"/>
+      <path d="M 168 189 C 170 194, 174 196, 180 196 L 213 196 C 219 196, 223 194, 225 189 C 211 192, 182 192, 168 189 Z"
+            fill="#7D461D"/>
+
+      <!-- Top tier with iconic curved cartoon soft-serve swirl peak! -->
+      <path d="
+        M 177 175
+        C 172 165, 181 157, 192 156
+        C 191 146, 197 139, 207 139
+        C 202 145, 203 152, 208 157
+        C 217 160, 221 167, 215 175
+        Z
+      " fill="#A4622F"/>
+      <path d="M 178 171 C 188 174, 204 174, 214 171 L 213 175 L 179 175 Z" fill="#7D461D"/>
+
+      <!-- Clean bold cartoon ink outlines around the 3 poop tiers -->
+      <path d="
+        M 164 198
+        C 158 205, 161 217, 173 218
+        L 218 218
+        C 230 217, 233 205, 227 198
+      " fill="none" stroke="#180B04" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="
+        M 171 177
+        C 163 183, 165 196, 176 197
+        C 189 199, 203 199, 216 197
+        C 227 196, 229 183, 221 177
+      " fill="none" stroke="#180B04" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="
+        M 177 175
+        C 172 165, 181 157, 192 156
+        C 191 146, 197 139, 207 139
+        C 202 145, 203 152, 208 157
+        C 217 160, 221 167, 215 175
+        C 205 178, 187 178, 177 175 Z
+      " fill="none" stroke="#180B04" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <!-- Tiny comic "PLOP!" impact ticks -->
+
+      <path d="M 149 208 L 155 212 M 147 216 L 154 216" stroke="#C6956A" stroke-width="3.4" stroke-linecap="round"/>
+      <path d="M 242 208 L 236 212 M 244 216 L 237 216" stroke="#C6956A" stroke-width="3.4" stroke-linecap="round"/>
+
+    </g>
+
+
+    <!-- Tiny adorable buzzing cartoon fly -->
+    <g id="cartoon-fly">
+      <path d="M 218 116 C 228 110, 240 114, 238 124" fill="none" stroke="#9EB8E8" stroke-width="2.4" stroke-dasharray="3 4" stroke-linecap="round" opacity="0.75"/>
+      <ellipse cx="235" cy="126" rx="5.5" ry="3.2" transform="rotate(-32 235 126)" fill="#E6F2FF" stroke="#080E1E" stroke-width="2.2"/>
+      <ellipse cx="242" cy="128" rx="5" ry="2.8" transform="rotate(20 242 128)" fill="#E6F2FF" stroke="#080E1E" stroke-width="2.2"/>
+      <ellipse cx="237" cy="132" rx="4.2" ry="3.2" fill="#D7E4FF" stroke="#080E1E" stroke-width="1.6"/>
+    </g>
+
+  </g>
+    </g>
+    <g transform="translate(256, 26)">
+
+  <g id="deepshit-wordmark">
+    <g fill="none" stroke="#6B98FF" stroke-width="13.5" stroke-linecap="round" stroke-linejoin="round">
+      <!-- d -->
+      <path d="M 55 68 A 24.5 26 0 1 0 55 72 M 56 14 L 56 98"/>
+      <!-- e (1) -->
+      <path d="M 80 69 L 128 69 C 128 52, 118 42, 103 42 C 88 42, 78 54, 78 70 C 78 87, 89 99, 105 99 C 115 99, 122 95, 126 89"/>
+      <!-- e (2) -->
+      <path d="M 151 69 L 199 69 C 199 52, 189 42, 174 42 C 159 42, 149 54, 149 70 C 149 87, 160 99, 176 99 C 186 99, 193 95, 197 89"/>
+      <!-- p -->
+      <path d="M 222 44 L 222 126 M 223 72 A 24.5 26 0 1 0 223 68"/>
+      <!-- s -->
+      <path d="M 332 52 C 328 45, 320 42, 310 42 C 298 42, 290 48, 290 56 C 290 65, 299 67, 312 70 C 325 73, 334 76, 334 85 C 334 94, 325 99, 311 99 C 300 99, 292 95, 288 88"/>
+      <!-- h -->
+      <path d="M 356 14 L 356 98 M 356 66 C 356 51, 366 42, 379 42 C 392 42, 400 51, 400 65 L 400 98"/>
+      <!-- i (stem only — mini cartoon swirl poop sits on top!) -->
+      <path d="M 426 47 L 426 98"/>
+      <!-- t -->
+      <path d="M 456 22 L 456 82 C 456 93, 462 99, 472 99 C 476 99, 479 98, 482 97 M 444 45 L 478 45"/>
+    </g>
+
+    <!-- ADORABLE MINI FLAT-CARTOON SWIRL POOP AS THE DOT OF 'i' (curved soft-serve peak!) -->
+    <g id="i-poop-dot" transform="translate(426, 22)">
+
+      <path d="M -9 6 C -13 9, -11 14, -6 14 L 6 14 C 12 14, 13 9, 9 6 C 11 2, 9 -3, 5 -4 C 3 -6, 3 -10, 7 -13 C 1 -14, -3 -10, -2 -4 C -8 -3, -11 2, -9 6 Z"
+            fill="#A86430" stroke="#180B04" stroke-width="2.6" stroke-linejoin="round"/>
+      <path d="M -8 10 C -3 12, 4 12, 9 10 L 8 13 L -7 13 Z" fill="#7D461D"/>
+      <path d="M -7 5 Q 0 7 8 5" fill="none" stroke="#180B04" stroke-width="2.2" stroke-linecap="round"/>
+
+    </g>
+  </g>
+    </g>
+    <g transform="translate(263, 176) scale(0.82)">
+
+  <g id="harness-word" fill="none" stroke="#A6B8DC" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 0 0 L 0 30 M 20 0 L 20 30 M 0 15 L 20 15"/>
+    <path d="M 40 30 L 51 0 L 62 30 M 44 21 L 58 21"/>
+    <path d="M 82 30 L 82 0 L 96 0 C 102 0, 105 4, 105 9 C 105 14, 102 17, 95 17 L 82 17 M 94 17 L 105 30"/>
+    <path d="M 126 30 L 126 0 L 147 30 L 147 0"/>
+    <path d="M 188 0 L 169 0 L 169 30 L 188 30 M 169 15 L 184 15"/>
+    <path d="M 228 5 C 225 1, 220 0, 215 0 C 209 0, 205 3, 205 7.5 C 205 12, 210 13.5, 217 15 C 224 16.5, 229 18.5, 229 23.5 C 229 28, 224 30.5, 216 30.5 C 210 30.5, 206 28.5, 204 25"/>
+    <path d="M 270 5 C 267 1, 262 0, 257 0 C 251 0, 247 3, 247 7.5 C 247 12, 252 13.5, 259 15 C 266 16.5, 271 18.5, 271 23.5 C 271 28, 266 30.5, 258 30.5 C 252 30.5, 248 28.5, 246 25"/>
+  </g>
+    </g>
+</svg>

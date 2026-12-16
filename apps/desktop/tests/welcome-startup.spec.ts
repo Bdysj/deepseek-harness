@@ -57,6 +57,7 @@ vi.mock('electron', () => ({
     requestSingleInstanceLock: () => true,
     setAsDefaultProtocolClient: vi.fn(),
     whenReady: () => Promise.resolve(),
+    getAccessibilitySupportFeatures: () => ['screenReader'],
     getLocale: () => 'en',
     getVersion: () => '1.0.0',
     setAboutPanelOptions: vi.fn(),

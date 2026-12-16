@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+<g transform="translate(-4, 2) scale(1.02)">
+
+  <g id="deepshit-mark-cartoon">
+
+
+
+    <!-- Playful flat cartoon blowhole water spout -->
+    <g id="blowhole-spout">
+      <path d="M 74 68 C 70 48, 56 38, 42 44" fill="none" stroke="#78C6FF" stroke-width="7.5" stroke-linecap="round"/>
+      <path d="M 79 67 C 84 46, 98 37, 111 44" fill="none" stroke="#78C6FF" stroke-width="7.5" stroke-linecap="round"/>
+      <circle cx="34" cy="51" r="4.5" fill="#78C6FF" stroke="#192A56" stroke-width="2.6"/>
+      <circle cx="118" cy="52" r="4" fill="#78C6FF" stroke="#192A56" stroke-width="2.6"/>
+      <circle cx="77" cy="34" r="3.6" fill="#78C6FF" stroke="#192A56" stroke-width="2.4"/>
+    </g>
+
+
+
+
+    <!-- Back pectoral fin -->
+    <path d="M 54 166 C 42 180, 44 194, 58 190 C 66 188, 74 176, 76 168 Z"
+          fill="#3260C9" stroke="#192A56" stroke-width="7.5" stroke-linejoin="round"/>
+
+    <!-- WHALE BODY (Iconic DeepSeek U-curve silhouette, flat cartoon cel-shaded, zero gloss) -->
+    <g id="whale-body">
+      <path d="
+        M 31 128
+        C 27 84, 58 64, 96 70
+        C 122 74, 132 100, 150 105
+        C 167 110, 178 96, 184 80
+        C 169 70, 157 57, 161 43
+        C 165 31, 182 35, 192 53
+        C 198 63, 200 65, 205 58
+        C 215 42, 232 41, 236 53
+        C 240 65, 223 81, 205 87
+        C 201 108, 185 127, 163 136
+        C 148 166, 120 184, 82 182
+        C 48 180, 33 158, 31 128 Z
+      " fill="#4176E6"/>
+
+      <!-- Flat cel-shade underside strip -->
+      <path d="
+        M 203 86
+        C 198 106, 183 125, 162 134
+        C 148 162, 126 178, 96 181
+        C 122 172, 141 154, 153 128
+        C 172 121, 188 106, 195 85 Z
+      " fill="#3260C9"/>
+
+      <!-- Flat light-blue whale belly patch -->
+      <path d="
+        M 37 151
+        C 50 171, 74 182, 108 179
+        C 119 178, 128 173, 134 166
+        C 112 169, 82 165, 58 152
+        C 49 147, 42 146, 37 151 Z
+      " fill="#D9E7FF"/>
+
+      <!-- DeepSeek-inspired whale belly rib stripes -->
+      <path d="M 55 159 C 72 169, 98 173, 124 169" fill="none" stroke="#192A56" stroke-width="3.6" stroke-linecap="round"/>
+      <path d="M 70 172 C 84 176, 100 177, 114 175" fill="none" stroke="#192A56" stroke-width="3.2" stroke-linecap="round"/>
+
+      <!-- Crisp cartoon outer ink contour -->
+      <path d="
+        M 31 128
+        C 27 84, 58 64, 96 70
+        C 122 74, 132 100, 150 105
+        C 167 110, 178 96, 184 80
+        C 169 70, 157 57, 161 43
+        C 165 31, 182 35, 192 53
+        C 198 63, 200 65, 205 58
+        C 215 42, 232 41, 236 53
+        C 240 65, 223 81, 205 87
+        C 201 108, 185 127, 163 136
+        C 148 166, 120 184, 82 182
+        C 48 180, 33 158, 31 128 Z
+      " fill="none" stroke="#192A56" stroke-width="7.5" stroke-linejoin="round" stroke-linecap="round"/>
+
+      <!-- Front cartoon pectoral flipper -->
+      <path d="M 96 154 C 102 178, 124 195, 136 188 C 145 182, 136 160, 118 150"
+            fill="#4176E6" stroke="#192A56" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <!-- HILARIOUS DERPY / SMUG-RELIEVED CARTOON FACE (razor-clean D-shaped half-lids, zero seam bugs!) -->
+    <g id="whale-face">
+      <!-- Flat rosy cartoon cheeks (cleanly separated from smirk) -->
+      <ellipse cx="39" cy="128" rx="6.2" ry="4.2" fill="#FF8FA3"/>
+      <ellipse cx="97" cy="130" rx="9.5" ry="5.6" fill="#FF8FA3"/>
+
+      <!-- Left smug half-lidded cartoon eye (clean closed D-bowl) -->
+      <path d="M 45 107 Q 56 103 67 107 C 68.5 117, 63 124.5, 56 124.5 C 49 124.5, 43.5 117, 45 107 Z"
+            fill="#FFFFFF" stroke="#192A56" stroke-width="4.2" stroke-linejoin="round"/>
+      <circle cx="60.5" cy="115" r="4.3" fill="#192A56"/>
+      <!-- Tiny relaxed eyebrow -->
+      <path d="M 48 99 Q 56 96 63 99" fill="none" stroke="#192A56" stroke-width="3.2" stroke-linecap="round"/>
+
+      <!-- Right smug half-lidded cartoon eye (slightly wider for absurd meme energy!) -->
+      <path d="M 71 107 Q 84 102 97 108 C 98.5 119, 92 126.5, 84 126.5 C 76 126.5, 69.5 119, 71 107 Z"
+            fill="#FFFFFF" stroke="#192A56" stroke-width="4.2" stroke-linejoin="round"/>
+      <circle cx="89" cy="116" r="4.7" fill="#192A56"/>
+      <!-- Slightly raised smug eyebrow -->
+      <path d="M 76 98 Q 85 95 93 99" fill="none" stroke="#192A56" stroke-width="3.2" stroke-linecap="round"/>
+
+      <!-- Proud wavy cartoon smirk ("ahh, mission accomplished") -->
+      <path d="M 44 136 C 52 146, 65 146, 73 138 C 76 135, 79 135.5, 82 138"
+            fill="none" stroke="#192A56" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M 81 134 L 85 137.5" fill="none" stroke="#192A56" stroke-width="3" stroke-linecap="round"/>
+    </g>
+
+
+
+    <!-- THE STAR OF THE SHOW: FLAT CARTOON 3-TIER SWIRL POOP (classic curved soft-serve tip, ZERO gloss!) -->
+    <g id="cartoon-poop">
+      <!-- Bottom tier -->
+      <path d="
+        M 164 198
+        C 158 205, 161 217, 173 218
+        L 218 218
+        C 230 217, 233 205, 227 198
+        C 223 193, 214 192, 196 192
+        C 178 192, 168 193, 164 198 Z
+      " fill="#8E5326"/>
+      <path d="M 164 209 C 166 215, 171 218, 176 218 L 216 218 C 222 218, 227 215, 229 209 C 216 212, 178 212, 164 209 Z"
+            fill="#6D3D19"/>
+
+      <!-- Middle tier -->
+      <path d="
+        M 171 177
+        C 164 182, 165 196, 177 197
+        L 215 197
+        C 227 196, 228 182, 221 177
+        C 216 173, 206 172, 196 172
+        C 186 172, 176 173, 171 177 Z
+      " fill="#8E5326"/>
+      <path d="M 168 189 C 170 194, 174 196, 180 196 L 213 196 C 219 196, 223 194, 225 189 C 211 192, 182 192, 168 189 Z"
+            fill="#6D3D19"/>
+
+      <!-- Top tier with iconic curved cartoon soft-serve swirl peak! -->
+      <path d="
+        M 177 175
+        C 172 165, 181 157, 192 156
+        C 191 146, 197 139, 207 139
+        C 202 145, 203 152, 208 157
+        C 217 160, 221 167, 215 175
+        Z
+      " fill="#8E5326"/>
+      <path d="M 178 171 C 188 174, 204 174, 214 171 L 213 175 L 179 175 Z" fill="#6D3D19"/>
+
+      <!-- Clean bold cartoon ink outlines around the 3 poop tiers -->
+      <path d="
+        M 164 198
+        C 158 205, 161 217, 173 218
+        L 218 218
+        C 230 217, 233 205, 227 198
+      " fill="none" stroke="#2D180A" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="
+        M 171 177
+        C 163 183, 165 196, 176 197
+        C 189 199, 203 199, 216 197
+        C 227 196, 229 183, 221 177
+      " fill="none" stroke="#2D180A" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="
+        M 177 175
+        C 172 165, 181 157, 192 156
+        C 191 146, 197 139, 207 139
+        C 202 145, 203 152, 208 157
+        C 217 160, 221 167, 215 175
+        C 205 178, 187 178, 177 175 Z
+      " fill="none" stroke="#2D180A" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <!-- Tiny comic "PLOP!" impact ticks -->
+
+    </g>
+
+
+  </g>
+    </g>
+</svg>

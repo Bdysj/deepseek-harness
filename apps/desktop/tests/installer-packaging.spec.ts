@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { readInstallerLocales } from '../scripts/installer-locales.mjs'
 import { tmpdir } from 'node:os'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -64,6 +65,37 @@ describe('installer preparation preserves application dependencies', () => {
       DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://test.example.com',
     }, platform, 'x64')).toThrow('DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN')
   })
+
+  it.each(['win32', 'darwin', 'linux'] as const)('ships native artwork for the %s target rather than the build host', async (platform) => {
+    const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
+    const host = platform === 'darwin' ? 'win32' : 'darwin'
+    const config = createElectronBuilderConfig({
+      DSH_DESKTOP_APP_ID: 'com.example.installer',
+      DSH_DESKTOP_TARGET_PLATFORM: platform,
+      DSH_DESKTOP_UNSIGNED: '1',
+      DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.example.com',
+      DSH_DESKTOP_MANDATORY_UPDATE_CONFIG: JSON.stringify({ allowedAuthOrigins: ['https://login.example.com'] }),
+    }, host, 'x64')
+    const resourcePath = (filename: string) => fileURLToPath(new URL(`../resources/${filename}`, import.meta.url))
+    const resources = new Map(config.extraResources.map(resource => [resource.to, resource.from]))
+    const pngPath = resourcePath(platform === 'darwin' ? 'icon-macos.png' : 'icon-windows.png')
+    expect(resources.get('icon.png')).toBe(pngPath)
+    expect(readFileSync(pngPath).subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a')
+    if (platform === 'win32') {
+      expect(config.win.icon).toBe(resourcePath('icon-windows.ico'))
+      expect(resources.get('app.ico')).toBe(config.win.icon)
+      expect(resources.get('tray.ico')).toBe(resourcePath('tray-windows.ico'))
+      expect(readFileSync(config.win.icon).subarray(0, 4).toString('hex')).toBe('00000100')
+    } else {
+      expect(resources.has('app.ico')).toBe(false)
+      expect(resources.has('tray.ico')).toBe(false)
+    }
+    if (platform === 'darwin') {
+      expect(config.mac.icon).toBe(resourcePath('icon-macos.icns'))
+      expect(readFileSync(config.mac.icon).subarray(0, 4).toString('ascii')).toBe('icns')
+    }
+  })
+
   it.each(['win32', 'darwin'] as const)('preserves installer metadata and dependency ownership on %s', async (platform) => {
     execute.mockClear()
     write.mockClear()
@@ -96,16 +128,6 @@ describe('installer preparation preserves application dependencies', () => {
       if (platform === 'win32') {
         expect(expandMacro(config.nsis.uninstallDisplayName, null, appInfo, {}, false)).toBe('DeepSeek Harness')
         expect(config.nsis.installerLanguages).toEqual(readInstallerLocales().map(locale => locale.id))
-      }
-      const aboutIcon = config.extraResources.find(resource => resource.to === 'icon.png')
-      expect(aboutIcon).toBeDefined()
-      expect(readFileSync(aboutIcon!.from)).toEqual(readFileSync(new URL('../resources/icon-windows.png', import.meta.url)))
-      // Only the Windows package carries the tray bitmaps; macOS keeps the Dock.
-      const trayIcon = config.extraResources.find(resource => resource.to === 'tray.ico')
-      if (platform === 'win32') {
-        expect(readFileSync(trayIcon!.from)).toEqual(readFileSync(new URL('../resources/tray-windows.ico', import.meta.url)))
-      } else {
-        expect(trayIcon).toBeUndefined()
       }
       const packager = new Packager({ projectDir: tmpdir() })
       // A foreign source-build target avoids rebuilding modules; the real dependency ownership decision still runs.

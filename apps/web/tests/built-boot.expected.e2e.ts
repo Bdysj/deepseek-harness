@@ -11,6 +11,7 @@
 // fixture's cross-plugin projection because only the built connection,
 // Controller, UI adapter, and Workspace graph can prove that transport-to-row
 // path end to end.
+import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, it } from 'vitest'
@@ -57,23 +58,29 @@ function clientBuildValue(name: string): string | undefined {
 }
 
 it('boots the built plugin graph and renders a fixture session end to end', async () => {
+  const productTitle = clientBuildValue('DSH_CLIENT_TITLE') ?? 'deepshit Harness'
+  const startupHtml = await readFile(new URL('../dist/index.html', import.meta.url), 'utf8')
+  expect(new DOMParser().parseFromString(startupHtml, 'text/html').title).toBe(productTitle)
   mountAssembledApp()
 
   // The sidebar renders from the boot graph: every inject layer activated.
   const tree = await screen.findByRole('tree', { name: 'Sessions' }, { timeout: 10_000 })
-  if (clientBuildValue('DSH_CLIENT_BUILD_PROFILE') === 'official') {
-    expect(document.querySelector('svg[viewBox="26 0 156 24"]')).not.toBeNull()
-    expect(screen.queryByText('DeepSuck')).toBeNull()
-  } else {
-    expect(document.querySelector('svg[viewBox="0 0 23.16 17.04"]')).not.toBeNull()
+  await waitFor(() => {
+    expect(document.querySelector('[data-slot="sidebar.brand.mark"] img[src*="deepshit-mark-"][src$=".svg"]'))
+      .not.toBeNull()
+    screen.getByText('deepshit Harness', { exact: true })
+    expect(document.title).toBe(productTitle)
+  })
+  if (clientBuildValue('DSH_CLIENT_BUILD_PROFILE') !== 'official') {
     const version = clientBuildValue('DSH_CLIENT_VERSION')
     if (version === undefined) throw new Error('default client build record must carry DSH_CLIENT_VERSION')
     const commit = clientBuildValue('DSH_CLIENT_COMMIT_HASH')
     const buildVersion = version
       + (commit === undefined ? '' : `-${commit}`)
       + (clientBuildValue('DSH_CLIENT_GIT_DIRTY') === 'true' ? '-dirty' : '')
-    screen.getByText('DeepSuck')
-    screen.getByText(buildVersion)
+    expect(screen.getByText(buildVersion).closest('[data-copy-version]')).not.toBeNull()
+  } else {
+    expect(document.querySelector('[data-copy-version]')).toBeNull()
   }
   // The compact layout dropped group session counts; the fixture workspace
   // group row renders immediately with its sessions beneath it.
