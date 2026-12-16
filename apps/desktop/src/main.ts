@@ -58,7 +58,7 @@ import { DesktopUpdatePreparationError } from './update-error.ts'
 import { DesktopUpdateSchedule, resolveDesktopUpdateScheduleConfig } from './update-schedule.ts'
 import { desktopUpdateErrorSummary, presentDesktopUpdate } from './update-presentation.ts'
 import { desktopErrorState } from './startup-error.ts'
-import { SKIP_STARTUP_SPLASH_ARGUMENT, startDesktopSplash } from './startup-splash.ts'
+import { animateWindowOpacity, SKIP_STARTUP_SPLASH_ARGUMENT, startDesktopSplash } from './startup-splash.ts'
 import { readDesktopLoginShellEnvironment, resolveDesktopLoginShellConfig } from './login-shell-environment.ts'
 import { DesktopMandatoryUpdatePolicy, resolveDesktopPolicyConfig, type DesktopPolicyState } from './mandatory-update-policy.ts'
 import { desktopClientMetadata, desktopClientVersion } from './client-metadata.ts'
@@ -1264,6 +1264,9 @@ async function main(): Promise<void> {
   })
 
   const applicationIconPath = applicationIconPngPath()
+  if (process.platform === 'darwin' && !app.isPackaged) {
+    try { app.dock?.setIcon?.(applicationIconPath) } catch { /* Ignore non-graphical test environments. */ }
+  }
   app.setAboutPanelOptions({
     applicationName: currentDesktopLocale().messages.aboutProduct,
     applicationVersion: app.getVersion(),
@@ -1486,42 +1489,84 @@ async function main(): Promise<void> {
     })
     return window
   }
+  const revealWindowWithSplash = async (
+    target: BrowserWindow,
+    { activate = true, onRevealed }: { activate?: boolean; onRevealed?: () => void } = {},
+  ): Promise<void> => {
+    const showDirectly = (): void => {
+      if (target.isDestroyed()) return
+      if (activate) target.show()
+      else target.showInactive()
+      onRevealed?.()
+    }
+    const splash = startupSplash
+    if (splash === undefined) {
+      showDirectly()
+      return
+    }
+    let fadeInPromise: Promise<void> | undefined
+    await splash.handoff((fadeInMs) => {
+      if (target.isDestroyed() || isQuitting() || recovery.active) return
+      if (fadeInMs > 0 && typeof target.setOpacity === 'function') {
+        try { target.setOpacity(0) } catch { /* Best-effort native opacity. */ }
+        if (activate) target.show()
+        else target.showInactive()
+        onRevealed?.()
+        fadeInPromise = animateWindowOpacity(target, 0, 1, fadeInMs)
+      } else {
+        showDirectly()
+      }
+    })
+    if (startupSplash === splash) startupSplash = undefined
+    if (fadeInPromise !== undefined) await fadeInPromise
+    if (!target.isDestroyed() && !isQuitting() && !recovery.active) {
+      if (typeof target.setOpacity === 'function') {
+        try { target.setOpacity(1) } catch { /* Best-effort native opacity. */ }
+      }
+      if (activate && typeof target.focus === 'function') target.focus()
+    }
+  }
+
   const enterWorkspace = async ({ activate = true }: { activate?: boolean } = {}): Promise<void> => {
     if (quitting) return
     const window = mainWindow ?? createMainWindow()
     await navigateMain(applicationUrl)
     if (isQuitting() || recovery.active || window.isDestroyed()) return
-    dismissStartupSplash()
     if (process.platform === 'win32') window.setBackgroundColor(chromeFallbackFill())
-    if (activate) window.show()
-    else window.showInactive()
-    const wasInWorkspace = enteredWorkspace
-    enteredWorkspace = true
-    if (!wasInWorkspace) refreshApplicationMenu()
-    if (welcomeWindow !== undefined) {
-      welcomeWindow.close()
-      window.webContents.send(DESKTOP_IPC.enterWorkspace)
-    }
-    welcomeWindow = undefined
-    if (raiseAfterUpdate) {
-      raiseAfterUpdate = false
-      window.moveTop()
-      window.focus()
-    }
-    if (activate && development && process.env.DSH_DESKTOP_OPEN_DEVTOOLS !== '0') {
-      window.webContents.openDevTools({ mode: 'detach' })
-    }
+    await revealWindowWithSplash(window, {
+      activate,
+      onRevealed: () => {
+        const wasInWorkspace = enteredWorkspace
+        enteredWorkspace = true
+        if (!wasInWorkspace) refreshApplicationMenu()
+        if (welcomeWindow !== undefined) {
+          welcomeWindow.close()
+          window.webContents.send(DESKTOP_IPC.enterWorkspace)
+        }
+        welcomeWindow = undefined
+        if (raiseAfterUpdate) {
+          raiseAfterUpdate = false
+          window.moveTop()
+          window.focus()
+        }
+        if (activate && development && process.env.DSH_DESKTOP_OPEN_DEVTOOLS !== '0') {
+          window.webContents.openDevTools({ mode: 'detach' })
+        }
+      },
+    })
   }
   let openingWelcome: Promise<void> | undefined
   const showWelcome = (): Promise<void> => {
     if (quitting) return Promise.resolve()
-    dismissStartupSplash()
     if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) {
-      if (!welcomeWindow.isVisible()) void track('auth_page_view', {})
-      welcomeWindow.show()
-      welcomeWindow.focus()
-      return Promise.resolve()
+      const existing = welcomeWindow
+      const wasVisible = existing.isVisible()
+      return revealWindowWithSplash(existing, {
+        activate: true,
+        onRevealed: () => { if (!wasVisible) void track('auth_page_view', {}) },
+      })
     }
+    const deferShowForSplash = startupSplash !== undefined
     openingWelcome ??= (async () => {
       welcomeWindow = await openWelcomeWindow(locale, {
         analytics: track,
@@ -1554,7 +1599,7 @@ async function main(): Promise<void> {
           return { ok: true }
         },
         skip: enterWorkspace,
-      })
+      }, { showOnLoad: !deferShowForSplash })
       const window = welcomeWindow
       window.once('closed', () => {
         void welcomeBackend?.account.state().then((state) => {
@@ -1570,8 +1615,18 @@ async function main(): Promise<void> {
         if (process.platform === 'darwin') mainWindow?.destroy()
         else app.quit()
       })
-      if (isQuitting() || recovery.active || enteredWorkspace) window.close()
-      else mainWindow?.hide()
+      if (isQuitting() || recovery.active || enteredWorkspace) {
+        dismissStartupSplash()
+        window.close()
+      } else {
+        mainWindow?.hide()
+        if (deferShowForSplash) {
+          await revealWindowWithSplash(window, {
+            activate: true,
+            onRevealed: () => { void track('auth_page_view', {}) },
+          })
+        }
+      }
     })().finally(() => { openingWelcome = undefined })
     return openingWelcome
   }

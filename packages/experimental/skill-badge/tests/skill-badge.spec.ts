@@ -42,12 +42,12 @@ describe('dsh-skill-badge', () => {
       .toBe(await readFile(new URL('../../badge-skill-bundle/icon.svg', import.meta.url), 'utf8'))
   })
 
-  it('ships the official 726×120 PNG unchanged', async () => {
+  it('ships the fork 726×120 PNG unchanged', async () => {
     const image = await readFile(new URL('../assets/dsh-badge.png', import.meta.url))
     expect(image.readUInt32BE(16)).toBe(726)
     expect(image.readUInt32BE(20)).toBe(120)
     expect(createHash('sha256').update(image).digest('hex')).toBe(
-      'f2c4f5ec9cbe847c0c763545c4d839efa8485bc74203733d0a0e8259f233c653',
+      '59a8ea11a75f74b9c5d4c6e4bc5bcec14761762ccdb9a5d99f45fb99476ecfdf',
     )
   })
 })

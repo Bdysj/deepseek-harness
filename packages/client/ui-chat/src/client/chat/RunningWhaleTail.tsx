@@ -1,19 +1,104 @@
-/** Animated whale mask and static SVG fallback for the running Chat status. */
-import css from './ChatView.module.css'
+/** Animated flat-cartoon whale + 4-poop FIFO queue for the running Chat status. */
+import { useEffect, useState } from 'react'
+import thinkingIntroGif from '../assets/deepshit-thinking-intro.gif'
+import thinkingQueueGif from '../assets/deepshit-thinking-queue.gif'
+import thinkingStillPng from '../assets/deepshit-thinking-still.png'
+import queueCss from './RunningWhaleTail.module.css'
 
-const REST_PATH = 'M8.844 13.742C8.967 12.328 8.45 10.4 8.45 9.65C8.45 8.94 8.88 8.43 9.6 8.43C11.285 8.43 12.106 8.281 12.685 8.104C13.71 7.791 14.585 6.768 15.055 5.945C15.137 5.803 14.99 5.641 14.829 5.671C13.829 5.86 12.828 5.376 11.827 4.978C10.659 4.514 9.491 4.707 8.935 4.876C8.805 4.915 8.658 4.819 8.636 4.686C8.468 3.643 7.405 2.615 5.498 2.238C4.54 2.048 3.748 1.574 3.347 1.202C3.252 1.113 3.088 1.125 3.03 1.242C2.628 2.059 2.168 3.82 5.248 6.115C5.82 6.494 6.31 6.785 6.574 7.637C6.72 8.104 6.157 9.168 6.061 9.368C5.157 11.27 5.089 12.19 4.926 13.742'
+const blobCache = new Map<string, Blob>()
+const pendingLoads = new Map<string, Promise<Blob | null>>()
+
+function preloadGifBlob(url: string): Promise<Blob | null> {
+  const existing = blobCache.get(url)
+  if (existing !== undefined) return Promise.resolve(existing)
+  const pending = pendingLoads.get(url)
+  if (pending !== undefined) return pending
+  if (typeof fetch !== 'function') return Promise.resolve(null)
+  const task = Promise.resolve()
+    .then(() => fetch(url))
+    .then(response => (response.ok ? response.blob() : null))
+    .then((blob) => {
+      if (blob !== null) blobCache.set(url, blob)
+      pendingLoads.delete(url)
+      return blob
+    })
+    .catch(() => {
+      pendingLoads.delete(url)
+      return null
+    })
+  pendingLoads.set(url, task)
+  return task
+}
+
+function createFreshGifUrls(): { introSrc: string; loopSrc: string; revoke: () => void } {
+  const introBlob = blobCache.get(thinkingIntroGif)
+  const loopBlob = blobCache.get(thinkingQueueGif)
+  if (introBlob !== undefined && loopBlob !== undefined && typeof URL.createObjectURL === 'function') {
+    const introUrl = URL.createObjectURL(introBlob)
+    const loopUrl = URL.createObjectURL(loopBlob)
+    return {
+      introSrc: introUrl,
+      loopSrc: loopUrl,
+      revoke: () => {
+        URL.revokeObjectURL(introUrl)
+        URL.revokeObjectURL(loopUrl)
+      },
+    }
+  }
+  return {
+    introSrc: thinkingIntroGif,
+    loopSrc: thinkingQueueGif,
+    revoke: () => {},
+  }
+}
 
 /**
- * Render the decorative running icon; the APNG asset owns its animation timing.
- * @returns mask and static SVG selected by browser capabilities and accessibility preferences.
+ * Render the Deepshit whale continuously pooping into a 4-slot FIFO queue.
+ * Phase 1 (`deepshit-thinking-intro.gif`, 4.0s) builds 1 -> 2 -> 3 -> 4 poops;
+ * Phase 2 (`deepshit-thinking-queue.gif`, 1.0s infinite loop) seamlessly takes over
+ * at 4.0s via CSS keyframes (zero JS timers), pushing the oldest poop rightward through
+ * the smooth alpha-fade mask on every cycle until the model responds.
+ * @returns the decorative animated queue with reduced-motion static fallback.
  */
-export function RunningWhaleTail() {
+export function RunningWhaleTail({ staticOnly = false }: { readonly staticOnly?: boolean } = {}) {
+  const [urls] = useState(createFreshGifUrls)
+
+  useEffect(() => {
+    void preloadGifBlob(thinkingIntroGif)
+    void preloadGifBlob(thinkingQueueGif)
+    return () => {
+      urls.revoke()
+    }
+  }, [urls])
+
+  if (staticOnly) {
+    return (
+      <span className={queueCss.queueStage} data-deepshit-poop-queue aria-hidden="true">
+        <img className={queueCss.queueLayer} src={thinkingStillPng} alt="" draggable={false} />
+      </span>
+    )
+  }
+
   return (
-    <span className={css.runningIcon} aria-hidden="true">
-      <span className={css.runningWhaleAnimated} />
-      <svg className={css.runningWhaleStill} width="100%" height="100%" viewBox="0 0 16 16" fill="none">
-        <path d={REST_PATH} stroke="currentColor" strokeWidth={1} />
-      </svg>
+    <span className={queueCss.queueStage} data-deepshit-poop-queue aria-hidden="true">
+      <img
+        className={`${queueCss.queueLayer} ${queueCss.queueIntro}`}
+        src={urls.introSrc}
+        alt=""
+        draggable={false}
+      />
+      <img
+        className={`${queueCss.queueLayer} ${queueCss.queueLoop}`}
+        src={urls.loopSrc}
+        alt=""
+        draggable={false}
+      />
+      <img
+        className={`${queueCss.queueLayer} ${queueCss.queueStill}`}
+        src={thinkingStillPng}
+        alt=""
+        draggable={false}
+      />
     </span>
   )
 }

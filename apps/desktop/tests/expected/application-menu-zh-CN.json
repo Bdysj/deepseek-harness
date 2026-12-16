@@ -1,6 +1,6 @@
 [
   {
-    "label": "关于 deepshit Harness",
+    "label": "关于 Deepshit Harness",
     "role": "about"
   },
   {
@@ -32,7 +32,7 @@
   },
   {
     "role": "hide",
-    "label": "隐藏 deepshit Harness"
+    "label": "隐藏 Deepshit Harness"
   },
   {
     "role": "hideOthers",
@@ -47,6 +47,6 @@
   },
   {
     "role": "quit",
-    "label": "退出 deepshit Harness"
+    "label": "退出 Deepshit Harness"
   }
 ]

@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { en } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { apply, inject } from '../src/client/index.ts'
-import { OfficialBrandMark, OfficialBrandName } from '../src/client/Brand.tsx'
+import { OfficialBrandMark, OfficialBrandName, POOP_CYCLE_DURATION_MS } from '../src/client/Brand.tsx'
 import { apply as hostApply } from '../src/index.ts'
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -112,15 +113,33 @@ describe('bundled browser-brand plugin', () => {
 
   it('renders the exact name as text', () => {
     render(<OfficialBrandName t={makeTranslate(en)} />)
-    expect(screen.getByText('deepshit Harness')).toBeTruthy()
+    expect(screen.getByText('Deepshit Harness')).toBeTruthy()
   })
 
-  it.each([24, 34])('renders a decorative mascot at %dpx', (size) => {
+  it.each([24, 34, 52])('renders the resting pooping mascot at %dpx and plays the full GIF once per click burst', (size) => {
+    vi.useFakeTimers()
     const { container } = render(<OfficialBrandMark size={size} />)
+    const trigger = container.querySelector<HTMLElement>('[data-brand-animation]')
     const image = container.querySelector('img')
-    expect(image?.getAttribute('src')).toContain('deepshit-mark.svg')
+    expect(trigger).not.toBeNull()
+    expect(image?.getAttribute('src')).toContain('deepshit-pooping-idle.svg')
     expect(image?.width).toBe(size)
     expect(image?.height).toBe(size)
     expect(image?.alt).toBe('')
+
+    // Clicking plays the full transparent pooping GIF once.
+    fireEvent.click(trigger!)
+    expect(trigger?.getAttribute('data-playing')).toBe('true')
+    expect(container.querySelector('img')?.getAttribute('src')).toContain('deepshit-poop-cycle.gif')
+
+    // Repeated clicks while playing are ignored and do not extend or restart playback.
+    act(() => { vi.advanceTimersByTime(1500) })
+    fireEvent.click(trigger!)
+    fireEvent.click(trigger!)
+    expect(trigger?.getAttribute('data-playing')).toBe('true')
+
+    act(() => { vi.advanceTimersByTime(POOP_CYCLE_DURATION_MS - 1500) })
+    expect(trigger?.getAttribute('data-playing')).toBeNull()
+    expect(container.querySelector('img')?.getAttribute('src')).toContain('deepshit-pooping-idle.svg')
   })
 })

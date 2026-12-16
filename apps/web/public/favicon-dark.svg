@@ -1,20 +1,28 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+
     <defs>
-      <mask id="mono-cutout">
+      <mask id="mono-cutout-4">
         <rect x="0" y="0" width="256" height="256" fill="white"/>
+        <!-- Cutout belly curves -->
         <path d="M 46 152 C 64 166, 94 172, 126 164" fill="none" stroke="black" stroke-width="7.5" stroke-linecap="round"/>
         <path d="M 60 166 C 78 175, 102 178, 124 174" fill="none" stroke="black" stroke-width="6.5" stroke-linecap="round"/>
+        <!-- Cutout smug half-lidded eye (clean D-shape!) -->
         <path d="M 58 109 L 82 109 A 12 12 0 1 1 58 109 Z" fill="black"/>
+        <!-- Cutout pupil stays solid -->
         <circle cx="74" cy="114.5" r="4.8" fill="white"/>
+        <!-- Cutout smug smile -->
         <path d="M 43 134 Q 56 144 69 135" fill="none" stroke="black" stroke-width="5.5" stroke-linecap="round"/>
+        <!-- Cutout poop swirl grooves -->
         <path d="M 176 177 Q 196 183 216 177" fill="none" stroke="black" stroke-width="5.5" stroke-linecap="round"/>
         <path d="M 168 199 Q 196 205 224 199" fill="none" stroke="black" stroke-width="5.5" stroke-linecap="round"/>
       </mask>
     </defs>
-    <g id="deepshit-mark-mono" mask="url(#mono-cutout)">
+    <g id="deepshit-mark-mono" mask="url(#mono-cutout-4)">
+      <!-- Blowhole mini splash -->
       <path d="M 74 58 C 68 42, 54 38, 46 44" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>
       <path d="M 80 56 C 84 40, 96 36, 105 42" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>
+      <!-- Iconic DeepSeek-style U-curved whale body silhouette -->
       <path d="
         M 32 132
         C 28 88, 60 66, 98 72
@@ -29,6 +37,7 @@
         C 150 164, 122 184, 84 182
         C 50 180, 34 160, 32 132 Z
       " fill="#FFFFFF"/>
+      <!-- Classic 3-tier cartoon poop with curved soft-serve swirl tip! -->
       <path d="
         M 193 156
         C 192 146, 198 139, 207 139
@@ -41,5 +50,6 @@
         C 160 188, 166 178, 176 175
         C 172 166, 180 158, 193 156 Z
       " fill="#FFFFFF"/>
+
     </g>
 </svg>

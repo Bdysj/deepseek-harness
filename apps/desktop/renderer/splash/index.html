@@ -4,18 +4,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
-    <title>deepshit · Unofficial fork</title>
+    <title>Deepshit · Shit everything you want</title>
     <link rel="stylesheet" href="splash.css">
     <script defer src="splash.js"></script>
   </head>
   <body>
     <main>
-      <div class="animation" aria-hidden="true"><video muted playsinline disablepictureinpicture disableremoteplayback></video></div>
-      <header>
-        <h1>deepshit</h1>
-        <p><span aria-hidden="true">· </span><span class="disclosure"></span></p>
+      <div class="stage" aria-hidden="true">
+        <video muted playsinline preload="auto" disablepictureinpicture disableremoteplayback></video>
+      </div>
+      <header class="sr-only">
+        <h1>Deepshit</h1>
+        <p class="tagline">Shit everything you want</p>
       </header>
-      <button type="button" autofocus></button>
+      <button type="button" class="skip-btn"></button>
     </main>
   </body>
 </html>

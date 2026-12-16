@@ -1,5 +1,5 @@
 /** Ordered Chat rows, local echoes, and running status share the flow slot's parent. */
-import { memo, type ReactElement } from 'react'
+import { memo, useEffect, useRef, useState, type ReactElement } from 'react'
 import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/client'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type { ChatFlowSlotProps } from '../contract/slots.ts'
@@ -8,6 +8,11 @@ import { ChatGroupSeat } from './ChatGroupSeat.tsx'
 import { PendingSteeringBubble, PendingSubmissionBubble } from './MessageItem.tsx'
 import { chatRenderKey } from './render-entry.ts'
 import { RunningStatus } from './RunningStatus.tsx'
+import { RunningWhaleTail } from './RunningWhaleTail.tsx'
+import css from './ChatView.module.css'
+
+const SUPPORTS_CSS_ANIMATION_END =
+  typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.getAnimations === 'function'
 
 /** A local submission echo, or a Host-pending steering item without a local submission. */
 type PendingInput = ChatFlowSlotProps['pendingInputs'][number]
@@ -44,6 +49,24 @@ export const ChatFlow = memo(function ChatFlow({
     return (location?.kind === 'turn' || location?.kind === 'step') && location.turn.status === 'open'
   })
   const holding = !running && latestTurnOpen
+  const activeStatus = running || holding
+  const hadActiveStatus = useRef(activeStatus)
+  const holdingSinceRef = useRef<number | null>(null)
+  const [exitingStatus, setExitingStatus] = useState(false)
+  useEffect(() => {
+    if (running) {
+      holdingSinceRef.current = null
+      setExitingStatus(false)
+    } else if (holding) {
+      holdingSinceRef.current ??= Date.now()
+      setExitingStatus(false)
+    } else if (hadActiveStatus.current && SUPPORTS_CSS_ANIMATION_END) {
+      const heldForMs = holdingSinceRef.current === null ? 0 : Date.now() - holdingSinceRef.current
+      holdingSinceRef.current = null
+      if (heldForMs < 220) setExitingStatus(true)
+    }
+    hadActiveStatus.current = activeStatus
+  }, [activeStatus, holding, running])
   const seatProps = {
     nodeStore, useChatNode, useChatNodeBottom, useChatNodeProcess, usePresentation,
     useStore, actions, renderSlot, t, useGroupAction, deferCollapse,
@@ -93,8 +116,20 @@ export const ChatFlow = memo(function ChatFlow({
   // the status slot (hidden) until its actions row takes the slot in the same commit.
   return [
     ...rows, ...leadingRows, ...openingRows,
-    ...running || holding ? [<RunningStatus key="running" startTime={runningStartTime} paused={disconnected}
+    ...activeStatus ? [<RunningStatus key="running" startTime={runningStartTime} paused={disconnected}
       holding={holding} t={t} />] : [],
+    ...!activeStatus && exitingStatus ? [(
+      <div
+        key="running-exit"
+        className={css.runningExiting}
+        aria-hidden="true"
+        onAnimationEnd={() => { setExitingStatus(false) }}
+      >
+        <span className={css.runningContent}>
+          <RunningWhaleTail staticOnly />
+        </span>
+      </div>
+    )] : [],
     ...pendingRows,
   ]
 })

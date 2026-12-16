@@ -2,3 +2,37 @@
   letter-spacing: 0;
   white-space: nowrap;
 }
+
+.markTrigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 10px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-app-region: no-drag;
+  transition: transform 140ms ease;
+}
+
+@media (hover: hover) {
+  .markTrigger:not([data-playing='true']):hover {
+    transform: scale(1.06);
+  }
+}
+
+.markTrigger:not([data-playing='true']):active {
+  transform: scale(0.95);
+}
+
+.markTrigger[data-playing='true'] {
+  cursor: default;
+}
+
+.markImage {
+  display: block;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}

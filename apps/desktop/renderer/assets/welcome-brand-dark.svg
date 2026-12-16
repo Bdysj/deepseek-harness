@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 230" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 830 230" fill="none">
 
     <g transform="translate(12, -2) scale(0.9)">
 
@@ -203,26 +203,26 @@
 
   <g id="deepshit-wordmark">
     <g fill="none" stroke="#6B98FF" stroke-width="13.5" stroke-linecap="round" stroke-linejoin="round">
-      <!-- d -->
-      <path d="M 55 68 A 24.5 26 0 1 0 55 72 M 56 14 L 56 98"/>
+      <!-- D (bold geometric capital D) -->
+      <path d="M 10 16 L 10 98 M 10 16 L 32 16 C 55 16, 66 33, 66 57 C 66 81, 55 98, 32 98 L 10 98"/>
       <!-- e (1) -->
-      <path d="M 80 69 L 128 69 C 128 52, 118 42, 103 42 C 88 42, 78 54, 78 70 C 78 87, 89 99, 105 99 C 115 99, 122 95, 126 89"/>
+      <path d="M 88 69 L 136 69 C 136 52, 126 42, 111 42 C 96 42, 86 54, 86 70 C 86 87, 97 99, 113 99 C 123 99, 130 95, 134 89"/>
       <!-- e (2) -->
-      <path d="M 151 69 L 199 69 C 199 52, 189 42, 174 42 C 159 42, 149 54, 149 70 C 149 87, 160 99, 176 99 C 186 99, 193 95, 197 89"/>
+      <path d="M 159 69 L 207 69 C 207 52, 197 42, 182 42 C 167 42, 157 54, 157 70 C 157 87, 168 99, 184 99 C 194 99, 201 95, 205 89"/>
       <!-- p -->
-      <path d="M 222 44 L 222 126 M 223 72 A 24.5 26 0 1 0 223 68"/>
+      <path d="M 230 44 L 230 126 M 231 72 A 24.5 26 0 1 0 231 68"/>
       <!-- s -->
-      <path d="M 332 52 C 328 45, 320 42, 310 42 C 298 42, 290 48, 290 56 C 290 65, 299 67, 312 70 C 325 73, 334 76, 334 85 C 334 94, 325 99, 311 99 C 300 99, 292 95, 288 88"/>
+      <path d="M 340 52 C 336 45, 328 42, 318 42 C 306 42, 298 48, 298 56 C 298 65, 307 67, 320 70 C 333 73, 342 76, 342 85 C 342 94, 333 99, 319 99 C 308 99, 300 95, 296 88"/>
       <!-- h -->
-      <path d="M 356 14 L 356 98 M 356 66 C 356 51, 366 42, 379 42 C 392 42, 400 51, 400 65 L 400 98"/>
+      <path d="M 364 14 L 364 98 M 364 66 C 364 51, 374 42, 387 42 C 400 42, 408 51, 408 65 L 408 98"/>
       <!-- i (stem only — mini cartoon swirl poop sits on top!) -->
-      <path d="M 426 47 L 426 98"/>
+      <path d="M 434 47 L 434 98"/>
       <!-- t -->
-      <path d="M 456 22 L 456 82 C 456 93, 462 99, 472 99 C 476 99, 479 98, 482 97 M 444 45 L 478 45"/>
+      <path d="M 464 22 L 464 82 C 464 93, 470 99, 480 99 C 484 99, 487 98, 490 97 M 452 45 L 486 45"/>
     </g>
 
     <!-- ADORABLE MINI FLAT-CARTOON SWIRL POOP AS THE DOT OF 'i' (curved soft-serve peak!) -->
-    <g id="i-poop-dot" transform="translate(426, 22)">
+    <g id="i-poop-dot" transform="translate(434, 22)">
 
       <path d="M -9 6 C -13 9, -11 14, -6 14 L 6 14 C 12 14, 13 9, 9 6 C 11 2, 9 -3, 5 -4 C 3 -6, 3 -10, 7 -13 C 1 -14, -3 -10, -2 -4 C -8 -3, -11 2, -9 6 Z"
             fill="#A86430" stroke="#180B04" stroke-width="2.6" stroke-linejoin="round"/>

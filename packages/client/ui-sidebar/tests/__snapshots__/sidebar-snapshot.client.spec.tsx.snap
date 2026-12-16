@@ -152,9 +152,9 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
                   aria-hidden="true"
                   data-content="965fe321"
                   fill="none"
-                  height="17.6580310880829"
+                  height="32.373056994818654"
                   viewBox="0 0 23.16 17.04"
-                  width="24"
+                  width="44"
                 />
               </span>
             </div>
@@ -174,12 +174,12 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
                 <span
                   class="localBuildTitle"
                 >
-                  deepshit Harness
+                  Deepshit Harness
                 </span>
                 <span
                   class="buildVersion"
                 >
-                  1.2.3-rc.4-abc1234-dirty
+                  1.2.3-rc.4-abc1234
                 </span>
               </span>
             </div>
@@ -457,9 +457,9 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
                   aria-hidden="true"
                   data-content="965fe321"
                   fill="none"
-                  height="17.6580310880829"
+                  height="32.373056994818654"
                   viewBox="0 0 23.16 17.04"
-                  width="24"
+                  width="44"
                 />
               </span>
             </div>
@@ -479,12 +479,12 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
                 <span
                   class="localBuildTitle"
                 >
-                  deepshit Harness
+                  Deepshit Harness
                 </span>
                 <span
                   class="buildVersion"
                 >
-                  1.2.3-rc.4-abc1234-dirty
+                  1.2.3-rc.4-abc1234
                 </span>
               </span>
             </div>
@@ -630,9 +630,9 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
                   aria-hidden="true"
                   data-content="965fe321"
                   fill="none"
-                  height="17.6580310880829"
+                  height="32.373056994818654"
                   viewBox="0 0 23.16 17.04"
-                  width="24"
+                  width="44"
                 />
               </span>
             </div>
@@ -652,12 +652,12 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
                 <span
                   class="localBuildTitle"
                 >
-                  deepshit Harness
+                  Deepshit Harness
                 </span>
                 <span
                   class="buildVersion"
                 >
-                  1.2.3-rc.4-abc1234-dirty
+                  1.2.3-rc.4-abc1234
                 </span>
               </span>
             </div>

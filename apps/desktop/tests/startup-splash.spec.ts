@@ -26,9 +26,22 @@ vi.mock('electron', () => {
 import { app } from 'electron'
 
 function fakeWindow() {
+  let destroyed = false
   const webContents = Object.assign(new EventEmitter(), { setAudioMuted: vi.fn(), setWindowOpenHandler: vi.fn() })
-  return Object.assign(new EventEmitter(), { webContents, loadURL: vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined),
-    show: vi.fn(), destroy: vi.fn(() => { webContents.removeAllListeners(); window.emit('closed'); window.removeAllListeners() }) })
+  const win = Object.assign(new EventEmitter(), {
+    webContents,
+    loadURL: vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined),
+    show: vi.fn(),
+    setOpacity: vi.fn(),
+    isDestroyed: () => destroyed,
+    destroy: vi.fn(() => {
+      destroyed = true
+      webContents.removeAllListeners()
+      win.emit('closed')
+      win.removeAllListeners()
+    }),
+  })
+  return win
 }
 
 let window: ReturnType<typeof fakeWindow>
@@ -84,7 +97,7 @@ it('limits the sandboxed renderer to the selected media and local document asset
   const url = new URL(window.loadURL.mock.lastCall![0])
   expect(url.searchParams.get('theme')).toBe('dark')
   expect(url.searchParams.get('skip')).toBe('跳过')
-  expect(url.searchParams.get('disclosure')).toBe('非官方分支')
+  expect(url.searchParams.get('tagline')).toBe('Shit everything you want')
   const reply = vi.fn()
   const filter = electron.request.mock.lastCall![0]
   for (const permitted of [url.href, ...['splash.js', 'splash.css', 'deepshit-splash-dark.mp4'].map(path => new URL(path, url).href)]) {
@@ -130,11 +143,38 @@ it('dismisses on Escape without sending the input on to the page', () => {
 
 it('destroys a stalled splash by its wall-clock limit', () => {
   startDesktopSplash('en')
-  vi.advanceTimersByTime(5_599)
+  vi.advanceTimersByTime(7_999)
   expect(window.destroy).not.toHaveBeenCalled()
   vi.advanceTimersByTime(1)
   expect(window.destroy).toHaveBeenCalledOnce()
   expect(window.show).not.toHaveBeenCalled()
+})
+
+it('waits for natural video end, fades out over 1 second, and hands off smoothly to the target window', async () => {
+  const splash = startDesktopSplash('en')!
+  window.emit('ready-to-show')
+  fragment('#ready')
+  expect(window.show).toHaveBeenCalledOnce()
+
+  const reveal = vi.fn()
+  let handedOff = false
+  const done = splash.handoff(reveal).then(() => { handedOff = true })
+
+  // Still playing: neither revealed nor destroyed yet.
+  expect(reveal).not.toHaveBeenCalled()
+  expect(window.destroy).not.toHaveBeenCalled()
+
+  // Video ends naturally at 5s -> triggers 1000ms smooth cross-fade.
+  fragment('#ended')
+  expect(window.setOpacity).toHaveBeenCalledWith(1)
+  vi.advanceTimersByTime(150)
+  expect(reveal).toHaveBeenCalledWith(850)
+  expect(window.destroy).not.toHaveBeenCalled()
+
+  vi.advanceTimersByTime(900)
+  await done
+  expect(handedOff).toBe(true)
+  expect(window.destroy).toHaveBeenCalledOnce()
 })
 
 it.each(['crash', 'unresponsive', 'failed load', 'failed creation'])('contains a %s without showing the splash', async (failure) => {

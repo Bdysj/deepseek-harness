@@ -40,9 +40,9 @@
 
 /* The brand stays in the sidebar; fixed caption controls survive zero-width collapse. */
 :global([data-windows-titlebar]) .root .logoRow {
-  height: 40px;
+  height: 62px;
   margin: 0;
-  padding: 0;
+  padding: 4px 0;
 }
 
 :global([data-windows-titlebar]) .toggle {
@@ -236,7 +236,7 @@
    tucks 12px back under it, still clear of the toggle (28px control centered
    in the strip ends at y 40). */
 .topStrip + .logoRow {
-  margin-top: -12px;
+  margin-top: -8px;
 }
 
 /* Logo row: 8px vertical and leading padding, with no trailing padding or
@@ -258,7 +258,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  height: 60px;
+  height: 76px;
   padding: 8px 0 8px 8px;
   margin-bottom: 0;
   box-sizing: border-box;
@@ -303,8 +303,8 @@
 .brandIdentity {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 24px;
+  gap: 10px;
+  height: 54px;
   min-width: 0;
 }
 
@@ -313,6 +313,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 54px;
+  height: 54px;
 }
 
 .brandName {
@@ -320,7 +322,7 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  height: 24px;
+  height: auto;
   font-size: 18px;
   font-weight: 600;
   line-height: 24px;
@@ -339,8 +341,8 @@
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: 1px;
-  height: 24px;
+  gap: 4px;
+  height: auto;
   white-space: nowrap;
 }
 
@@ -353,8 +355,8 @@
 }
 
 .localBuildTitle {
-  font-size: 12px;
-  line-height: 13px;
+  font-size: 16px;
+  line-height: 20px;
   letter-spacing: 0;
 }
 
@@ -415,6 +417,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  pointer-events: none;
 }
 
 /* Rail icons ride the primary ink (figma rail spec); expanded keeps the
@@ -427,15 +430,15 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  height: 10px;
-  padding: 0 3px;
-  border-radius: 2px;
+  height: 15px;
+  padding: 0 5px;
+  border-radius: 4px;
   color: var(--dsw-alias-label-primary-inverted);
   background: var(--dsw-alias-label-primary);
   font-family: var(--ds-font-family-code);
-  font-size: 6px;
+  font-size: 9px;
   font-weight: 500;
-  line-height: 10px;
+  line-height: 15px;
   white-space: nowrap;
 }
 

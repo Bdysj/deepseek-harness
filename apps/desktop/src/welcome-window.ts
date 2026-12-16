@@ -58,9 +58,14 @@ let disposeActiveHandlers: (() => void) | undefined
  * @param operations - credential write and this-launch-only skip actions.
  * @returns the visible window; a failed load destroys it before rejecting.
  */
-export async function openWelcomeWindow(locale: DesktopLocale, operations: WelcomeOperations): Promise<BrowserWindow> {
-  const options = welcomeWindowOptions(process.platform, locale)
-  const window = new BrowserWindow(options)
+export async function openWelcomeWindow(
+  locale: DesktopLocale,
+  operations: WelcomeOperations,
+  options: { readonly showOnLoad?: boolean } = {},
+): Promise<BrowserWindow> {
+  const { showOnLoad = true } = options
+  const windowOptions = welcomeWindowOptions(process.platform, locale)
+  const window = new BrowserWindow(windowOptions)
   disposeActiveHandlers?.()
   let active = true
   const disposeHandlers = (): void => {
@@ -126,7 +131,7 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     throw error
   }
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Another window can replace ownership during loadFile.
-  if (active && !window.isDestroyed()) {
+  if (active && !window.isDestroyed() && showOnLoad) {
     window.show()
     void operations.analytics?.('auth_page_view', {})
   }
