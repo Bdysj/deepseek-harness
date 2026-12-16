@@ -48,7 +48,10 @@
         - group "推理等级 1":
           - text: 推理等级
           - button "推理等级说明": "?"
-          - switch "推理等级 1" [checked]
+          - combobox "推理等级 1":
+            - option "内置默认"
+            - option "不提供等级"
+            - option "自定义" [selected]
           - combobox "档位 1":
             - option "minimal"
             - option "low" [selected]
@@ -89,7 +92,7 @@
           - text: Acme Gateway
         - text: API 地址
         - textbox "API 地址":
-          - /placeholder: https://gateway.acme.example/v1
+          - /placeholder: 没有默认地址
           - text: https://gateway.acme.example/v1
         - text: API 协议
         - combobox "API 协议":

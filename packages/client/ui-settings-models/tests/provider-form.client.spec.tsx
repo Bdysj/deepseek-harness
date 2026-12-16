@@ -709,11 +709,10 @@ describe('model list editing', () => {
     })
     openEditor('openai')
     expandModel(1)
-    // Switched off, the field is absent and the model keeps the installed catalog's levels.
-    const toggle = screen.getByRole('switch', { name: `${en.modelReasoning} 1` })
-    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    const mode = screen.getByRole<HTMLSelectElement>('combobox', { name: `${en.modelReasoning} 1` })
+    expect(mode.value).toBe('inherit')
 
-    fireEvent.click(toggle)
+    fireEvent.change(mode, { target: { value: 'custom' } })
     fireEvent.click(screen.getByText(en.apply))
     await waitFor(() => { expect(mutate).toHaveBeenCalledTimes(1) })
     expect(firstMutate(mutate).ops).toEqual([{
@@ -1604,12 +1603,11 @@ describe('hand-declared providers', () => {
     expect(modelRow(1).hasAttribute('data-invalid')).toBe(false)
     expect(mutate).not.toHaveBeenCalled()
 
-    // Turning the levels off repairs the row, and the same action then writes it.
-    fireEvent.click(screen.getByRole('switch', { name: `${en.modelReasoning} 1` }))
+    fireEvent.change(screen.getByRole('combobox', { name: `${en.modelReasoning} 1` }), { target: { value: 'disabled' } })
     fireEvent.click(screen.getByText(en.apply))
     await waitFor(() => { expect(mutate).toHaveBeenCalledTimes(1) })
     expect(firstMutate(mutate).ops).toEqual([{
-      op: 'set', path: ['providers', 'acme-gateway', 'models'], value: [{ id: 'acme-large' }],
+      op: 'set', path: ['providers', 'acme-gateway', 'models'], value: [{ id: 'acme-large', reasoningEfforts: false }],
     }])
   })
 
@@ -2201,7 +2199,7 @@ describe('hand-declared providers', () => {
     fireEvent.change(screen.getByLabelText(en.customApi), { target: { value: 'google-generative-ai' } })
     // The row just added is unfolded, so its reasoning control is on the page.
     fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.click(screen.getByRole('switch', { name: `${en.modelReasoning} 1` }))
+    fireEvent.change(screen.getByRole('combobox', { name: `${en.modelReasoning} 1` }), { target: { value: 'custom' } })
 
     const level = screen.getByRole<HTMLSelectElement>('combobox', { name: `${en.modelReasoningLevel} 1` })
     expect(level.value).toBe('low')
