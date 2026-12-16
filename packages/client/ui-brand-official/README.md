@@ -1,5 +1,5 @@
 ---
-description: "Official sidebar branding and the default click-triggered pixel whale on the home page."
+description: "Bundled mascot and click-triggered pixel whale on the home page."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package supplies a click-triggered pixel whale on the blank home and gives an `official` client build the DeepSeek Harness sidebar artwork. The shipped Web and Desktop compositions load it by default. Other build profiles retain their existing branding. The hero mark stays on its animated fish fallback. The background owns only temporary canvas resources and adds no model requests.
+This package supplies the deepshit Harness mascot in the sidebar and blank home, plus a click-triggered pixel whale on the blank home. The shipped Web and Desktop compositions load it by default. The background uses only temporary canvas resources and adds no model requests.
 
 ## Table of Contents
 
@@ -25,11 +25,11 @@ This package supplies a click-triggered pixel whale on the blank home and gives 
 <a id="use-this-package"></a>
 ## Use this package
 
-The shipped Web and Desktop compositions already mount this plugin. Home feedback needs no extra installation or enablement; an `official` client build also registers the DeepSeek sidebar artwork.
+The bundled mascot and home animation need no additional installation or configuration.
 
 ### Choosing the profile
 
-`DSH_CLIENT_BUILD_PROFILE` selects which brand renders. An `official` build shows the official sidebar mark and name; any other value leaves the shell fallbacks — the fish mark and the local-build label — in place. The conversation hero shows the animated hero fish from `dsh-client-ui-conversation` regardless of profile, because that fallback is already the official mark. The plugin still loads and validates in both cases; only the sidebar artwork registration is profile-gated; the home background is shared across build profiles.
+The mascot and home animation are the same across build profiles. A build with `DSH_CLIENT_BUILD_PROFILE=official` registers a name-only sidebar label. Other builds use the sidebar’s own label, which displays copyable version and commit information when available.
 
 ### Home feedback
 
@@ -41,7 +41,7 @@ The artwork values are fixed and the row takes no configuration. This is built-i
 
 ### Replacing the brand
 
-A deployment with its own identity leaves this package out and composes another package that occupies the sidebar slots and the `conversation.hero.frame` layer — and the hero-mark slot, which this package leaves on its fallback. Occupying a slot is the only composition route; the artwork identity is not configurable.
+A deployment with its own identity can replace the sidebar and hero brand occupants through the same slots. Leaving this package out also removes the home animation on `conversation.hero.frame`. The mascot artwork is not configurable.
 
 -----
 
@@ -51,7 +51,9 @@ A deployment with its own identity leaves this package out and composes another 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The two occupants install as one declaration-aware registration set: nested `ctx.slots.inject()` calls wait on the sidebar declaration, so the set works whether this row activates before or after the declarer, withdraws both occupants when the declaration collapses, and leaves no partial brand mix during HMR. The independent `conversation.hero.frame` layer owns the canvas renderer and waits for its declaration through `ctx.slots.inject()`. While `hero` is true it paints the canvas at negative `z-index`, which the frame contract places above the Conversation background and below all Conversation content. It plays on primary clicks that reach its own frame outside controls and the composer card; clicks from portaled overlays and clicks that end a text selection inside the frame are ignored. It never changes the composer or conversation state. The renderer takes its ink from the canvas's computed color; the layer reads `useTheme(s => s.active)` and asks for a repaint at the next frame when the theme or a token override layer changes, so the plugin injects `theme`. The browser half is [`src/client/index.ts`](src/client/index.ts); the node half is an empty Loader seat. The [frame atlas](src/client/assets/breach-atlas.webp) derives from the user-supplied [showcase video](https://yinghuo-hg.deepseek.com/wuyexinrui/dev-cpu/web-showcase/orca.mp4): 1.5–7.2 seconds at 24 frames per second, sampled to 192 × 108 cells and stored as lossless WebP. Its red and green channels encode dot radius and opacity at 32 levels; the renderer reads it once after the first eligible click. The browser title is a build-environment concern (`DSH_CLIENT_TITLE`), outside the slot system.
+Each occupant in [`src/client/index.ts`](src/client/index.ts) waits for its slot declaration through `ctx.slots.inject()` and withdraws when the declaration or plugin is removed. The browser half registers the [mascot SVG](src/client/assets/deepshit-mark.svg) as a decorative image at each mark slot’s requested size. The Node half provides an empty Loader entry.
+
+The `conversation.hero.frame` layer owns the canvas renderer. While `hero` is true it paints the canvas at negative `z-index`, above the Conversation background and below its content. It does not change composer or conversation state. The renderer takes its ink from the canvas’s computed color. The layer reads `useTheme(s => s.active)` and repaints at the next frame when the theme or token overrides change. The [frame atlas](src/client/assets/breach-atlas.webp) derives from the user-supplied [showcase video](https://yinghuo-hg.deepseek.com/wuyexinrui/dev-cpu/web-showcase/orca.mp4): 1.5–7.2 seconds at 24 frames per second, sampled to 192 × 108 cells and stored as lossless WebP. Its red and green channels encode dot radius and opacity at 32 levels.
 
 </details>
 

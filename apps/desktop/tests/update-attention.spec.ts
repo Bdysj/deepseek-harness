@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
 import { DesktopUpdateAttention } from '../src/update-attention.ts'
@@ -15,7 +16,7 @@ const native = await vi.hoisted(async () => {
   }
   return { notices, Notice, dock: { bounce: vi.fn(() => 17), cancelBounce: vi.fn() } }
 })
-vi.mock('electron', () => ({ Notification: native.Notice, app: { dock: native.dock } }))
+vi.mock('electron', () => ({ Notification: native.Notice, app: { dock: native.dock, isPackaged: false, getAppPath: () => 'test-app' } }))
 let attention: DesktopUpdateAttention | undefined
 afterEach(() => { attention?.reset(); native.notices.length = 0; vi.clearAllMocks(); native.Notice.isSupported.mockReturnValue(true) })
 function setup(platform: string) {
@@ -32,7 +33,8 @@ it.each(['win32', 'darwin'])('requests one silent reminder and returns to confir
   const f = setup(platform)
   f.ready(); f.ready()
   expect(native.notices).toHaveLength(1)
-  expect(native.notices[0]!.options).toEqual({ title: '更新已准备就绪', body: '返回应用确认安装并重启。', silent: true })
+  expect(native.notices[0]!.options).toEqual({ title: '更新已准备就绪', body: '返回应用确认安装并重启。', silent: true,
+    ...(platform === 'win32' ? { icon: join('test-app', 'resources', 'icon-windows.png') } : {}) })
   if (platform === 'win32') expect(f.window.flashFrame).toHaveBeenCalledWith(true)
   else expect(native.dock.bounce).toHaveBeenCalledWith('informational')
   native.notices[0]!.emit('click')

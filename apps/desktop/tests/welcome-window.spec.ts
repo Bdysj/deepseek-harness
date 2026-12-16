@@ -66,6 +66,7 @@ describe('desktop welcome window', () => {
       expect(options.visualEffectState).toBe('active')
       expect(options.trafficLightPosition).toEqual({ x: 21, y: 21 })
     } else if (platform === 'win32') {
+      expect(options.icon).toBe(join(electron.root, 'resources', 'icon-windows.ico'))
       expect(options.backgroundMaterial).toBe('acrylic')
       expect(options.titleBarOverlay).toMatchObject({ height: 42 })
     } else {

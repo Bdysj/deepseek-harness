@@ -16,6 +16,7 @@ import { en, zh } from '../src/locale.ts'
 import { DesktopUpdatePreparationError } from '../src/update-error.ts'
 import { writeCrashReport } from '../src/crash-report.ts'
 import { runOperationReportJob } from '../src/operation-report-job.ts'
+import { SKIP_STARTUP_SPLASH_ARGUMENT } from '../src/startup-splash.ts'
 
 type InvokeEvent = { sender?: unknown; senderFrame: { url: string } }
 type InvokeHandler = (event: InvokeEvent, ...args: unknown[]) => unknown
@@ -329,6 +330,10 @@ const harness = await vi.hoisted(async () => {
 
 const testAuth = vi.hoisted(() => ({ login: vi.fn<() => Promise<'returned' | 'cancelled' | 'failed'>>(),
   focus: vi.fn(), dispose: vi.fn(async () => {}) }))
+const startupSplash = vi.hoisted(() => vi.fn<() => { window: InstanceType<typeof harness.FakeWindow>; dismiss: () => void } | undefined>())
+vi.mock('../src/startup-splash.ts', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/startup-splash.ts')>(), startDesktopSplash: startupSplash,
+}))
 vi.mock('../src/policy-test-auth.ts', () => ({ DesktopPolicyTestAuth: class {
   readonly login = testAuth.login
   readonly focus = testAuth.focus
@@ -502,6 +507,7 @@ beforeEach(() => {
   harness.dialog.showMessageBox.mockResolvedValue({ response: 1 })
   testAuth.login.mockReset()
   testAuth.login.mockResolvedValue('cancelled')
+  startupSplash.mockReset()
   vi.useFakeTimers()
   harness.reset()
   const userData = mkdtempSync(join(tmpdir(), 'dsh-main-user-data-'))
@@ -544,6 +550,44 @@ afterEach(async () => {
 })
 
 describe('desktop main startup', () => {
+  function captureStartupSplash() {
+    const dismiss = vi.fn()
+    const fake = (): { window: InstanceType<typeof harness.FakeWindow>; dismiss: () => void } => {
+      expect(harness.windows).toHaveLength(1)
+      expect(harness.windows[0]!.options.show).toBe(false)
+      expect(harness.hosts).toHaveLength(0)
+      const window = new harness.FakeWindow({ show: false })
+      dismiss.mockImplementation(() => { window.destroy() })
+      return { window, dismiss }
+    }
+    startupSplash.mockImplementationOnce(fake)
+    return dismiss
+  }
+
+  it('does not wait for splash playback to enter the workspace, and dismisses it before revealing the workspace', async () => {
+    const dismiss = captureStartupSplash()
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    await harness.hostStarted.promise
+    const window = harness.windows[0]!
+    expect(window.show).not.toHaveBeenCalled()
+    expect(dismiss).not.toHaveBeenCalled()
+    window.show.mockImplementationOnce(() => { expect(dismiss).toHaveBeenCalledOnce(); window.shown.resolve() })
+    harness.hosts[0]!.ready.resolve()
+    await window.shown.promise
+    expect(startupSplash).toHaveBeenCalledOnce()
+  })
+
+  it('dismisses the splash when quitting during Host preparation without revealing the workspace', async () => {
+    const dismiss = captureStartupSplash()
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.app.quit()
+    expect(dismiss).toHaveBeenCalledOnce()
+    expect(harness.windows[0]!.show).not.toHaveBeenCalled()
+  })
+
   it('starts the packaged Linux Host with Electron Node mode and the archived dsh directory', async () => {
     vi.stubGlobal('process', { ...process, platform: 'linux' })
     harness.app.isPackaged = true
@@ -979,14 +1023,14 @@ describe('desktop main startup', () => {
     expect({ menu: [{ label: about!.label, role: about!.role }, separator], options: { ...options, iconPath: '<app icon>' } })
       .toEqual(expected[`${platform}:${locale}`])
     expect(options.iconPath).toBe(packaged ? join('desktop-test-resources', 'icon.png')
-      : join('desktop-test-app', 'resources', 'icon-windows.png'))
+      : join('desktop-test-app', 'resources', platform === 'darwin' ? 'icon-macos.png' : 'icon-windows.png'))
     if (platform === 'darwin') { expect(about!.click).toBeUndefined(); return }
     harness.dialog.showMessageBox.mockResolvedValueOnce({ response: 0 })
     ;(about!.click as () => void)()
     await vi.advanceTimersByTimeAsync(0)
     const zh = locale === 'zh-CN'
     expect(harness.dialog.showMessageBox).toHaveBeenLastCalledWith(expect.objectContaining({
-      type: 'info', title: zh ? '关于 DeepSeek Harness' : 'About DeepSeek Harness', message: 'DeepSeek Harness',
+      type: 'info', title: zh ? '关于 deepshit Harness' : 'About deepshit Harness', message: 'deepshit Harness',
       detail: zh ? '版本 V1.0.0' : 'Version V1.0.0', buttons: [zh ? '确定' : 'OK'], cancelId: 0,
     }))
     // A dialog that cannot open is logged, not surfaced as an unhandled rejection.
@@ -1505,8 +1549,8 @@ describe('desktop main startup', () => {
     expect(() => handler(event, 'application', NaN, 34)).toThrow('invalid popup request')
     const application = handler(event, 'application', 48, 34)
     expect(harness.menu.buildFromTemplate.mock.lastCall![0].map(item => item.label ?? item.type)).toEqual([
-      '关于 DeepSeek Harness', 'separator', '设置…', 'separator', '检查更新…', ...platform === 'win32' ? ['管理 dsh 命令…'] : [],
-      'separator', zh.toggleDevToolsMenu, 'separator', platform === 'win32' ? '退出' : '退出 DeepSeek Harness',
+      '关于 deepshit Harness', 'separator', '设置…', 'separator', '检查更新…', ...platform === 'win32' ? ['管理 dsh 命令…'] : [],
+      'separator', zh.toggleDevToolsMenu, 'separator', platform === 'win32' ? '退出' : '退出 deepshit Harness',
     ])
     expect(harness.popup.mock.lastCall![0]).toMatchObject({ window, x: 48, y: 34 })
     expect(harness.popup.mock.lastCall![0].callback).toBeTypeOf('function')
@@ -1558,7 +1602,7 @@ describe('desktop main startup', () => {
       .map(call => call[0])
       .find(items => items.some(item => item.role === 'editMenu'))
     if (template === undefined) throw new Error('application menu missing')
-    expect(template.map(describeItem)).toEqual(['Desktop test', en.fileMenu, 'editMenu', 'windowMenu'])
+    expect(template.map(describeItem)).toEqual(['deepshit Harness', en.fileMenu, 'editMenu', 'windowMenu'])
     const describeEdit = (items: MenuItemConstructorOptions[]): unknown[] => items.map(item => Array.isArray(item.submenu)
       ? [describeItem(item), describeEdit(item.submenu)]
       : [describeItem(item), item.accelerator, item.visible, item.acceleratorWorksWhenHidden].filter(value => value !== undefined))
@@ -2236,7 +2280,7 @@ describe('desktop main startup', () => {
     harness.dialog.showMessageBox.mockClear()
     ;(restart as { click: () => void }).click()
     await vi.advanceTimersByTimeAsync(0)
-    expect(harness.app.relaunch).toHaveBeenCalledOnce()
+    expect(harness.app.relaunch).toHaveBeenCalledExactlyOnceWith({ args: [...process.argv.slice(1), SKIP_STARTUP_SPLASH_ARGUMENT] })
     expect(harness.dialog.showMessageBox).not.toHaveBeenCalled()
     await host.stopping.promise
     host.exited.resolve()

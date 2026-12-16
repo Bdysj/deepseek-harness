@@ -4,6 +4,7 @@ import type { SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, ipcMain, type BrowserWindowConstructorOptions, type IpcMainInvokeEvent } from 'electron'
+import { windowsApplicationIconPath } from './app-icons.ts'
 import type { DesktopLocale } from './locale.ts'
 import { WELCOME_IPC, type WelcomeOperations } from './welcome-api.ts'
 
@@ -33,6 +34,7 @@ export function welcomeWindowOptions(platform: NodeJS.Platform, locale: DesktopL
       visualEffectState: 'active',
     } as const : {}),
     ...(platform === 'win32' ? {
+      icon: windowsApplicationIconPath(),
       titleBarStyle: 'hidden',
       titleBarOverlay: { color: '#00000000', symbolColor: '#0F1115', height: 42 },
       backgroundMaterial: 'acrylic',

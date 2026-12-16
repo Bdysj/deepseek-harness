@@ -1,83 +1,79 @@
-/** Committed install icon dimensions and the generator's SVG crop and safe-zone scale. */
+/** Web install icon rendering and committed PNGs. */
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import {
-  APP_ICON_VARIANTS, ICON_OUTPUT_DIRECTORY, MASKABLE_ARTWORK_SCALE, TILE_SOURCE,
-  maskableDocument, roundedDocument, tileDocument,
+  APP_ICON_VARIANTS, ARTWORK_SOURCE, ICON_OUTPUT_DIRECTORY, MASKABLE_SAFE_RADIUS_RATIO, renderAppIcons,
+  type AppIconVariant,
 } from '../scripts/render-app-icons.ts'
 import { pngSize } from './png-size.ts'
 
+async function readPixels(png: Buffer) {
+  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const pixel = (x: number, y: number) => data.subarray((y * info.width + x) * 4, (y * info.width + x) * 4 + 4)
+  return { data, pixel }
+}
+
+async function expectIcon(variant: AppIconVariant, png: Buffer) {
+  const { size, file, kind } = variant
+  expect(pngSize(png), file).toEqual([size, size])
+  const { data, pixel } = await readPixels(png)
+  const corner = kind === 'rounded' ? 0 : 255
+  expect([pixel(0, 0)[3], pixel(size - 1, 0)[3], pixel(0, size - 1)[3], pixel(size - 1, size - 1)[3]], file)
+    .toEqual([corner, corner, corner, corner])
+  const mid = size / 2
+  expect([pixel(mid, 0)[3], pixel(size - 1, mid)[3], pixel(mid, size - 1)[3], pixel(0, mid)[3]], file)
+    .toEqual([255, 255, 255, 255])
+
+  const sky = pixel(0, 0)
+  const center = (size - 1) / 2
+  let translucent = 0
+  let outside = 0
+  let outline = 0
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const at = (y * size + x) * 4
+      if (data[at + 3] !== 255) translucent += 1
+      if (data[at + 3] === 255 && data[at]! + data[at + 1]! + data[at + 2]! < 384) outline += 1
+      if (kind !== 'maskable' || Math.hypot(x - center, y - center) <= MASKABLE_SAFE_RADIUS_RATIO * size) continue
+      // The platform may crop anything outside this circle. Check all paint,
+      // including the pale shadow, not just the mascot's dark outline.
+      if (data[at] !== sky[0] || data[at + 1] !== sky[1] || data[at + 2] !== sky[2]) outside += 1
+    }
+  }
+  expect(outline / (size * size), file).toBeGreaterThan(kind === 'maskable' ? 0.08 : 0.13)
+  if (kind === 'rounded') {
+    const step = Math.round(size * 0.05)
+    const inset = Math.round(size * 0.1)
+    expect(pixel(step, step)[3], file).toBeLessThan(5)
+    expect(pixel(inset, inset)[3], file).toBe(255)
+  } else {
+    expect(translucent, file).toBe(0)
+  }
+  if (kind === 'maskable') expect(outside, file).toBe(0)
+}
+
 describe('web install icons', () => {
-  it('ships every declared variant at its declared edge', async () => {
+  it('commits complete artwork with the intended corner treatment and maskable safe zone', async () => {
     for (const variant of APP_ICON_VARIANTS) {
-      expect(pngSize(await readFile(join(ICON_OUTPUT_DIRECTORY, variant.file))))
-        .toEqual([variant.size, variant.size])
+      await expectIcon(variant, await readFile(join(ICON_OUTPUT_DIRECTORY, variant.file)))
     }
   })
 
-  it('crops the desktop shadow and scales only the maskable artwork', async () => {
-    const source = await readFile(TILE_SOURCE, 'utf8')
-    const tile = tileDocument(source)
-    const maskable = maskableDocument(source)
-    expect(tile).toContain('viewBox="40 32 1024 1024"')
-    expect(tile).not.toContain('<g filter="url(#filter0_d_1637_371)">')
-    expect(tile).not.toContain(`scale(${MASKABLE_ARTWORK_SCALE})`)
-    expect(tile).toContain('<g filter="url(#filter1_ddi_1637_371)">')
-    expect(tile).toContain(source.match(/<path\b[^>]*>/u)![0])
-    expect(tile).toContain(source.match(/<defs>[\s\S]*<\/defs>/u)![0])
-    expect(maskable).toContain(`transform="translate(552 544) scale(${MASKABLE_ARTWORK_SCALE}) translate(-552 -544)"`)
+  it('regenerates icons from the Web mark without a desktop asset', async () => {
+    for (const { variant, png } of await renderAppIcons(await readFile(ARTWORK_SOURCE))) {
+      await expectIcon(variant, png)
+    }
   })
 
-  it('rounds the full tile with the macOS corner geometry and unscaled artwork', async () => {
-    const source = await readFile(TILE_SOURCE, 'utf8')
-    const rounded = roundedDocument(source)
-    const macos = await readFile(new URL('../../desktop/resources/icon-macos.svg', import.meta.url), 'utf8')
-    expect(rounded).toContain('viewBox="40 32 1024 1024"')
-    expect(rounded).toContain('<g clip-path="url(#install-tile-clip)">')
-    expect(rounded).toContain('<clipPath id="install-tile-clip"><rect x="40" y="32" width="1024" height="1024" rx="230"/></clipPath>')
-    expect(rounded).not.toContain('<g filter="url(#filter0_d_1637_371)">')
-    expect(rounded).not.toContain(`scale(${MASKABLE_ARTWORK_SCALE})`)
-    expect(rounded).toContain(source.match(/<path\b[^>]*>/u)![0])
-    expect(rounded).toContain('<g filter="url(#filter1_ddi_1637_371)">')
-    const corner = rounded.match(/<clipPath\b[^>]*><rect\b[^>]*\brx="([^"]+)"/u)![1]
-    const tileRects = [...macos.matchAll(/<rect\b[^>]*\bwidth="1024"[^>]*\bheight="1024"[^>]*>/gu)]
-    expect(tileRects).toHaveLength(3)
-    expect(tileRects.map(rect => rect[0].match(/\brx="([^"]+)"/u)?.[1]))
-      .toEqual([corner, corner, corner])
-  })
-
-  it('clips the tile when another group precedes it', async () => {
-    const source = await readFile(TILE_SOURCE, 'utf8')
-    const precedingGroup = '<g><rect width="1" height="1"/></g>'
-    const rounded = roundedDocument(source.replace(
-      '<g filter="url(#filter0_d_1637_371)">',
-      `${precedingGroup}<g filter="url(#filter0_d_1637_371)">`,
-    ))
-    expect(rounded).toContain(`${precedingGroup}<g clip-path="url(#install-tile-clip)">`)
-  })
-
-  it('preserves attributes on the source definitions', async () => {
-    const source = await readFile(TILE_SOURCE, 'utf8')
-    expect(roundedDocument(source.replace('<defs>', '<defs id="tile-definitions">')))
-      .toContain('<defs id="tile-definitions"><clipPath id="install-tile-clip">')
-  })
-
-  it('rejects a source without the definitions needed by the rounded tile', async () => {
-    const source = await readFile(TILE_SOURCE, 'utf8')
-    expect(() => roundedDocument(source.replace(/<defs>[\s\S]*<\/defs>/u, '')))
-      .toThrow(/no definitions element/)
+  it('rejects a foreground SVG with a non-square viewport', async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 40"/>'
+    await expect(renderAppIcons(Buffer.from(svg))).rejects.toThrow(/expected a square foreground SVG/)
   })
 
   it('rejects non-PNG bytes and incomplete image headers', () => {
     expect(() => pngSize(Buffer.from('<svg/>'))).toThrow(/PNG IHDR/)
     expect(() => pngSize(Buffer.alloc(33))).toThrow(/PNG IHDR/)
-  })
-
-  it('fails loudly on a source without the tile it transforms', () => {
-    expect(() => tileDocument('')).toThrow(/no root element/)
-    expect(() => tileDocument('<svg></svg>')).toThrow(/no shadowed tile group/)
-    expect(() => maskableDocument('<svg><g filter="url(#filter0_d_1637_371)"></g></svg>'))
-      .toThrow(/no artwork group/)
   })
 })
