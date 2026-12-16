@@ -96,7 +96,8 @@ it('limits the sandboxed renderer to the selected media and local document asset
   } }))
   const url = new URL(window.loadURL.mock.lastCall![0])
   expect(url.searchParams.get('theme')).toBe('dark')
-  expect(url.searchParams.get('skip')).toBe('跳过')
+  expect(url.searchParams.has('skip')).toBe(false)
+  expect(url.searchParams.get('locale')).toBe('zh-CN')
   expect(url.searchParams.get('tagline')).toBe('Shit everything you want')
   const reply = vi.fn()
   const filter = electron.request.mock.lastCall![0]
