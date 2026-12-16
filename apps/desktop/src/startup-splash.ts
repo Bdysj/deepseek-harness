@@ -12,23 +12,13 @@ export const SKIP_STARTUP_SPLASH_ARGUMENT = '--dsh-skip-startup-splash'
 const MAX_STARTUP_SPLASH_MS = 8_000
 /** Smooth cross-fade duration after natural video completion. */
 export const SPLASH_FADE_OUT_MS = 1_000
-/** Crisp fade duration when user explicitly skips via button or Escape. */
+/** Short fade duration when playback is dismissed before completion. */
 const SKIP_FADE_OUT_MS = 220
 /** Slight lead before fading the target window in underneath the dissolving splash. */
 const TARGET_FADE_OVERLAP_DELAY_MS = 150
 const FADE_TICK_MS = 16
 
 const SPLASH_TAGLINE = 'Shit everything you want'
-const splashCopy = {
-  en: { skip: 'Skip', tagline: SPLASH_TAGLINE },
-  'zh-CN': { skip: '跳过', tagline: SPLASH_TAGLINE },
-  ja: { skip: 'スキップ', tagline: SPLASH_TAGLINE },
-  es: { skip: 'Omitir', tagline: SPLASH_TAGLINE },
-  fr: { skip: 'Passer', tagline: SPLASH_TAGLINE },
-  de: { skip: 'Überspringen', tagline: SPLASH_TAGLINE },
-  ru: { skip: 'Пропустить', tagline: SPLASH_TAGLINE },
-  pt: { skip: 'Pular', tagline: SPLASH_TAGLINE },
-} satisfies Record<DesktopLocale['id'], { skip: string; tagline: string }>
 
 export interface DesktopStartupSplash {
   readonly window: BrowserWindow
@@ -88,7 +78,7 @@ export function animateWindowOpacity(
 /**
  * Start an isolated, time-bounded splash that plays cleanly before cross-fading into the first window.
  * Call once per process, with the hidden primary window already created.
- * @param locale - cached startup locale used for the Skip control.
+ * @param locale - cached startup locale used for the splash document language.
  * @returns the isolated window, immediate disposer, and smooth handoff hook, if eligible.
  */
 export function startDesktopSplash(locale: DesktopLocale['id']): DesktopStartupSplash | undefined {
@@ -168,10 +158,9 @@ export function startDesktopSplash(locale: DesktopLocale['id']): DesktopStartupS
     if (screenReaderEnabled()) return undefined
     const expiresAt = performance.now() + MAX_STARTUP_SPLASH_MS
     const theme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
-    const copy = splashCopy[locale]
     const root = pathToFileURL(`${join(app.getAppPath(), 'renderer', 'splash')}/`)
     const page = new URL('index.html', root)
-    page.search = new URLSearchParams({ theme, locale, ...copy }).toString()
+    page.search = new URLSearchParams({ theme, locale, tagline: SPLASH_TAGLINE }).toString()
     const ready = new URL('#ready', page).href
     const ended = new URL('#ended', page).href
     const dismissed = new URL('#dismiss', page).href
@@ -195,7 +184,7 @@ export function startDesktopSplash(locale: DesktopLocale['id']): DesktopStartupS
       maximizable: false,
       fullscreenable: false,
       backgroundColor: theme === 'dark' ? '#0e172e' : '#f3f6fd',
-      title: `Deepshit · ${copy.tagline}`,
+      title: `Deepshit · ${SPLASH_TAGLINE}`,
       webPreferences: {
         session: isolatedSession,
         sandbox: true,
@@ -273,7 +262,7 @@ export function startDesktopSplash(locale: DesktopLocale['id']): DesktopStartupS
       }
       pendingReveal = revealTarget
       if (fading) {
-        // Already mid-fade (e.g., user just clicked Skip): reveal target smoothly right away.
+        // Reveal the target immediately if dismissal already started the fade.
         triggerPendingReveal(SKIP_FADE_OUT_MS)
       } else if (playbackEnded) {
         beginFadeOut(SPLASH_FADE_OUT_MS)
