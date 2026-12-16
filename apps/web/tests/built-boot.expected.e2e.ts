@@ -59,7 +59,7 @@ function clientBuildValue(name: string): string | undefined {
 
 it('boots the built plugin graph and renders a fixture session end to end', async () => {
   const productTitle = clientBuildValue('DSH_CLIENT_TITLE') ?? 'deepshit Harness'
-  const startupHtml = await readFile(new URL('../dist/index.html', import.meta.url), 'utf8')
+  const startupHtml = await readFile(resolve(import.meta.dirname, '../dist/index.html'), 'utf8')
   expect(new DOMParser().parseFromString(startupHtml, 'text/html').title).toBe(productTitle)
   mountAssembledApp()
 
