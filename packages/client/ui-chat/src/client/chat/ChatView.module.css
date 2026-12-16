@@ -265,15 +265,42 @@
   color: var(--dsw-alias-label-deep-diving);
   font-size: calc(var(--dsh-content-font-size, 14px) - 2px);
   line-height: calc(22px + var(--dsh-content-font-delta, 0px));
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 320ms ease-out, transform 320ms ease-out;
   -webkit-user-select: none;
   user-select: none;
 }
 
-/* After the Session stops running and before the Turn's actions row arrives, the status keeps its slot
-   unseen so the tail does not shrink for that interval. */
+/* Smoothly fade out the poop-queue status once the model finishes returning results. */
 .running[data-holding] {
-  visibility: hidden;
   opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+}
+
+.runningExiting {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  animation: deepshit-status-fade-out 360ms ease-out forwards;
+}
+
+@keyframes deepshit-status-fade-out {
+  from {
+    opacity: 1;
+    max-height: 76px;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    max-height: 0;
+    transform: translateY(-4px);
+  }
 }
 
 /* The last visible row before the status must contain output, not an input.
@@ -305,57 +332,19 @@
   }
 }
 
-/* Same offset and height as the completed Turn's tail actions row. */
+/* Prominent height to showcase the 62px whale + 4-poop queue GIF beside the live timer. */
 .runningContent {
   display: inline-flex;
   align-items: center;
   min-width: 0;
-  gap: 6px;
+  gap: 10px;
   margin-top: 4px;
-  height: calc(28px + var(--dsh-content-font-delta, 0px));
+  min-height: 62px;
 }
 
 .runningText {
   min-width: 0;
   font-variant-numeric: tabular-nums;
-}
-
-.runningIcon {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  width: calc(14px + var(--dsh-content-font-delta, 0px));
-  height: calc(14px + var(--dsh-content-font-delta, 0px));
-  /* The fixed footprint contains the animation's layout and paint. */
-  contain: strict;
-  overflow: hidden;
-}
-
-.runningWhaleAnimated {
-  display: none;
-  position: absolute;
-  inset: 0;
-}
-
-.runningWhaleStill {
-  display: initial;
-}
-
-@supports (mask-mode: alpha) and (mask-image: url('')) {
-  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-    .runningWhaleAnimated {
-      display: block;
-      background: currentColor;
-      mask: url('../assets/running-whale@2x.png') center / 100% 100% no-repeat;
-      mask-mode: alpha;
-      /* Keep animated-mask repaints on an icon-sized composited layer. */
-      will-change: transform;
-    }
-
-    .runningWhaleStill {
-      display: none;
-    }
-  }
 }
 
 .openError {

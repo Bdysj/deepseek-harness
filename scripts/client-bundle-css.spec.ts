@@ -534,7 +534,7 @@ describe('client bundle stylesheet url()', () => {
   })
 
   it.each([
-    ['./assets/font.eot', 'is not a supported asset; supported extensions: .svg, .png, .webp, .jpg, .jpeg, .woff2, .woff, .ttf, .otf'],
+    ['./assets/font.eot', 'is not a supported asset; supported extensions: .svg, .png, .webp, .gif, .jpg, .jpeg, .woff2, .woff, .ttf, .otf'],
     ['./whale.png', 'is outside src/client/assets; move the asset there'],
     ['./assets/missing.png', 'cannot resolve asset'],
   ])('rejects url(%s)', async (url, message) => {

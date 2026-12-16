@@ -1,25 +1,38 @@
-/* Packaged splash document. Fragment changes signal readiness or dismissal only. */
+/* Packaged splash document. Fragment changes signal readiness, natural completion, or dismissal only. */
 (() => {
   const video = document.querySelector('video')
   const skip = document.querySelector('button')
   const params = new URLSearchParams(location.search)
   const theme = params.get('theme') === 'dark' ? 'dark' : 'light'
   document.documentElement.dataset.theme = theme
-  document.documentElement.lang = params.get('locale')
-  skip.textContent = params.get('skip')
-  const disclosure = params.get('disclosure')
-  document.querySelector('.disclosure').textContent = disclosure
-  document.title = `deepshit · ${disclosure}`
+  document.documentElement.lang = params.get('locale') || 'en'
+  skip.textContent = params.get('skip') || 'Skip'
+  const tagline = params.get('tagline') || 'Shit everything you want'
+  const taglineEl = document.querySelector('.tagline')
+  if (taglineEl) taglineEl.textContent = tagline
+  document.title = `Deepshit · ${tagline}`
 
-  const dismiss = () => { location.hash = 'dismiss' }
+  let settled = false
+  const dismiss = () => {
+    if (settled) return
+    settled = true
+    location.hash = 'dismiss'
+  }
+  const onEnded = () => {
+    if (settled) return
+    settled = true
+    document.documentElement.classList.add('is-ending')
+    location.hash = 'ended'
+  }
+
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
   if (motion.matches) { dismiss(); return }
   motion.addEventListener('change', () => { if (motion.matches) dismiss() })
   skip.addEventListener('click', dismiss)
-  video.addEventListener('ended', dismiss)
+  video.addEventListener('ended', onEnded)
   video.addEventListener('error', dismiss)
   video.muted = true
   video.src = theme === 'dark' ? './deepshit-splash-dark.mp4' : './deepshit-splash-light.mp4'
-  video.requestVideoFrameCallback(() => { if (location.hash !== '#dismiss') location.hash = 'ready' })
+  video.requestVideoFrameCallback(() => { if (!settled) location.hash = 'ready' })
   void video.play().catch(dismiss)
 })()

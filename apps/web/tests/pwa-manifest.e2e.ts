@@ -20,7 +20,7 @@ it('ships install metadata with the built web application', async () => {
   const manifest: unknown = JSON.parse(await readFile(join(DIST_ROOT, 'manifest.webmanifest'), 'utf8'))
   // Without an explicit id, each mount uses its resolved start_url as its identity.
   expect(manifest).toEqual({
-    name: 'deepshit Harness',
+    name: 'Deepshit Harness',
     short_name: 'deepshit',
     description: 'An unofficial fork of DeepSeek Harness.',
     start_url: './',

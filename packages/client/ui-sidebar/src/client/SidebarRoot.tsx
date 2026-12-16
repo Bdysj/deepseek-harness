@@ -19,7 +19,7 @@
  * pointing at carries no bar.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import clsx from 'clsx'
 import {
   FishLogo, IconAppsAddOutlineRegular, IconNewChatOutlineMedium, IconNewChatOutlineRegular,
@@ -45,7 +45,6 @@ function localBuildVersion(): string | undefined {
   const commit = process.env.DSH_CLIENT_COMMIT_HASH
   return version
     + (commit === undefined ? '' : `-${commit}`)
-    + (process.env.DSH_CLIENT_GIT_DIRTY === 'true' ? '-dirty' : '')
 }
 
 type PanelRowProps =
@@ -255,6 +254,17 @@ export function SidebarRoot({
       if (ok) setCopiedToast(seq => (seq ?? 0) + 1)
     })
   }
+  const handleLocalBuildClick = (version: string) => (event: ReactMouseEvent<HTMLSpanElement>): void => {
+    const animationTrigger = event.currentTarget
+      .closest(`.${css.brandIdentity}`)
+      ?.querySelector<HTMLElement>('[data-brand-animation]')
+    if (animationTrigger !== null && animationTrigger !== undefined) {
+      event.stopPropagation()
+      animationTrigger.click()
+      return
+    }
+    copyVersion(version)()
+  }
 
   const darwinDesktop = isDarwinDesktop()
   // Rail resting state is the whale mark; hovering swaps in the panel icon
@@ -273,7 +283,7 @@ export function SidebarRoot({
       >
         {!wide && !windowsTitlebar && (
           <span className={css.railMark} aria-hidden="true">
-            {renderSlot('sidebar.brand.mark', { size: 24 }, { fallback: <FishLogo size={24} /> })}
+            {renderSlot('sidebar.brand.mark', { size: 28 }, { fallback: <FishLogo size={24} /> })}
           </span>
         )}
         {/* Rail icons render at 18 (figma rail spec); expanded keeps the glyph-native sizes. */}
@@ -316,10 +326,10 @@ export function SidebarRoot({
           const identity = (
             <span className={css.brandIdentity} aria-hidden="true">
               <span className={css.brandMark}>
-                {renderSlot('sidebar.brand.mark', { size: 24 }, {
+                {renderSlot('sidebar.brand.mark', { size: 52 }, {
                   fallback: buildVersion === undefined
-                    ? <FishLogo size={24} />
-                    : <span className={css.copyVersion} data-copy-version onClick={copyVersion(buildVersion)}><FishLogo size={24} /></span>,
+                    ? <FishLogo size={44} />
+                    : <span className={css.copyVersion} data-copy-version onClick={copyVersion(buildVersion)}><FishLogo size={44} /></span>,
                 })}
               </span>
               <span className={css.brandName}>
@@ -327,7 +337,11 @@ export function SidebarRoot({
                   fallback: buildVersion === undefined
                     ? <span className={css.fallbackBrandName}>{t('brand.localBuild')}</span>
                     : (
-                      <span className={clsx(css.localBuildBrand, css.copyVersion)} data-copy-version onClick={copyVersion(buildVersion)}>
+                      <span
+                        className={clsx(css.localBuildBrand, css.copyVersion)}
+                        data-copy-version
+                        onClick={handleLocalBuildClick(buildVersion)}
+                      >
                         <span className={css.localBuildTitle}>{t('brand.localBuild')}</span>
                         <span className={css.buildVersion}>{buildVersion}</span>
                       </span>
@@ -345,7 +359,7 @@ export function SidebarRoot({
                 aria-label={t('session.new.label')}
                 aria-keyshortcuts={newShortcut?.aria}
                 onClick={(event) => {
-                  if ((event.target as Element).closest('[data-copy-version]') !== null) return
+                  if ((event.target as Element).closest('[data-copy-version], [data-brand-animation]') !== null) return
                   openNewSession()
                 }}
               >

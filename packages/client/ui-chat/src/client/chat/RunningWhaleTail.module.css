@@ -1,0 +1,66 @@
+/* Large flat-cartoon whale + 4-poop FIFO conveyor queue for the chat waiting indicator.
+   Sized generously (~52px whale inside 62px height) to match the sidebar logo prominence.
+   The right-edge alpha gradient smoothly fades out the oldest dequeued poop (80%..98%)
+   on both light and dark themes with true 8-bit smoothness. */
+
+.queueStage {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  width: 192px;
+  height: 62px;
+  overflow: hidden;
+  contain: strict;
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 79%, transparent 98%);
+  mask-image: linear-gradient(to right, #000 0%, #000 79%, transparent 98%);
+}
+
+.queueLayer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Phase 1 (0s..4s): fills 0 -> 1 -> 2 -> 3 -> 4 poops, ending on exact Frame 0 of Phase 2. */
+.queueIntro {
+  opacity: 1;
+  animation: deepshit-queue-intro 4s steps(1, end) forwards;
+}
+
+/* Phase 2 (4s..∞): runs at 0.001 opacity during 0..4s so Chromium stays frame-locked at 4×1.0s,
+   then reveals cleanly at exact 4.00s and loops forever pushing out the oldest poop to the right. */
+.queueLoop {
+  opacity: 0.001;
+  animation: deepshit-queue-loop 4s steps(1, end) forwards;
+}
+
+.queueStill {
+  display: none;
+}
+
+@keyframes deepshit-queue-intro {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes deepshit-queue-loop {
+  0% { opacity: 0.001; }
+  100% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .queueIntro,
+  .queueLoop {
+    display: none;
+    animation: none;
+  }
+
+  .queueStill {
+    display: block;
+  }
+}

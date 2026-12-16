@@ -58,7 +58,7 @@ function clientBuildValue(name: string): string | undefined {
 }
 
 it('boots the built plugin graph and renders a fixture session end to end', async () => {
-  const productTitle = clientBuildValue('DSH_CLIENT_TITLE') ?? 'deepshit Harness'
+  const productTitle = clientBuildValue('DSH_CLIENT_TITLE') ?? 'Deepshit Harness'
   const startupHtml = await readFile(resolve(import.meta.dirname, '../dist/index.html'), 'utf8')
   expect(new DOMParser().parseFromString(startupHtml, 'text/html').title).toBe(productTitle)
   mountAssembledApp()
@@ -66,9 +66,9 @@ it('boots the built plugin graph and renders a fixture session end to end', asyn
   // The sidebar renders from the boot graph: every inject layer activated.
   const tree = await screen.findByRole('tree', { name: 'Sessions' }, { timeout: 10_000 })
   await waitFor(() => {
-    expect(document.querySelector('[data-slot="sidebar.brand.mark"] img[src*="deepshit-mark-"][src$=".svg"]'))
+    expect(document.querySelector('[data-slot="sidebar.brand.mark"] img[src*="deepshit-pooping-idle-"][src$=".svg"]'))
       .not.toBeNull()
-    screen.getByText('deepshit Harness', { exact: true })
+    screen.getByText('Deepshit Harness', { exact: true })
     expect(document.title).toBe(productTitle)
   })
   if (clientBuildValue('DSH_CLIENT_BUILD_PROFILE') !== 'official') {
@@ -77,7 +77,6 @@ it('boots the built plugin graph and renders a fixture session end to end', asyn
     const commit = clientBuildValue('DSH_CLIENT_COMMIT_HASH')
     const buildVersion = version
       + (commit === undefined ? '' : `-${commit}`)
-      + (clientBuildValue('DSH_CLIENT_GIT_DIRTY') === 'true' ? '-dirty' : '')
     expect(screen.getByText(buildVersion).closest('[data-copy-version]')).not.toBeNull()
   } else {
     expect(document.querySelector('[data-copy-version]')).toBeNull()

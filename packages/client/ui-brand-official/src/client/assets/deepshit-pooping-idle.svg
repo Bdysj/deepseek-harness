@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <!-- Resting sidebar icon: cartoon blue whale actively mid-poop (zero realistic gloss!) -->
+  <g id="deepshit-pooping-idle">
+    <!-- Flat comic pop burst behind emerging poop -->
+    <polygon points="178,108 190,129 214,121 203,143 226,154 202,165 212,188 188,179 178,202 167,179 144,187 154,164 131,154 154,143 144,121 167,129"
+             fill="#FFE14A" stroke="#15234A" stroke-width="4.5" stroke-linejoin="round"/>
+    <polygon points="178,125 186,140 202,135 195,150 209,157 194,164 200,179 185,173 178,187 171,173 156,178 162,163 148,156 162,149 156,135 171,140"
+             fill="#FF6363"/>
+
+    <!-- Flying effort sweat droplets -->
+    <path d="M 38 48 Q 44 58 38 64 Q 32 58 38 48 Z" fill="#74C5FF" stroke="#15234A" stroke-width="3" stroke-linejoin="round" transform="rotate(-28 38 56)"/>
+    <path d="M 88 26 Q 94 36 88 42 Q 82 36 88 26 Z" fill="#74C5FF" stroke="#15234A" stroke-width="3" stroke-linejoin="round" transform="rotate(-8 88 34)"/>
+    <path d="M 134 38 Q 140 48 134 54 Q 128 48 134 38 Z" fill="#74C5FF" stroke="#15234A" stroke-width="3" stroke-linejoin="round" transform="rotate(20 134 46)"/>
+
+    <!-- Straining, squashed, forward-leaning cartoon whale -->
+    <g transform="translate(106, 124) rotate(-8) scale(0.96, 0.84) translate(-120, -132)">
+      <!-- Back fin -->
+      <path d="M 54 166 C 42 180, 44 194, 58 190 C 66 188, 74 176, 76 168 Z"
+            fill="#3464D1" stroke="#15234A" stroke-width="7.2" stroke-linejoin="round"/>
+      <!-- Body -->
+      <path d="M 31 128 C 27 84, 58 64, 96 70 C 122 74, 132 100, 150 105 C 167 110, 178 96, 184 80 C 169 70, 157 57, 161 43 C 165 31, 182 35, 192 53 C 198 63, 200 65, 205 58 C 215 42, 232 41, 236 53 C 240 65, 223 81, 205 87 C 201 108, 185 127, 163 136 C 148 166, 120 184, 82 182 C 48 180, 33 158, 31 128 Z"
+            fill="#4A80F5"/>
+      <!-- Subtle straining pink-purple flush on face (flat cel) -->
+      <circle cx="72" cy="116" r="44" fill="#FF5C7C" opacity="0.34"/>
+      <!-- Cel underside shade -->
+      <path d="M 203 86 C 198 106, 183 125, 162 134 C 148 162, 126 178, 96 181 C 122 172, 141 154, 153 128 C 172 121, 188 106, 195 85 Z"
+            fill="#3464D1"/>
+      <!-- Belly patch + stripes -->
+      <path d="M 37 151 C 50 171, 74 182, 108 179 C 119 178, 128 173, 134 166 C 112 169, 82 165, 58 152 C 49 147, 42 146, 37 151 Z"
+            fill="#DCEAFF"/>
+      <path d="M 55 159 C 72 169, 98 173, 124 169" stroke="#15234A" stroke-width="4.2" stroke-linecap="round"/>
+      <path d="M 70 172 C 84 176, 100 177, 114 175" stroke="#15234A" stroke-width="3.6" stroke-linecap="round"/>
+      <!-- Outer ink contour -->
+      <path d="M 31 128 C 27 84, 58 64, 96 70 C 122 74, 132 100, 150 105 C 167 110, 178 96, 184 80 C 169 70, 157 57, 161 43 C 165 31, 182 35, 192 53 C 198 63, 200 65, 205 58 C 215 42, 232 41, 236 53 C 240 65, 223 81, 205 87 C 201 108, 185 127, 163 136 C 148 166, 120 184, 82 182 C 48 180, 33 158, 31 128 Z"
+            stroke="#15234A" stroke-width="7.2" stroke-linejoin="round" stroke-linecap="round"/>
+      <!-- Front flipper -->
+      <path d="M 96 154 C 102 178, 124 195, 136 188 C 145 182, 136 160, 118 150"
+            fill="#4A80F5" stroke="#15234A" stroke-width="7.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <!-- Straining > < face with gritted cartoon teeth & anime anger vein! -->
+      <ellipse cx="39" cy="128" rx="8.5" ry="6" fill="#FF5C7C" opacity="0.8"/>
+      <ellipse cx="98" cy="130" rx="11.5" ry="7" fill="#FF5C7C" opacity="0.8"/>
+      <path d="M 43 101 L 63 112 L 43 123 M 97 101 L 77 112 L 97 123" stroke="#15234A" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- Clenched teeth -->
+      <rect x="45" y="130" width="45" height="17" rx="7" fill="#FFFFFF" stroke="#15234A" stroke-width="4.8"/>
+      <path d="M 46 138.5 L 89 138.5 M 57 131 L 57 146 M 68 131 L 68 146 M 79 131 L 79 146" stroke="#15234A" stroke-width="3.2"/>
+      <!-- Red anime effort vein on temple -->
+      <g transform="translate(108, 86)">
+        <path d="M 4 -13 Q 4 -4 13 -4 M 13 4 Q 4 4 4 13 M -4 13 Q -4 4 -13 4 M -13 -4 Q -4 -4 -4 -13"
+              stroke="#15234A" stroke-width="10" stroke-linecap="round"/>
+        <path d="M 4 -13 Q 4 -4 13 -4 M 13 4 Q 4 4 4 13 M -4 13 Q -4 4 -13 4 M -13 -4 Q -4 -4 -4 -13"
+              stroke="#FF4655" stroke-width="5" stroke-linecap="round"/>
+      </g>
+    </g>
+
+    <!-- Downward speed lines showing poop mid-drop! -->
+    <g stroke="#15234A" stroke-width="4.5" stroke-linecap="round">
+      <line x1="168" y1="126" x2="173" y2="144"/>
+      <line x1="196" y1="122" x2="201" y2="140"/>
+    </g>
+
+    <!-- Chunky 3-tier cartoon poop mid-plop right beneath tail! -->
+    <g transform="translate(190, 224) rotate(6) scale(1.02, 0.96)">
+      <path d="M -31.5 -20 C -37.5 -13, -34.5 -1, -22.5 0 L 22.5 0 C 34.5 -1, 37.5 -13, 31.5 -20 C 27.5 -25, 18.5 -26, 0.5 -26 C -17.5 -26, -27.5 -25, -31.5 -20 Z" fill="#995A2A"/>
+      <path d="M -31.5 -9 C -29.5 -3, -24.5 0, -19.5 0 L 20.5 0 C 26.5 0, 31.5 -3, 33.5 -9 C 20.5 -6, -17.5 -6, -31.5 -9 Z" fill="#723F1A"/>
+      <path d="M -24.5 -41 C -31.5 -36, -30.5 -22, -18.5 -21 L 19.5 -21 C 31.5 -22, 32.5 -36, 25.5 -41 C 20.5 -45, 10.5 -46, 0.5 -46 C -9.5 -46, -19.5 -45, -24.5 -41 Z" fill="#995A2A"/>
+      <path d="M -27.5 -29 C -25.5 -24, -21.5 -22, -15.5 -22 L 17.5 -22 C 23.5 -22, 27.5 -24, 29.5 -29 C 15.5 -26, -13.5 -26, -27.5 -29 Z" fill="#723F1A"/>
+      <path d="M -18.5 -43 C -23.5 -53, -14.5 -61, -3.5 -62 C -4.5 -72, 1.5 -79, 11.5 -79 C 6.5 -73, 7.5 -66, 12.5 -61 C 21.5 -58, 25.5 -51, 19.5 -43 Z" fill="#995A2A"/>
+      <path d="M -17.5 -47 C -7.5 -44, 8.5 -44, 18.5 -47 L 17.5 -43 L -16.5 -43 Z" fill="#723F1A"/>
+      <!-- Outlines -->
+      <path d="M -31.5 -20 C -37.5 -13, -34.5 -1, -22.5 0 L 22.5 0 C 34.5 -1, 37.5 -13, 31.5 -20" stroke="#261307" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M -24.5 -41 C -32.5 -35, -30.5 -22, -19.5 -21 C -6.5 -19, 7.5 -19, 20.5 -21 C 31.5 -22, 33.5 -35, 25.5 -41" stroke="#261307" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M -18.5 -43 C -23.5 -53, -14.5 -61, -3.5 -62 C -4.5 -72, 1.5 -79, 11.5 -79 C 6.5 -73, 7.5 -66, 12.5 -61 C 21.5 -58, 25.5 -51, 19.5 -43 C 9.5 -40, -8.5 -40, -18.5 -43 Z" stroke="#261307" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <!-- Impact plop ticks -->
+    <g stroke="#C9966B" stroke-width="4.2" stroke-linecap="round">
+      <path d="M 140 214 L 147 219 M 138 224 L 146 224"/>
+      <path d="M 240 214 L 233 219 M 242 224 L 234 224"/>
+    </g>
+  </g>
+</svg>

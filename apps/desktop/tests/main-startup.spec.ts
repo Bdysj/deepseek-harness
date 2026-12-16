@@ -330,7 +330,11 @@ const harness = await vi.hoisted(async () => {
 
 const testAuth = vi.hoisted(() => ({ login: vi.fn<() => Promise<'returned' | 'cancelled' | 'failed'>>(),
   focus: vi.fn(), dispose: vi.fn(async () => {}) }))
-const startupSplash = vi.hoisted(() => vi.fn<() => { window: InstanceType<typeof harness.FakeWindow>; dismiss: () => void } | undefined>())
+const startupSplash = vi.hoisted(() => vi.fn<() => {
+  window: InstanceType<typeof harness.FakeWindow>
+  dismiss: () => void
+  handoff: (reveal: (fadeInMs: number) => void) => Promise<void>
+} | undefined>())
 vi.mock('../src/startup-splash.ts', async importOriginal => ({
   ...await importOriginal<typeof import('../src/startup-splash.ts')>(), startDesktopSplash: startupSplash,
 }))
@@ -552,39 +556,55 @@ afterEach(async () => {
 describe('desktop main startup', () => {
   function captureStartupSplash() {
     const dismiss = vi.fn()
-    const fake = (): { window: InstanceType<typeof harness.FakeWindow>; dismiss: () => void } => {
+    let releaseHandoff: (() => void) | undefined
+    let resolveHandoffReady: (() => void) | undefined
+    const handoffReady = new Promise<void>((resolve) => { resolveHandoffReady = resolve })
+    let splashWindow: InstanceType<typeof harness.FakeWindow>
+    const handoff = vi.fn<(reveal: (fadeInMs: number) => void) => Promise<void>>(reveal => new Promise((resolve) => {
+      releaseHandoff = () => {
+        reveal(0)
+        splashWindow.destroy()
+        resolve()
+      }
+      resolveHandoffReady?.()
+    }))
+    const fake = () => {
       expect(harness.windows).toHaveLength(1)
       expect(harness.windows[0]!.options.show).toBe(false)
       expect(harness.hosts).toHaveLength(0)
-      const window = new harness.FakeWindow({ show: false })
-      dismiss.mockImplementation(() => { window.destroy() })
-      return { window, dismiss }
+      splashWindow = new harness.FakeWindow({ show: false })
+      dismiss.mockImplementation(() => { splashWindow.destroy() })
+      return { window: splashWindow, dismiss, handoff }
     }
     startupSplash.mockImplementationOnce(fake)
-    return dismiss
+    return { dismiss, handoff, handoffReady, finish: () => { releaseHandoff?.() } }
   }
 
-  it('does not wait for splash playback to enter the workspace, and dismisses it before revealing the workspace', async () => {
-    const dismiss = captureStartupSplash()
+  it('waits for splash handoff before revealing the workspace', async () => {
+    const splash = captureStartupSplash()
     await import('../src/main.ts')
     await harness.preparing.promise
     harness.prepared.resolve()
     await harness.hostStarted.promise
     const window = harness.windows[0]!
     expect(window.show).not.toHaveBeenCalled()
-    expect(dismiss).not.toHaveBeenCalled()
-    window.show.mockImplementationOnce(() => { expect(dismiss).toHaveBeenCalledOnce(); window.shown.resolve() })
+    expect(splash.dismiss).not.toHaveBeenCalled()
     harness.hosts[0]!.ready.resolve()
+    await splash.handoffReady
+    // Workspace stays hidden until the splash finishes playing and hands off.
+    expect(window.show).not.toHaveBeenCalled()
+    splash.finish()
     await window.shown.promise
+    expect(splash.handoff).toHaveBeenCalledOnce()
     expect(startupSplash).toHaveBeenCalledOnce()
   })
 
   it('dismisses the splash when quitting during Host preparation without revealing the workspace', async () => {
-    const dismiss = captureStartupSplash()
+    const splash = captureStartupSplash()
     await import('../src/main.ts')
     await harness.preparing.promise
     harness.app.quit()
-    expect(dismiss).toHaveBeenCalledOnce()
+    expect(splash.dismiss).toHaveBeenCalledOnce()
     expect(harness.windows[0]!.show).not.toHaveBeenCalled()
   })
 
@@ -1030,7 +1050,7 @@ describe('desktop main startup', () => {
     await vi.advanceTimersByTimeAsync(0)
     const zh = locale === 'zh-CN'
     expect(harness.dialog.showMessageBox).toHaveBeenLastCalledWith(expect.objectContaining({
-      type: 'info', title: zh ? '关于 deepshit Harness' : 'About deepshit Harness', message: 'deepshit Harness',
+      type: 'info', title: zh ? '关于 Deepshit Harness' : 'About Deepshit Harness', message: 'Deepshit Harness',
       detail: zh ? '版本 V1.0.0' : 'Version V1.0.0', buttons: [zh ? '确定' : 'OK'], cancelId: 0,
     }))
     // A dialog that cannot open is logged, not surfaced as an unhandled rejection.
@@ -1549,8 +1569,8 @@ describe('desktop main startup', () => {
     expect(() => handler(event, 'application', NaN, 34)).toThrow('invalid popup request')
     const application = handler(event, 'application', 48, 34)
     expect(harness.menu.buildFromTemplate.mock.lastCall![0].map(item => item.label ?? item.type)).toEqual([
-      '关于 deepshit Harness', 'separator', '设置…', 'separator', '检查更新…', ...platform === 'win32' ? ['管理 dsh 命令…'] : [],
-      'separator', zh.toggleDevToolsMenu, 'separator', platform === 'win32' ? '退出' : '退出 deepshit Harness',
+      '关于 Deepshit Harness', 'separator', '设置…', 'separator', '检查更新…', ...platform === 'win32' ? ['管理 dsh 命令…'] : [],
+      'separator', zh.toggleDevToolsMenu, 'separator', platform === 'win32' ? '退出' : '退出 Deepshit Harness',
     ])
     expect(harness.popup.mock.lastCall![0]).toMatchObject({ window, x: 48, y: 34 })
     expect(harness.popup.mock.lastCall![0].callback).toBeTypeOf('function')
@@ -1602,7 +1622,7 @@ describe('desktop main startup', () => {
       .map(call => call[0])
       .find(items => items.some(item => item.role === 'editMenu'))
     if (template === undefined) throw new Error('application menu missing')
-    expect(template.map(describeItem)).toEqual(['deepshit Harness', en.fileMenu, 'editMenu', 'windowMenu'])
+    expect(template.map(describeItem)).toEqual(['Deepshit Harness', en.fileMenu, 'editMenu', 'windowMenu'])
     const describeEdit = (items: MenuItemConstructorOptions[]): unknown[] => items.map(item => Array.isArray(item.submenu)
       ? [describeItem(item), describeEdit(item.submenu)]
       : [describeItem(item), item.accelerator, item.visible, item.acceleratorWorksWhenHidden].filter(value => value !== undefined))
