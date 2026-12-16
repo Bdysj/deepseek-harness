@@ -27,7 +27,7 @@ import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { openSettings, ZH_BROWSER_LOCALE, saveFailureShot } from './support.ts'
+import { connectFreshWorkspaceZh, openSettings, ZH_BROWSER_LOCALE, saveFailureShot } from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('./expected/models-settings', import.meta.url))
 const EMPTY_EXPECTED = join(SNAPSHOT_DIR, 'empty.expected.md')
@@ -337,9 +337,9 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
     expect(await custom.getByLabel('最大输出 token 数 1').getAttribute('placeholder')).toBe('128K')
     expect(await custom.getByRole('group', { name: '输入类型 1' }).getByRole('checkbox', { name: '图片' }).isChecked()).toBe(false)
     await custom.getByRole('group', { name: '输入类型 1' }).getByRole('checkbox', { name: '图片' }).check()
-    // The switch seeds low, medium, and high rows; this route serves no medium.
+    // Custom levels start with low, medium, and high; this route serves no medium.
     const reasoning = custom.getByRole('group', { name: '推理等级 1' })
-    await reasoning.getByRole('switch', { name: '推理等级 1' }).click()
+    await reasoning.getByRole('combobox', { name: '推理等级 1', exact: true }).selectOption('custom')
     await reasoning.getByRole('button', { name: '删除档位 medium', exact: true }).click()
     await custom.getByRole('button', { name: '创建提供商', exact: true }).click()
 
@@ -382,7 +382,7 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
     expect(await dialog.getByRole('group', { name: '输入类型 1' }).getByRole('checkbox', { name: '图片' }).isChecked()).toBe(true)
     // The stored levels come back as rows beside the values they send.
     const reasoning = dialog.getByRole('group', { name: '推理等级 1' })
-    expect(await reasoning.getByRole('combobox').evaluateAll(selects => selects.map(select => (select as HTMLSelectElement).value)))
+    expect(await reasoning.getByRole('combobox', { name: /^档位 / }).evaluateAll(selects => selects.map(select => (select as HTMLSelectElement).value)))
       .toEqual(['low', 'high'])
     expect(await reasoning.getByLabel('high API 参数值').inputValue()).toBe('high')
     await assertModelInputLayout(page, dialog)
@@ -499,13 +499,23 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
 
   it('inherits installed vision input and retains it when adopting a discovered model', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-models-catalog-inputs'))
-    await scaffold.ctx.settings.mutate('llm-pi-ai', [{
-      op: 'set', path: ['providers', 'openai'],
-      value: { models: [{ id: 'gpt-6-astra', name: 'GPT-6 Astra', contextWindow: 272000, maxTokens: 128000 }] },
-    }])
+    const fetch = globalThis.fetch
+    const listings: string[] = []
+    // The form supplies the catalog endpoint even without a stored override, so discovery is live.
+    const listingFetch = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = new URL(input instanceof globalThis.Request ? input.url : String(input))
+      if (url.origin !== 'https://api.openai.com') return fetch(input, init)
+      expect(url.href).toBe('https://api.openai.com/v1/models')
+      listings.push(url.pathname)
+      return Promise.resolve(Response.json({ data: [{ id: 'gpt-6-astra' }, { id: 'fixture-other-model' }] }))
+    })
     const dialog = page.getByRole('dialog', { name: '设置' })
     const edit = dialog.getByRole('button', { name: '编辑 openai', exact: true })
     try {
+      await scaffold.ctx.settings.mutate('llm-pi-ai', [{
+        op: 'set', path: ['providers', 'openai'],
+        value: { models: [{ id: 'gpt-6-astra', name: 'GPT-6 Astra', contextWindow: 272000, maxTokens: 128000 }] },
+      }])
       await edit.click()
       await dialog.getByRole('button', { name: '模型选项 1' }).click()
       const types = dialog.getByRole('group', { name: '输入类型 1' })
@@ -538,7 +548,11 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
       await dialog.getByRole('button', { name: '删除模型 1' }).click()
       await dialog.getByRole('button', { name: '获取可用模型' }).click()
       const picker = page.getByRole('dialog', { name: '选择模型' })
-      await picker.getByRole('button', { name: '取消全选' }).click()
+      await picker.waitFor({ timeout: 10_000 })
+      expect(listings).toEqual(['/v1/models'])
+      const candidates = picker.getByRole('checkbox')
+      expect(await candidates.count()).toBe(2)
+      for (const candidate of await candidates.all()) await candidate.uncheck()
       await picker.getByRole('searchbox', { name: '搜索模型' }).fill('gpt-6-astra')
       await picker.getByRole('checkbox', { name: 'gpt-6-astra', exact: true }).check()
       await picker.getByRole('button', { name: '更新列表' }).click()
@@ -547,52 +561,160 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
       await dialog.getByRole('button', { name: '保存', exact: true }).click()
       await types.waitFor({ state: 'detached' })
       await expect(scaffold.ctx.llm.resolveModelInfo('openai', 'gpt-6-astra')).resolves.toMatchObject({ inputModalities: ['text', 'image'] })
+      expect(listings).toEqual(['/v1/models'])
     } finally {
+      listingFetch.mockRestore()
+      const picker = page.getByRole('dialog', { name: '选择模型' })
+      if (await picker.count() > 0) await picker.getByRole('button', { name: '取消', exact: true }).click()
+      const cancel = dialog.getByRole('button', { name: '取消', exact: true })
+      if (await cancel.count() > 0) await cancel.click()
       await scaffold.ctx.settings.mutate('llm-pi-ai', [{ op: 'unset', path: ['providers', 'openai'] }])
       await edit.waitFor({ state: 'detached' })
-      await page.getByRole('dialog', { name: '选择模型' }).waitFor({ state: 'detached' })
+      await picker.waitFor({ state: 'detached' })
     }
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
-  it('replaces an installed catalog model\'s reasoning levels and returns to them when switched off', async () => {
+  it('keeps inherited, disabled, and custom reasoning consistent with the composer for catalog and unknown models', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-models-catalog-reasoning'))
+    const previousSelection = scaffold.ctx.agentDefaultModel.currentSelection()
     await scaffold.ctx.settings.mutate('llm-pi-ai', [{
-      op: 'set', path: ['providers', 'openai'], value: { models: [{ id: 'gpt-6-astra', name: 'GPT-6 Astra' }] },
+      op: 'set', path: ['providers', 'openai'], value: {
+        api: 'openai-responses',
+        models: [{ id: 'gpt-6-astra', name: 'GPT-6 Astra' }, { id: 'fixture-discovered-reasoner', name: 'Unlisted Reasoner' }],
+      },
     }])
     const dialog = page.getByRole('dialog', { name: '设置' })
     const edit = dialog.getByRole('button', { name: '编辑 openai', exact: true })
-    const toggle = dialog.getByRole('switch', { name: '推理等级 1' })
-    const efforts = async (): Promise<string[]> =>
-      (await scaffold.ctx.llm.resolveModelInfo('openai', 'gpt-6-astra')).reasoning?.efforts.map(effort => String(effort.id)) ?? []
-    const openModelOptions = async (): Promise<void> => {
+    const mode = (position: number) => dialog.getByRole('combobox', { name: `推理等级 ${String(position)}`, exact: true })
+    const modelInfo = (id: string) => scaffold.ctx.llm.resolveModelInfo('openai', id)
+    const openModelOptions = async (position: number): Promise<void> => {
       await edit.click()
-      await dialog.getByRole('button', { name: '模型选项 1' }).click()
+      await dialog.getByRole('button', { name: `模型选项 ${String(position)}`, exact: true }).click()
     }
-    try {
-      const inherited = await efforts()
-      expect(inherited).toContain('max')
-      await openModelOptions()
-      expect(await toggle.getAttribute('aria-checked')).toBe('false')
-      await toggle.click()
+    const saveModelOptions = async (position: number): Promise<void> => {
       await dialog.getByRole('button', { name: '保存', exact: true }).click()
-      await toggle.waitFor({ state: 'detached' })
-      expect(await efforts()).toEqual(['low', 'medium', 'high'])
-      // The saved notice confirms the browser directory refresh, so the reopened draft holds the stored levels.
+      await mode(position).waitFor({ state: 'detached' })
+      // The joined directory must settle before the next editor copies its draft.
       await dialog.getByText('已保存 openai。', { exact: true }).waitFor({ timeout: 10_000 })
+    }
+    const captureReasoning = async (state: string, position: number): Promise<void> => {
+      const viewport = page.viewportSize()
+      if (viewport === null) throw new Error('Reasoning layout checks require an explicit viewport')
+      const group = dialog.getByRole('group', { name: `推理等级 ${String(position)}`, exact: true })
+      try {
+        for (const width of [1680, 390]) {
+          await page.setViewportSize({ width, height: viewport.height })
+          for (const colorScheme of ['light', 'dark'] as const) {
+            await page.emulateMedia({ colorScheme })
+            await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))).toBe(colorScheme === 'dark')
+            await group.evaluate((element) => { element.scrollIntoView({ block: 'center' }) })
+            expect(await group.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+            const box = await mode(position).boundingBox()
+            if (box === null) throw new Error('Reasoning mode is not visible')
+            expect(box.x).toBeGreaterThanOrEqual(0)
+            expect(box.x + box.width).toBeLessThanOrEqual(width)
+            if (MODE === 'refresh') await saveFailureShot(page, `reasoning-modes-${state}-${String(width)}-${colorScheme}`)
+          }
+        }
+      } finally {
+        await page.emulateMedia({ colorScheme: null })
+        await page.setViewportSize(viewport)
+      }
+    }
+    let preview: Page | undefined
+    try {
+      await scaffold.ctx.agentDefaultModel.saveSelection({ provider: 'openai', model: 'gpt-6-astra' })
+      const composer = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE })
+      preview = composer
+      const previewErrors = watchConsole(composer)
+      await composer.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+      await connectFreshWorkspaceZh(composer, scaffold.workspaceCwd, 'reasoning-modes')
+      const trigger = composer.getByRole('button', { name: /^选择模型/ })
+      const assertComposer = async (id: string): Promise<void> => {
+        const info = await modelInfo(id)
+        // A fresh browser read also checks that the saved setting survives reload.
+        await composer.reload({ waitUntil: 'load' })
+        await expect.poll(() => trigger.getAttribute('aria-label'), { timeout: 10_000 }).toContain(info.name)
+        await trigger.click()
+        await composer.getByRole('menuitem', { name: /^模型/ }).waitFor()
+        const effort = composer.getByRole('menuitem', { name: /推理等级/ })
+        expect(await effort.count()).toBe(info.reasoning === undefined ? 0 : 1)
+        if (info.reasoning !== undefined) {
+          await effort.click()
+          const names = info.reasoning.efforts.map(level => level.name)
+          if (info.reasoning.defaultEffort === undefined) names.unshift('Default')
+          await expect.poll(() => composer.getByRole('menuitemradio').allTextContents(), { timeout: 10_000 }).toEqual(names)
+        }
+        await trigger.click()
+        await composer.getByRole('menu').waitFor({ state: 'detached' })
+      }
+      const inherited = (await modelInfo('gpt-6-astra')).reasoning
+      expect(inherited?.efforts.map(level => String(level.id))).toContain('max')
+      await openModelOptions(1)
+      expect(await mode(1).inputValue()).toBe('inherit')
+      await captureReasoning('inherit-known', 1)
+      await dialog.getByRole('button', { name: '取消', exact: true }).click()
+      await assertComposer('gpt-6-astra')
 
-      await openModelOptions()
-      await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('true')
-      await toggle.click()
-      await dialog.getByRole('button', { name: '保存', exact: true }).click()
-      await toggle.waitFor({ state: 'detached' })
-      expect(await efforts()).toEqual(inherited)
+      await openModelOptions(1)
+      await mode(1).selectOption('custom')
+      await captureReasoning('custom', 1)
+      await saveModelOptions(1)
+      expect((await modelInfo('gpt-6-astra')).reasoning?.efforts.map(level => String(level.id))).toEqual(['low', 'medium', 'high'])
+      await assertComposer('gpt-6-astra')
+
+      await openModelOptions(1)
+      expect(await mode(1).inputValue()).toBe('custom')
+      await mode(1).selectOption('disabled')
+      await captureReasoning('disabled', 1)
+      await saveModelOptions(1)
+      expect((await modelInfo('gpt-6-astra')).reasoning).toBeUndefined()
+      expect(await readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8')).toContain('reasoningEfforts: false')
+      await assertComposer('gpt-6-astra')
+
+      await openModelOptions(1)
+      expect(await mode(1).inputValue()).toBe('disabled')
+      await mode(1).selectOption('inherit')
+      await saveModelOptions(1)
+      expect((await modelInfo('gpt-6-astra')).reasoning).toEqual(inherited)
+      expect(scaffold.ctx.settings.describe().find(row => row.ns === 'llm-pi-ai')?.value)
+        .not.toHaveProperty('providers.openai.models.0.reasoningEfforts')
+      await assertComposer('gpt-6-astra')
+
+      expect((await modelInfo('fixture-discovered-reasoner')).reasoning).toBeUndefined()
+      await trigger.click()
+      await composer.getByRole('menuitem', { name: /^模型/ }).click()
+      await composer.getByRole('menuitemradio', { name: 'Unlisted Reasoner', exact: true }).click()
+      await expect.poll(() => scaffold.ctx.agentDefaultModel.currentSelection().model, { timeout: 10_000 }).toBe('fixture-discovered-reasoner')
+      await assertComposer('fixture-discovered-reasoner')
+
+      await openModelOptions(2)
+      expect(await mode(2).inputValue()).toBe('inherit')
+      await captureReasoning('inherit-unknown', 2)
+      await mode(2).selectOption('custom')
+      await saveModelOptions(2)
+      expect((await modelInfo('fixture-discovered-reasoner')).reasoning?.efforts.map(level => String(level.id))).toEqual(['low', 'medium', 'high'])
+      await assertComposer('fixture-discovered-reasoner')
+
+      await openModelOptions(2)
+      expect(await mode(2).inputValue()).toBe('custom')
+      await mode(2).selectOption('inherit')
+      await saveModelOptions(2)
+      expect((await modelInfo('fixture-discovered-reasoner')).reasoning).toBeUndefined()
+      await assertComposer('fixture-discovered-reasoner')
+      expect(previewErrors.pageErrors).toEqual([])
     } finally {
-      await scaffold.ctx.settings.mutate('llm-pi-ai', [{ op: 'unset', path: ['providers', 'openai'] }])
-      await edit.waitFor({ state: 'detached' })
+      try {
+        await preview?.close()
+      } finally {
+        await scaffold.ctx.agentDefaultModel.saveSelection(previousSelection)
+        await scaffold.ctx.settings.mutate('llm-pi-ai', [{ op: 'unset', path: ['providers', 'openai'] }])
+        await edit.waitFor({ state: 'detached' })
+      }
     }
     expect(tripwire.pageErrors).toEqual([])
-  }, 60_000)
+  })
 
   it('saves model drag order, discards canceled moves, and preserves the other provider', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-models-order'))

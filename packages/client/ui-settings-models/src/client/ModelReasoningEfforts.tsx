@@ -1,8 +1,8 @@
 /** Reasoning-level declarations for a model on a pi-ai route. */
 
-import { useCallback, useState } from 'react'
+import { useCallback, useId, useState } from 'react'
 import type { ReactNode } from 'react'
-import { IconPlusOutlineRegular, IconTrashOutlineRegular, Switch, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { IconPlusOutlineRegular, IconTrashOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { DeepSeekModelDraft } from './DeepSeekModelsEditor.tsx'
 import { modelDrafts } from './DeepSeekModelsEditor.tsx'
 import type { ModelsKey } from './locales.ts'
@@ -12,7 +12,7 @@ import styles from './ModelsSection.module.css'
 type Entries = readonly (readonly [string, unknown])[]
 
 /**
- * Levels a model offers when the switch is turned on, where the schema lists
+ * Levels a model offers when custom configuration is selected, where the schema lists
  * them: the common OpenAI-compatible trio. Off is left for the user to add:
  * declaring it states that the model can turn reasoning off, and pi-ai then
  * sends the protocol's off instruction, where the protocol has one, for every
@@ -52,17 +52,18 @@ function readEfforts(model: DeepSeekModelDraft): Entries | undefined {
 /**
  * Replace a row's declared levels, preserving every other field.
  * @param model - model row as drafted.
- * @param entries - the levels to write in row order, or `undefined` to remove the field.
+ * @param entries - ordered levels, `false` to offer none, or `undefined` to inherit the catalog.
  * @returns the replacement row.
  */
-function withEfforts(model: DeepSeekModelDraft, entries: Entries | undefined): DeepSeekModelDraft {
+function withEfforts(model: DeepSeekModelDraft, entries: Entries | false | undefined): DeepSeekModelDraft {
   const next = { ...model }
   if (entries === undefined) {
-    // Absent keeps the installed catalog's levels; a model the catalog does not describe then does not reason.
+    // Absent inherits catalog levels; an unknown model then offers no effort selection.
     Reflect.deleteProperty(next, 'reasoningEfforts')
     return next
   }
-  next['reasoningEfforts'] = Object.fromEntries(entries)
+  if (entries === false) next['reasoningEfforts'] = false
+  else next['reasoningEfforts'] = Object.fromEntries(entries)
   return next
 }
 
@@ -126,8 +127,8 @@ interface ModelReasoningEffortsProps {
 }
 
 /**
- * Edit the `reasoningEfforts` a pi-ai model offers: a switch,
- * then one row per level pairing the level with the value sent for it. Every
+ * Choose inherited, disabled, or custom `reasoningEfforts` for a pi-ai model,
+ * with one row per custom level pairing it with the value sent for it. Every
  * row is read from the model, so a reused instance shows its new model.
  * @param props - model declaration and row replacement action.
  * @returns the reasoning-level group.
@@ -135,6 +136,14 @@ interface ModelReasoningEffortsProps {
 export function ModelReasoningEfforts(props: ModelReasoningEffortsProps): ReactNode {
   const { model, levels, levelsOnly, position, disabled, t, onChange } = props
   const entries = readEfforts(model)
+  const hintId = useId()
+  let mode = 'inherit'
+  let hint = t('modelReasoningInheritHint')
+  if (model['reasoningEfforts'] === false) {
+    mode = 'disabled'
+    hint = t('modelReasoningDisabledHint')
+  }
+  if (entries !== undefined) mode = 'custom'
   // Only the focused field keeps its own text, so a field cleared while typing
   // stays empty although its level's name is stored. Leaving the field drops
   // it, and deleting a model, resetting the list, or folding these options all
@@ -143,7 +152,7 @@ export function ModelReasoningEfforts(props: ModelReasoningEffortsProps): ReactN
   const label = `${t('modelReasoning')} ${String(position)}`
   const used = entries?.map(([level]) => level) ?? []
 
-  const write = useCallback((next: Entries | undefined): void => { onChange(withEfforts(model, next)) }, [model, onChange])
+  const write = useCallback((next: Entries | false | undefined): void => { onChange(withEfforts(model, next)) }, [model, onChange])
   const replaceAt = (current: Entries, index: number, entry: readonly [string, unknown]): Entries =>
     current.map((existing, at) => at === index ? entry : existing)
 
@@ -182,7 +191,14 @@ export function ModelReasoningEfforts(props: ModelReasoningEffortsProps): ReactN
     ...levels.filter(choice => choice === level || !used.includes(choice)),
   ]
   const initialEntries = INITIAL_LEVELS.filter(level => levels.includes(level)).map(level => [level, defaultValue(level)] as const)
-  const onReasoningChange = useCallback((on: boolean): void => { write(on ? initialEntries : undefined) }, [initialEntries, write])
+  const changeMode = (next: string): void => {
+    setTyping(undefined)
+    switch (next) {
+      case 'inherit': write(undefined); break
+      case 'disabled': write(false); break
+      case 'custom': write(initialEntries); break
+    }
+  }
 
   const refused = entries?.some(([level, wire]) => !acceptedValue(level, wire)) === true
   const missingLevel = entries !== undefined && !used.some(level => level !== 'off')
@@ -197,15 +213,21 @@ export function ModelReasoningEfforts(props: ModelReasoningEffortsProps): ReactN
             <button type="button" className={styles['helpButton']} aria-label={t('modelReasoningHelp')}>?</button>
           </Tooltip>
         </span>
-        <Switch
-          checked={entries !== undefined}
-          label={label}
+        <select
+          className={`${styles['input']} ${styles['selectInput']}`}
+          value={mode}
+          aria-label={label}
+          aria-describedby={entries === undefined ? hintId : undefined}
           disabled={disabled}
-          onChange={onReasoningChange}
-        />
+          onChange={(event) => { changeMode(event.target.value) }}
+        >
+          <option value="inherit">{t('modelReasoningInherit')}</option>
+          <option value="disabled">{t('modelReasoningDisabled')}</option>
+          <option value="custom">{t('modelReasoningCustom')}</option>
+        </select>
       </div>
       {entries === undefined
-        ? null
+        ? <p id={hintId} className={styles['fieldHint']}>{hint}</p>
         : (
           <>
             {entries.length > 0

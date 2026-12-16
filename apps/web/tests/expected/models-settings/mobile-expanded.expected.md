@@ -50,7 +50,11 @@
         - group "推理等级 1":
           - text: 推理等级
           - button "推理等级说明": "?"
-          - switch "推理等级 1"
+          - combobox "推理等级 1":
+            - option "内置默认" [selected]
+            - option "不提供等级"
+            - option "自定义"
+          - paragraph: 模型 ID 与此提供商的内置目录完全匹配时，沿用其等级；未知 ID 请选「自定义」，并按提供商 API 文档配置
         - text: order-third
         - button "模型选项 2"
         - button "删除模型 2"

@@ -41,7 +41,7 @@ For an endpoint query, a key typed into the form takes precedence. Harness reuse
 
 Tick the models to add, untick listed models to remove, then choose **Update list** and save or create the provider. Existing model settings and models absent from the reply stay unless you edit them. If `openai` or `anthropic` still uses the installed model list, IDs that are not in that catalog start unchecked.
 
-A listing advertises models but does not test chat requests; it can include models meant for other endpoints, such as image generation. If the list is empty, unavailable, or incomplete, you can enter the model IDs manually. Set [image input](#image-input) or [reasoning effort](#reasoning-effort) when the model's capabilities are known but not supplied by the catalog.
+A listing advertises models but does not test chat requests; it can include models meant for other endpoints, such as image generation. Fetching does not import reasoning levels or infer them from a model's name. If the list is empty, unavailable, or incomplete, you can enter the model IDs manually. Set [image input](#image-input) or [reasoning effort](#reasoning-effort) when the model's capabilities are known but not supplied by the catalog.
 
 ## Select a model
 
@@ -140,9 +140,9 @@ A model that needs a newer DeepSeek Harness fails with `CLIENT_UPGRADE_REQUIRED`
 <a id="reasoning-effort"></a>
 ### Reasoning effort
 
-The model picker offers an **Effort** menu for a model that declares reasoning levels. A built-in provider's models inherit their levels from the installed catalog, and DeepSeek's models keep the adapter's levels. A model you enter by hand declares none until you add them, so until then the Effort entry does not appear in the menu and the endpoint's own default decides whether the model thinks.
+The model picker offers an **Effort** menu for a model that declares reasoning levels. With **Built-in defaults**, a model inherits levels only when its exact ID appears in that provider's installed catalog. Unknown IDs offer no levels until you configure **Custom** levels, so the Effort entry does not appear in the menu and the endpoint's own default decides whether the model thinks. DeepSeek's models keep the adapter's levels.
 
-On a built-in or custom model API provider, declare the levels in **Settings → Models**: edit the provider, expand the model's **Model options**, and turn on **Reasoning levels**. The rows start with low, medium, and high; add an off row only for a model that can turn reasoning off. Each row pairs a level with the **API value** sent for it, which defaults to the level name; change it only where the model provider's API documentation spells the level differently. Add or delete rows to match what the endpoint supports, keep at least one level besides off, and save. A custom provider on the Gemini API protocol accepts only minimal, low, medium, high, and xhigh, each sent under its own name, and no off. Levels declared for a built-in provider's model replace the ones it inherits. Turning the switch off removes the declaration, and a built-in provider's model then inherits its levels again.
+On a built-in or custom model API provider, declare the levels in **Settings → Models**: edit the provider, expand the model's **Model options**, and set **Reasoning levels** to **Custom**. Switching to Custom starts with low, medium, and high; add an off row only for a model that can turn reasoning off. Each row pairs a level with the **API value** sent for it, which defaults to the level name; change it only where the model provider's API documentation spells the level differently. Add or delete rows to match what the endpoint supports, keep at least one level besides off, and save. A custom provider on the Gemini API protocol accepts only minimal, low, medium, high, and xhigh, each sent under its own name, and no off. Custom levels replace inherited levels. **Built-in defaults** removes the declaration and restores catalog inheritance. **No levels** explicitly removes selectable levels, including inherited ones, and sends no reasoning-effort parameter; it does not guarantee that the server stops reasoning.
 
 The page writes `reasoningEfforts` in `$DSH_HOME/profiles/<profile>/cordis.patch.yml`, where you can also declare the levels directly:
 
@@ -178,7 +178,7 @@ What an empty `off` sends depends on the route's API protocol: `openai-responses
               max: max
 ```
 
-A built-in provider's model whose gateway does not reason loses its levels with `reasoningEfforts: false` under `modelOverrides`; selecting an effort for it is then refused as `UNSUPPORTED_REASONING_EFFORT`. DeepSeek's own route needs none of this: its models already offer `low`, `high`, and `max` in the picker, and `llm-deepseek.reasoningEffort` sets the default the picker starts from; `off` appears in the picker only as that default:
+**No levels** writes `reasoningEfforts: false`. In direct configuration, set that field on a `models` entry, or under `modelOverrides` for a built-in provider's model without an explicit model list; requesting an unsupported effort is refused as `UNSUPPORTED_REASONING_EFFORT`. DeepSeek's own route needs none of this: its models already offer `low`, `high`, and `max` in the picker, and `llm-deepseek.reasoningEffort` sets the default the picker starts from; `off` appears in the picker only as that default:
 
 ```yaml
 - id: llm-deepseek

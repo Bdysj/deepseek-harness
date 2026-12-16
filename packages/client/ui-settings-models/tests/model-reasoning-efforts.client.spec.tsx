@@ -34,8 +34,9 @@ function renderGroup(initial: DeepSeekModelDraft, options: { disabled?: boolean;
   return { writes, efforts: () => writes.at(-1)?.['reasoningEfforts'] }
 }
 
-const toggle = () => screen.getByRole('switch', { name: `${en.modelReasoning} 1` })
-const levels = () => screen.queryAllByRole<HTMLSelectElement>('combobox').map(select => select.value)
+const mode = () => screen.getByRole<HTMLSelectElement>('combobox', { name: `${en.modelReasoning} 1` })
+const chooseMode = (value: 'inherit' | 'disabled' | 'custom') => fireEvent.change(mode(), { target: { value } })
+const levels = () => screen.queryAllByRole<HTMLSelectElement>('combobox').filter(select => select !== mode()).map(select => select.value)
 const select = (row: number) => screen.getByRole<HTMLSelectElement>('combobox', { name: `${en.modelReasoningLevel} ${String(row)}` })
 const value = (level: string) => screen.getByRole<HTMLInputElement>('textbox', { name: `${level} ${en.modelReasoningValue}` })
 const remove = (level: string) => screen.getByRole<HTMLButtonElement>('button', { name: `${en.modelReasoningRemove} ${level}` })
@@ -44,18 +45,21 @@ const entriesOf = (efforts: unknown) => Object.entries(efforts as object)
 
 describe('ModelReasoningEfforts', () => {
   it.each([
-    ['absent', { id: 'chat' }],
-    ['false', { id: 'chat', reasoningEfforts: false }],
-  ])('shows a model whose field is %s as switched off without writing', (_label, model) => {
+    ['inherit', { id: 'gpt-6-astra' }, en.modelReasoningInheritHint],
+    ['inherit', { id: 'fixture-discovered-reasoner' }, en.modelReasoningInheritHint],
+    ['disabled', { id: 'chat', reasoningEfforts: false }, en.modelReasoningDisabledHint],
+  ])('shows %s without writing or confusing inheritance with no levels', (expected, model, hint) => {
     const { writes } = renderGroup(model)
-    expect(toggle().getAttribute('aria-checked')).toBe('false')
+    expect(mode().value).toBe(expected)
+    expect(screen.getByText(hint)).toBeTruthy()
+    expect(mode().getAttribute('aria-describedby')).toBe(screen.getByText(hint).id)
     expect(levels()).toEqual([])
     expect(writes).toEqual([])
   })
 
   it('echoes stored levels in their stored order with their API values', () => {
     renderGroup({ id: 'gateway', reasoningEfforts: { off: null, max: 'ultra', high: 'high' } })
-    expect(toggle().getAttribute('aria-checked')).toBe('true')
+    expect(mode().value).toBe('custom')
     expect(screen.getByRole('button', { name: en.modelReasoningHelp })).toBeTruthy()
     expect(levels()).toEqual(['off', 'max', 'high'])
     expect(value('off').value).toBe('')
@@ -68,21 +72,40 @@ describe('ModelReasoningEfforts', () => {
     expect(screen.queryByText(en.modelReasoningValueRequired)).toBeNull()
   })
 
-  it('turns on with low, medium, and high, leaving Off to be added, while keeping other fields', () => {
+  it('customizes with low, medium, and high, leaving Off to be added, while keeping other fields', () => {
     const { writes } = renderGroup({ id: 'chat', contextWindow: 131072, compat: { supportsDeveloperRole: false } })
-    fireEvent.click(toggle())
+    chooseMode('custom')
     expect(writes.at(-1)).toEqual({
       id: 'chat', contextWindow: 131072, compat: { supportsDeveloperRole: false }, reasoningEfforts: DEFAULTS,
     })
     expect(levels()).toEqual(['low', 'medium', 'high'])
   })
 
-  it('removes the field when switched off and starts from the defaults when switched back on', () => {
+  it('removes the field only when inheriting and starts fresh when customizing again', () => {
     const { writes } = renderGroup({ id: 'chat', reasoningEfforts: { off: 'none', high: 'deep' } })
-    fireEvent.click(toggle())
+    chooseMode('inherit')
     expect(writes[0]).toEqual({ id: 'chat' })
-    fireEvent.click(toggle())
+    chooseMode('custom')
     expect(writes[1]).toEqual({ id: 'chat', reasoningEfforts: DEFAULTS })
+  })
+
+  it('explicitly disables levels without changing other fields and can restore inheritance', () => {
+    const { writes } = renderGroup({ id: 'gpt-6-astra', input: ['text', 'image'] })
+    chooseMode('disabled')
+    expect(writes.at(-1)).toEqual({ id: 'gpt-6-astra', input: ['text', 'image'], reasoningEfforts: false })
+    expect(mode().value).toBe('disabled')
+    expect(levels()).toEqual([])
+    chooseMode('inherit')
+    expect(writes.at(-1)).toEqual({ id: 'gpt-6-astra', input: ['text', 'image'] })
+    expect(mode().value).toBe('inherit')
+  })
+
+  it('customizes an explicitly disabled model without affecting unrelated fields', () => {
+    const { writes } = renderGroup({ id: 'fixture-discovered-reasoner', reasoningEfforts: false, maxTokens: 262144 })
+    chooseMode('custom')
+    expect(writes.at(-1)).toEqual({ id: 'fixture-discovered-reasoner', reasoningEfforts: DEFAULTS, maxTokens: 262144 })
+    chooseMode('disabled')
+    expect(writes.at(-1)).toEqual({ id: 'fixture-discovered-reasoner', reasoningEfforts: false, maxTokens: 262144 })
   })
 
   it('appends the next unused level above the highest row, then the lowest unused one', () => {
@@ -153,9 +176,9 @@ describe('ModelReasoningEfforts', () => {
     expect(writes).toEqual([])
   })
 
-  it('shows a valueless field as switched on with no levels, which the adapter refuses', () => {
+  it('shows a valueless field as custom with no levels, which the adapter refuses', () => {
     const { writes } = renderGroup({ id: 'chat', reasoningEfforts: null })
-    expect(toggle().getAttribute('aria-checked')).toBe('true')
+    expect(mode().value).toBe('custom')
     expect(levels()).toEqual([])
     expect(screen.getByText(en.modelReasoningNeedsLevel)).toBeTruthy()
     fireEvent.click(add())
@@ -176,7 +199,7 @@ describe('ModelReasoningEfforts', () => {
 
   it('offers the levels it is given, seeding only the defaults the list names', () => {
     const { efforts } = renderGroup({ id: 'gateway' }, { levels: ['off', 'low', 'high', 'ultra'] })
-    fireEvent.click(toggle())
+    chooseMode('custom')
     expect(entriesOf(efforts())).toEqual([['low', 'low'], ['high', 'high']])
     expect([...select(2).options].map(option => option.value)).toEqual(['off', 'high', 'ultra'])
     fireEvent.click(add())
@@ -196,12 +219,12 @@ describe('ModelReasoningEfforts', () => {
 
   it('disables every control while read-only or saving', () => {
     const { writes } = renderGroup({ id: 'chat', reasoningEfforts: { high: 'deep' } }, { disabled: true })
-    expect((toggle() as HTMLButtonElement).disabled).toBe(true)
+    expect(mode().disabled).toBe(true)
     expect(select(1).disabled).toBe(true)
     expect(value('high').disabled).toBe(true)
     expect(remove('high').disabled).toBe(true)
     expect(add().disabled).toBe(true)
-    toggle().click()
+    mode().click()
     remove('high').click()
     add().click()
     expect(writes).toEqual([])
@@ -213,7 +236,7 @@ describe('levels a protocol fixes', () => {
 
   it('starts without off, offers only its levels, and fixes each value to the level name', () => {
     const { efforts } = renderGroup({ id: 'gemini' }, { levels: GEMINI, levelsOnly: true })
-    fireEvent.click(toggle())
+    chooseMode('custom')
     expect(efforts()).toEqual({ low: 'low', medium: 'medium', high: 'high' })
     expect([...select(1).options].map(option => option.value)).toEqual(['minimal', 'low'])
     expect(value('low').disabled).toBe(true)
@@ -306,7 +329,7 @@ describe('reasoning levels in the model list', () => {
   it('edits a hand-declared route row', () => {
     const { writes } = renderList([{ id: 'my-reasoner' }])
     fireEvent.click(screen.getByRole('button', { name: `${en.modelAdvanced} 1` }))
-    fireEvent.click(toggle())
+    chooseMode('custom')
     expect(writes.at(-1)).toEqual([{ id: 'my-reasoner', reasoningEfforts: DEFAULTS }])
   })
 
@@ -316,14 +339,14 @@ describe('reasoning levels in the model list', () => {
     fireEvent.click(screen.getByRole('button', { name: `${en.modelAdvanced} 1` }))
     fireEvent.click(screen.getByRole('button', { name: `${en.modelAdvanced} 2` }))
     const first = within(screen.getByRole('group', { name: `${en.modelReasoning} 1` }))
-    fireEvent.click(first.getByRole('switch'))
+    fireEvent.change(first.getByRole('combobox', { name: `${en.modelReasoning} 1` }), { target: { value: 'custom' } })
     fireEvent.click(first.getByRole('button', { name: `${en.modelReasoningRemove} medium` }))
     fireEvent.change(first.getByRole('textbox', { name: `high ${en.modelReasoningValue}` }), { target: { value: 'deep' } })
-    fireEvent.click(first.getByRole('switch'))
+    fireEvent.change(first.getByRole('combobox', { name: `${en.modelReasoning} 1` }), { target: { value: 'inherit' } })
     fireEvent.click(screen.getByRole('button', { name: `${en.removeModel} 1` }))
     expect(writes.at(-1)).toEqual([{ id: 'b' }])
 
-    fireEvent.click(within(screen.getByRole('group', { name: `${en.modelReasoning} 1` })).getByRole('switch'))
+    chooseMode('custom')
     expect(writes.at(-1)).toEqual([{ id: 'b', reasoningEfforts: DEFAULTS }])
   })
 
@@ -335,7 +358,7 @@ describe('reasoning levels in the model list', () => {
       operations={operations} disabled={false} attempt={0} t={t} onBusyChange={() => {}}
     />)
     fireEvent.click(screen.getByRole('button', { name: `${en.modelAdvanced} 1` }))
-    fireEvent.click(toggle())
+    chooseMode('custom')
     expect(writes.at(-1)).toEqual([{ id: 'gpt-5', reasoningEfforts: DEFAULTS }])
   })
 
@@ -350,6 +373,6 @@ describe('reasoning levels in the model list', () => {
     />)
     fireEvent.click(screen.getByRole('button', { name: `${en.modelAdvanced} 1` }))
     expect(screen.getByRole('group', { name: `${en.modelInputTypes} 1` })).toBeTruthy()
-    expect(screen.queryByRole('switch', { name: `${en.modelReasoning} 1` })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: `${en.modelReasoning} 1` })).toBeNull()
   })
 })

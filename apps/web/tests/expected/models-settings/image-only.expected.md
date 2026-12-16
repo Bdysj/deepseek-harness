@@ -48,7 +48,10 @@
         - group "推理等级 1":
           - text: 推理等级
           - button "推理等级说明": "?"
-          - switch "推理等级 1" [checked]
+          - combobox "推理等级 1":
+            - option "内置默认"
+            - option "不提供等级"
+            - option "自定义" [selected]
           - combobox "档位 1":
             - option "off"
             - option "minimal"
