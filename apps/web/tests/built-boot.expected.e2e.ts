@@ -58,7 +58,7 @@ function clientBuildValue(name: string): string | undefined {
 }
 
 it('boots the built plugin graph and renders a fixture session end to end', async () => {
-  const productTitle = clientBuildValue('DSH_CLIENT_TITLE') ?? 'Deepshit Harness'
+  const productTitle = clientBuildValue('DSH_CLIENT_TITLE') ?? 'DeepShit Harness'
   const startupHtml = await readFile(resolve(import.meta.dirname, '../dist/index.html'), 'utf8')
   expect(new DOMParser().parseFromString(startupHtml, 'text/html').title).toBe(productTitle)
   mountAssembledApp()
@@ -68,7 +68,7 @@ it('boots the built plugin graph and renders a fixture session end to end', asyn
   await waitFor(() => {
     expect(document.querySelector('[data-slot="sidebar.brand.mark"] img[src*="deepshit-pooping-idle-"][src$=".svg"]'))
       .not.toBeNull()
-    screen.getByText('Deepshit Harness', { exact: true })
+    screen.getByText('DeepShit Harness', { exact: true })
     expect(document.title).toBe(productTitle)
   })
   if (clientBuildValue('DSH_CLIENT_BUILD_PROFILE') !== 'official') {

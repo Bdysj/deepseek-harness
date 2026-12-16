@@ -101,6 +101,7 @@ describe('sessions.list cold merge', () => {
       await ctx.plugin(PersistedSessionDataService)
       await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(AgentRegistry)
+      ctx.provide('workspaceRegistry', { isDeletingSession: () => false } as never)
       const historical = header('format-historical', 100)
       const current = header('format-current', 200)
       const unknown = header('format-unknown', 300)
@@ -267,6 +268,7 @@ describe('attached updatedAt tracks human prompts', () => {
     await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
+    ctx.provide('workspaceRegistry', { isDeletingSession: () => false } as never)
     const remote = await createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
     await new Promise(resolve => setTimeout(resolve, 0))
 
@@ -359,6 +361,7 @@ describe('Remote Agent and Session lookup policy', () => {
     const ctx = new Context()
     await mountAgentLoopTestDependencies(ctx)
     await mountAgentLoopTestHarness(ctx)
+    ctx.provide('workspaceRegistry', { isDeletingSession: () => false } as never)
     const sessionId = sid('session-cold-queue-mutation')
     const meta = header(sessionId, 1000)
     const message = createUserMessage({
@@ -415,6 +418,7 @@ describe('Remote Agent and Session lookup policy', () => {
     await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
+    ctx.provide('workspaceRegistry', { isDeletingSession: () => false } as never)
     const remote = await createSessionTestRemote(ctx, {
       defaultModelSelection: () => ({ provider: 'p', model: 'm' }),
       cwd: '/tmp',
@@ -437,6 +441,7 @@ describe('Remote Agent and Session lookup policy', () => {
     await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
+    ctx.provide('workspaceRegistry', { isDeletingSession: () => false } as never)
     const sessionId = sid('session-remote-cold')
     const meta = header(sessionId, 1000)
     const inspect = vi.fn(() => Promise.resolve({ meta, events: [] as SessionEvent[] }))
@@ -479,6 +484,7 @@ describe('Remote Agent and Session lookup policy', () => {
     await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
+    ctx.provide('workspaceRegistry', { isDeletingSession: () => false } as never)
     await mountTestPersistence(ctx)
     const coldId = sid('session-remote-cold-child')
     const coldMeta = await storeSession(ctx, header(coldId, 1000, {
@@ -525,6 +531,7 @@ describe('Remote Agent and Session lookup policy', () => {
     await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
+    ctx.provide('workspaceRegistry', { isDeletingSession: () => false } as never)
     await mountTestPersistence(ctx)
     const sessionId = sid('session-remote-resumed-child')
     const meta = await storeSession(ctx, header(sessionId, 1000))
@@ -555,6 +562,7 @@ describe('subagent ownership fence', () => {
     await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
+    ctx.provide('workspaceRegistry', { isDeletingSession: () => false } as never)
     const sessionId = sid('session-child')
     const meta = header('session-child', 1000, {
       parentSession: sid('session-parent'),
@@ -632,6 +640,7 @@ describe('subagent ownership fence', () => {
     await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
+    ctx.provide('workspaceRegistry', { isDeletingSession: () => false } as never)
     const sessionId = sid('session-legacy-child')
     const meta = header('session-legacy-child', 1000, {
       parentSession: sid('session-parent'),
@@ -671,6 +680,7 @@ describe('subagent ownership fence', () => {
     await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
+    ctx.provide('workspaceRegistry', { isDeletingSession: () => false } as never)
     const parentSession = await createLiveSession(ctx, { id: sid('session-parent'), meta: { cwd: '/proj' } })
     const parent = { id: parentSession.id, session: parentSession, status: 'idle', ctx } as Agent
     await ctx.agents.register(parent)
@@ -734,6 +744,7 @@ describe('subagent ownership fence', () => {
     await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
+    ctx.provide('workspaceRegistry', { isDeletingSession: () => false } as never)
     const session = await createLiveSession(ctx, {
       id: sid('session-ordinary-fork'),
       seed: [{
@@ -772,6 +783,7 @@ describe('subagent ownership fence', () => {
     await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
+    ctx.provide('workspaceRegistry', { isDeletingSession: () => false } as never)
     const session = await createLiveSession(ctx, { id: sid('session-browser-zone'), meta: { cwd: '/proj' } })
     const followup = vi.fn()
     const agent: Agent = {
@@ -850,6 +862,7 @@ describe('degenerate composition (no persistence, no factory)', () => {
     await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
+    ctx.provide('workspaceRegistry', { isDeletingSession: () => false } as never)
     const remote = await createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
 
     const listed = await remote.list(request({}))
@@ -873,6 +886,7 @@ describe('degenerate composition (no persistence, no factory)', () => {
     await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
+    ctx.provide('workspaceRegistry', { isDeletingSession: () => false } as never)
     const inspect = vi.fn()
     const stat = vi.fn(() => Promise.resolve(undefined))
     providePersistence(ctx, {
@@ -906,6 +920,7 @@ describe('sessions.prompt synchronous rejection', () => {
     await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
+    ctx.provide('workspaceRegistry', { isDeletingSession: () => false } as never)
     const session = await createLiveSession(ctx, { id: sid('session-empty-prompt') })
     const options = { provider: 'p', model: 'm' }
     const followup = vi.fn()
@@ -1011,6 +1026,7 @@ describe('sessions.prompt synchronous rejection', () => {
     await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
+    ctx.provide('workspaceRegistry', { isDeletingSession: () => false } as never)
     const session = await createLiveSession(ctx, { id: sid('session-throwing') })
     // A live structural stub whose delivery verbs throw synchronously, the
     // shape a disposed loop presents at this gateway boundary.
@@ -1051,6 +1067,7 @@ describe('sessions.prompt synchronous rejection', () => {
     await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
+    ctx.provide('workspaceRegistry', { isDeletingSession: () => false } as never)
     await mountTestPersistence(ctx)
     const sessionId = sid('race-resume')
     const meta = await storeSession(ctx, header('race-resume', 1000))
@@ -1084,6 +1101,7 @@ describe('sessions.prompt synchronous rejection', () => {
     await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
+    ctx.provide('workspaceRegistry', { isDeletingSession: () => false } as never)
     await mountTestPersistence(ctx)
     const sessionId = sid('attached-child')
     await createLiveSession(ctx, { id: sessionId, meta: { cwd: '/proj', parentSession: sid('race-parent'), origin: 'subagent' } })

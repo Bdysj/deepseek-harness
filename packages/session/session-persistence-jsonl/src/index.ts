@@ -28,7 +28,7 @@ import {
   type SessionAccess, type SessionHandle,
   type SessionHandleReadResult,
   type SessionLocation, type SessionPersistenceCreateOptions,
-  type SessionPersistenceListOptions, type SessionPersistenceOpenOptions,
+  type SessionPersistenceDeleteOptions, type SessionPersistenceListOptions, type SessionPersistenceOpenOptions,
   type SessionPersistenceSnapshot, type SessionPersistenceStatOptions,
   type SessionPersistenceRevision as PersistenceRevision,
 } from '@deepseek-ai/dsh-session-persistence'
@@ -345,6 +345,7 @@ function waitWithAbort<T>(operation: Promise<T>, signal?: AbortSignal): Promise<
  * flush, and never existed if the process crashes before that.
  */
 export class JsonlSessionPersistence extends SessionPersistence {
+  override readonly supportsDelete = true
   private root: string
   private compression: JsonlCompression
   /**
@@ -664,6 +665,46 @@ export class JsonlSessionPersistence extends SessionPersistence {
     }
     signal?.throwIfAborted()
     return snapshots
+  }
+
+  /**
+   * Remove one Session's directory under its write ownership. Generations go
+   * oldest first, so an interrupted deletion leaves the newest generation
+   * selected instead of exposing an older one, and can be repeated.
+   * @param id - the stored Session to remove.
+   * @param options - work to finish under write ownership before the removal.
+   * @returns whether a stored Session was removed.
+   */
+  override async delete(id: SessionId, options?: SessionPersistenceDeleteOptions): Promise<boolean> {
+    await this.ensureRootEncoding()
+    await this.tracker.closeCompletion(id)
+    this.tracker.claimWrite(id)
+    try {
+      const resolved = await this.findLog(id)
+      if (resolved === undefined) {
+        await options?.beforeRemove?.()
+        return false
+      }
+      const directory = dirname(resolved.currentPath)
+      const lease = await this.acquireLease(id, undefined, directory)
+      try {
+        await options?.beforeRemove?.()
+        this.coldLogMemo.delete(id)
+        const generations = (await readdir(directory))
+          .map(filename => ({ filename, version: parseGenerationLogFilename(filename, this.compression) }))
+          .filter(entry => entry.version !== undefined)
+          .sort((left, right) => Number(left.version) - Number(right.version))
+        for (const { filename } of generations) await rm(join(directory, filename), { force: true })
+        await rm(directory, { recursive: true, force: true })
+        /* v8 ignore next -- Windows has no directory sync; Linux covers the POSIX peer. */
+        if (process.platform !== 'win32') await this.syncDirPosix(dirname(directory))
+      } finally {
+        await lease.release()
+      }
+      return true
+    } finally {
+      this.tracker.releaseClaim(id)
+    }
   }
 
   // --- handle-facing storage internals (package-private via the handle class below) ---

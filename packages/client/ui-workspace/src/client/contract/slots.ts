@@ -49,7 +49,7 @@ import type { EmptyWorkspaceOwnerProps } from '@deepseek-ai/dsh-client-ui-conver
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { SessionSearchResultItem } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { RemoteHostFacts } from '@deepseek-ai/dsh-api-remotes/client'
-import type { SessionActivity, WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { SessionActivity, WorkspaceId, WorkspaceSessionDeletionDescription, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { WorkspaceShortcutState } from '../shortcuts.ts'
@@ -363,6 +363,8 @@ export type RowToast =
   | { kind: 'workspaceSessionsActive'; count: number }
   /** Archiving a Workspace's Sessions failed for any other reason. */
   | { kind: 'workspaceSessionsArchiveFailed' }
+  /** A Session was permanently deleted; `retainedDirectories` are Host directories it created that were kept. */
+  | { kind: 'sessionDeleted'; retainedDirectories: readonly string[] }
   | { kind: 'readingFailed' }
   | { kind: 'sessionIdCopied' }
   | { kind: 'sessionIdCopyFailed' }
@@ -456,6 +458,43 @@ export interface SessionArchiveConfirmInjected {
   stopAndArchiveSession: (sessionId: SessionId) => Promise<void>
 }
 
+/** Delete action share: the row only raises the request; the dialog entry answers it. */
+export interface DeleteSessionInjected {
+  /** Ask for the deletion dialog, titled with the row's current title. */
+  requestSessionDelete: (sessionId: SessionId, displayTitle: string) => void
+}
+
+/** A permanent Session deletion the delete action asked for; the dialog entry opens on it. */
+export interface SessionDeleteConfirmRequest {
+  /** Session to delete. */
+  sessionId: SessionId
+  /** The row's display title, named in the dialog. */
+  displayTitle: string
+}
+
+/** How one confirmed deletion ended. */
+export type SessionDeleteOutcome =
+  | { readonly kind: 'deleted' }
+  /** Refused because this work still runs; confirming again stops it. */
+  | { readonly kind: 'active'; readonly activity: readonly SessionActivity[] }
+  /** Refused without a change because another owner keeps the Session open. */
+  | { readonly kind: 'inUse' }
+  | { readonly kind: 'failed' }
+
+/** Deletion dialog share: the pending request, its settlement, and the Host calls. */
+export interface SessionDeleteConfirmInjected {
+  hooks: {
+    /** The deletion asked for, until the dialog consumes or cancels it. */
+    deleteRequest: HostObservable<SessionDeleteConfirmRequest | null>
+  }
+  /** Consume or cancel the pending request. */
+  settleSessionDelete: () => void
+  /** Read what the deletion would remove; rejects when the Host cannot answer. */
+  describeSessionDeletion: (sessionId: SessionId, signal: AbortSignal) => Promise<WorkspaceSessionDeletionDescription>
+  /** Delete the Session, optionally stopping its work, and raise the deleted notice; never rejects. */
+  deleteSession: (sessionId: SessionId, stopActivity: boolean) => Promise<SessionDeleteOutcome>
+}
+
 /** Fork action share. */
 export interface ForkSessionInjected {
   /** Fork a Session at its last completed turn; the child arrives through the Host list. */
@@ -527,6 +566,13 @@ export type SessionArchiveConfirmProps =
   & PropsLocale<'workspace'>
   & Omit<SessionArchiveConfirmInjected, 'hooks'>
   & PropsHooks<SessionArchiveConfirmInjected['hooks']>
+
+/** Props of the permanent-deletion dialog entry in `shell.overlay`. */
+export type SessionDeleteConfirmProps =
+  PropsRuntime<'shell.overlay'>
+  & PropsLocale<'workspace'>
+  & Omit<SessionDeleteConfirmInjected, 'hooks'>
+  & PropsHooks<SessionDeleteConfirmInjected['hooks']>
 
 /** Props of the existing overlay's keyed notice dispatcher. */
 export type RowToastProps =

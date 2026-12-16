@@ -576,3 +576,51 @@ describe('archive-triggered worktree cleanup', () => {
     await access(f.worktree.path)
   })
 })
+
+describe('worktree cleanup of a Session being deleted', () => {
+  /** Publish the cleanup event as the registry does: the Session already counts as archived. */
+  async function deleting(f: Fixture, sessionIds: readonly SessionId[] = [f.session.id]): Promise<string[]> {
+    const retained: string[] = []
+    vi.spyOn(f.ctx.workspaceRegistry, 'archivedSessionIds', 'get').mockReturnValue([...sessionIds])
+    await f.ctx.parallel('workspace/session-deleting', {
+      sessionId: f.session.id, sessionIds, retain: (directory) => { retained.push(directory) },
+    })
+    return retained
+  }
+
+  it('removes a clean checkout, keeps its branch, and reports nothing', async () => {
+    const f = await fixture()
+    expect(await deleting(f)).toEqual([])
+    await expect(access(f.worktree.path)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await git(f.root, 'rev-parse', f.worktree.branch)).toBe(f.worktree.baseCommit)
+    // The checkout is gone, so a repeated cleanup after an interrupted deletion reports nothing either.
+    expect(await deleting(f)).toEqual([])
+  })
+
+  it('keeps and reports a checkout with uncommitted changes after the archive attempt settles', async () => {
+    const f = await fixture()
+    await writeFile(join(f.worktree.path, 'draft.txt'), 'uncommitted\n')
+    await f.ctx.workspaceRegistry.archiveSession(f.session.id)
+    expect(await deleting(f)).toEqual([f.worktree.path])
+    await access(join(f.worktree.path, 'draft.txt'))
+    expect(await f.ctx.worktrees.cleanupOf(f.session.id, null)).toBeNull()
+  })
+
+  it('keeps and reports every checkout under retainOnArchive', async () => {
+    const f = await fixture({ retainOnArchive: true })
+    expect(await deleting(f)).toEqual([f.worktree.path])
+    await access(f.worktree.path)
+  })
+
+  it('reports a checkout whose removal failed and continues past a Session whose log is unreadable', async () => {
+    const f = await fixture()
+    const warn = vi.spyOn(f.ctx.logger, 'warn').mockImplementation(() => {})
+    removeCheckout.mockRejectedValue(new Error('git failed'))
+    expect(await deleting(f, [brandString<SessionId>('unreadable'), f.session.id])).toEqual([f.worktree.path])
+    expect(warn.mock.calls.map(([format]) => String(format))).toEqual([
+      expect.stringContaining('could not be read'),
+      expect.stringContaining('removing its worktree'),
+    ])
+    await access(f.worktree.path)
+  })
+})

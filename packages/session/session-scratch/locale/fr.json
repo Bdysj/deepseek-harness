@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Répertoire temporaire de session",
+    "description": "Fournit à chaque session un répertoire privé pour les fichiers intermédiaires et le supprime avec la session."
+  }
+}

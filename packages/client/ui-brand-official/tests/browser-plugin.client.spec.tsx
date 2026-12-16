@@ -113,7 +113,7 @@ describe('bundled browser-brand plugin', () => {
 
   it('renders the exact name as text', () => {
     render(<OfficialBrandName t={makeTranslate(en)} />)
-    expect(screen.getByText('Deepshit Harness')).toBeTruthy()
+    expect(screen.getByText('DeepShit Harness')).toBeTruthy()
   })
 
   it.each([24, 34, 52])('renders the resting pooping mascot at %dpx and plays the full GIF once per click burst', (size) => {

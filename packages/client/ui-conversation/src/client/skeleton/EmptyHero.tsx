@@ -131,15 +131,15 @@ function HeroFish({ hovering }: { hovering: boolean }) {
  * @param props - see {@link HeroShellProps}.
  * @returns the centered hero element tree.
  */
-export function HeroShell({ t, renderSlot, headline, children }: HeroShellProps) {
+export function HeroShell({ renderSlot, headline, children }: HeroShellProps) {
   const [hovering, setHovering] = useState(false)
+  const logoOnly = headline === undefined
   return (
     <div className={css.root}>
       <div className={css.stack}>
-        <div className={css.headline}>
-          {/* figma 34:10412: fish 34×25 leading the headline, gap 10. */}
+        <div className={logoOnly ? `${css.headline} ${css.logoOnly}` : css.headline} data-hero-brand="">
           <span
-            className={css.fishHitbox}
+            className={logoOnly ? `${css.fishHitbox} ${css.heroMarkFloat}` : css.fishHitbox}
             onPointerEnter={(event) => {
               if (event.pointerType !== 'touch'
                 && window.matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) {
@@ -148,15 +148,15 @@ export function HeroShell({ t, renderSlot, headline, children }: HeroShellProps)
             }}
             onPointerLeave={() => { setHovering(false) }}
           >
-            {renderSlot('conversation.hero.brand.mark', { size: 34 }, {
+            {renderSlot('conversation.hero.brand.mark', { size: logoOnly ? 116 : 34 }, {
               fallback: <HeroFish hovering={hovering} />,
             })}
           </span>
-          <span className={css.titleGroup}>
-            {/* Own element: keeps the headline text addressable apart from the badge. */}
-            <span>{headline ?? t('hero.headline')}</span>
-            {headline === undefined && <span className={css.previewBadge}>{t('hero.preview')}</span>}
-          </span>
+          {headline !== undefined && (
+            <span className={css.titleGroup}>
+              <span>{headline}</span>
+            </span>
+          )}
         </div>
         <div className={css.body}>
           {/* The composer remains mounted outside this component. */}

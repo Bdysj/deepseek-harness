@@ -195,7 +195,7 @@ export function startDesktopSplash(locale: DesktopLocale['id']): DesktopStartupS
       maximizable: false,
       fullscreenable: false,
       backgroundColor: theme === 'dark' ? '#0e172e' : '#f3f6fd',
-      title: `Deepshit · ${copy.tagline}`,
+      title: `DeepShit Harness · ${copy.tagline}`,
       webPreferences: {
         session: isolatedSession,
         sandbox: true,

@@ -184,6 +184,16 @@ export class SubagentManager {
       const activation = this.resident.get(agent.id)
       return activation !== undefined && activationAgent(activation) === agent ? activation.ancestors : undefined
     }, session => host.identityOf(session))
+    ctx.on('workspace/session-unload', async ({ sessionIds }) => {
+      const unloading = new Set(sessionIds)
+      // Leaves the root admitting: a refused deletion keeps its Agent, which may delegate again.
+      const pending = [...this.materializations].filter(item => unloading.has(item.root.id))
+      for (const item of pending) item.controller.abort()
+      await Promise.allSettled(pending.map(item => item.settled))
+      // Matched by ancestry, because a resident child can outlive its creator.
+      await this.disposeRoots([...this.resident].flatMap(([id, activation]) =>
+        unloading.has(id) || activation.ancestors.some(ancestor => unloading.has(ancestor)) ? [activation] : []), 'scoped activation(s)')
+    })
     ctx.on('agent/disposed', ({ agent }) => {
       this.closingRoots.delete(agent)
       const activation = this.resident.get(agent.id)

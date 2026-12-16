@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Session scratch directory",
+    "description": "Give each Session a private directory for intermediate files and delete it with the Session."
+  }
+}

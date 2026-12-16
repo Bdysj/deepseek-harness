@@ -32,7 +32,7 @@ afterEach(async () => {
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-async function harness(): Promise<{ ctx: Context; agents: ApiSessionAgentController }> {
+async function harness(deleting: ReadonlySet<SessionId> = new Set()): Promise<{ ctx: Context; agents: ApiSessionAgentController }> {
   const ctx = new Context()
   roots.push(ctx)
   await ctx.plugin(TypertRegistry)
@@ -47,6 +47,7 @@ async function harness(): Promise<{ ctx: Context; agents: ApiSessionAgentControl
     currentSelection: () => ({ provider: 'fixture', model: 'fixture-model' }),
     saveSelection: () => Promise.resolve(),
   } as never)
+  ctx.provide('workspaceRegistry', { isDeletingSession: (sessionId: SessionId) => deleting.has(sessionId) } as never)
   const agents = new ApiSessionAgentController(ctx)
   agents.initialize()
   return { ctx, agents }
@@ -186,6 +187,60 @@ describe('ApiSession Agent lookup and recovery', () => {
     await expect(agents.resolveAgent(meta.id)).resolves.toMatchObject({
       error: { code: 'gateway/internal' },
     })
+  })
+
+  it('unloads the Agents it created when their Sessions are deleted, after a resume in progress publishes', async () => {
+    const { ctx, agents } = await harness()
+    const meta = await storeSession(ctx, header('unload-resuming'))
+    const published = Promise.withResolvers<undefined>()
+    const resumed = unpublishedAgent(ctx, meta)
+    const dispose = vi.fn(() => Promise.resolve())
+    const resume = vi.spyOn(ctx.agents, 'resume').mockImplementation(async () => {
+      await published.promise
+      return { agent: resumed, dispose }
+    })
+    const resolving = agents.resolveAgent(meta.id)
+    await vi.waitFor(() => { expect(resume).toHaveBeenCalledOnce() })
+    const unloading = ctx.parallel('workspace/session-unload', {
+      sessionId: meta.id, sessionIds: [meta.id, brandString<SessionId>('never-loaded')],
+    })
+    expect(dispose).not.toHaveBeenCalled()
+    published.resolve(undefined)
+    await unloading
+    expect(await resolving).toEqual({ agent: resumed })
+    expect(dispose).toHaveBeenCalledOnce()
+
+    // Another Agent of the same id leaves the recorded disposer; the Agent's own disposal drops it.
+    ctx.emit('agent/disposed', { agent: unpublishedAgent(ctx, meta) })
+    await ctx.parallel('workspace/session-unload', { sessionId: meta.id, sessionIds: [meta.id] })
+    expect(dispose).toHaveBeenCalledTimes(2)
+    ctx.emit('agent/disposed', { agent: resumed })
+    await ctx.parallel('workspace/session-unload', { sessionId: meta.id, sessionIds: [meta.id] })
+    expect(dispose).toHaveBeenCalledTimes(2)
+  })
+
+  it('unloads nothing after a resume in progress fails', async () => {
+    const { ctx, agents } = await harness()
+    const meta = await storeSession(ctx, header('unload-failing'))
+    const failed = Promise.withResolvers<never>()
+    const resume = vi.spyOn(ctx.agents, 'resume').mockReturnValue(failed.promise)
+    const resolving = agents.resolveAgent(meta.id)
+    await vi.waitFor(() => { expect(resume).toHaveBeenCalledOnce() })
+    const unloading = ctx.parallel('workspace/session-unload', { sessionId: meta.id, sessionIds: [meta.id] })
+    failed.reject(new Error('factory unavailable'))
+    await unloading
+    expect(await resolving).toMatchObject({ error: { code: 'gateway/internal' } })
+  })
+
+  it('refuses to resume a Session whose deletion is unfinished', async () => {
+    const id = brandString<SessionId>('being-deleted')
+    const { ctx, agents } = await harness(new Set([id]))
+    await storeSession(ctx, header(id))
+    const resume = vi.spyOn(ctx.agents, 'resume')
+    await expect(agents.resolveAgent(id)).resolves.toMatchObject({
+      error: { code: 'session/not-found', details: { sessionId: id } },
+    })
+    expect(resume).not.toHaveBeenCalled()
   })
 
   it('retains resume diagnostics for a Session the backend stores', async () => {

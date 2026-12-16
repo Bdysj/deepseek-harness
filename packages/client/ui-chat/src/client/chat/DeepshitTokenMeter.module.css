@@ -1,0 +1,124 @@
+/* 5-stage Token evolution artwork stage inside the UsagePill popover + dock micro-progress bar. */
+
+.dockIcon {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.dockProgress {
+  position: absolute;
+  left: 6px;
+  bottom: 0;
+  height: 2px;
+  max-width: calc(100% - 12px);
+  border-radius: 999px;
+  opacity: 0.78;
+  pointer-events: none;
+  transition: width 240ms ease;
+}
+
+.stageCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: min(332px, 100%);
+  padding: 10px;
+  margin-bottom: 12px;
+  border-radius: var(--dsw-radius-md);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.stageCanvas {
+  display: block;
+  width: 132px;
+  height: 92px;
+  flex: none;
+  border-radius: var(--dsw-radius-sm);
+}
+
+.stageMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.rankBadge {
+  align-self: flex-start;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.flavor {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.roadmap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  padding-top: 1px;
+  font-size: 13px;
+  line-height: 16px;
+  user-select: none;
+}
+
+.stepDot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.38;
+  transition: transform 160ms ease, opacity 160ms ease;
+}
+
+.stepDot[data-current='true'] {
+  opacity: 1;
+  transform: scale(1.22);
+}
+
+.stepArrow {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+  opacity: 0.45;
+}
+
+.progressWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.progressTrack {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent);
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 240ms ease;
+}
+
+.progressLabel {
+  font-size: 10.5px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

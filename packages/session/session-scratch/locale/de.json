@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Temporäres Sitzungsverzeichnis",
+    "description": "Stellt jeder Sitzung ein privates Verzeichnis für Zwischendateien bereit und löscht es zusammen mit der Sitzung."
+  }
+}

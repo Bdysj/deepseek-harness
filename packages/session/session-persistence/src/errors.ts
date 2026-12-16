@@ -36,6 +36,15 @@ export class SessionAlreadyOwnedError extends Error {
   }
 }
 
+/** `delete` was called on a backend that cannot remove one stored Session. */
+export class SessionDeleteUnsupportedError extends Error {
+  /** @param sessionId - the Session that stays stored. */
+  constructor(readonly sessionId: SessionId) {
+    super(`session "${sessionId}" cannot be deleted: the configured session storage does not support deletion`)
+    this.name = 'SessionDeleteUnsupportedError'
+  }
+}
+
 /** A mutation (`append`/`flush`) was called on a read handle. */
 export class SessionReadOnlyError extends Error {
   /**

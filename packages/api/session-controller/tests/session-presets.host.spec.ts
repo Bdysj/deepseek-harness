@@ -60,6 +60,8 @@ interface HarnessOptions {
   readonly resolving?: ReadonlyMap<string, Promise<void>>
   /** Workspace placement served to `workspaceId` requests. */
   readonly workspace?: { readonly members: readonly SessionId[]; readonly archived: readonly SessionId[] }
+  /** Session whose deletion is unfinished. */
+  readonly deleting?: SessionId
 }
 
 const WORKSPACE = 'workspace-1' as WorkspaceId
@@ -121,6 +123,7 @@ async function harness(options: HarnessOptions = {}) {
     get: (id: WorkspaceId) => id === WORKSPACE ? workspace : undefined,
     list: () => [workspace],
     archivedSessionIds: archived,
+    isDeletingSession: (sessionId: SessionId) => options.deleting === sessionId,
   } as never)
 
   /** Enter the Session for setup, then announce creation as the Agent factory does; disposal releases its data. */
@@ -732,5 +735,13 @@ describe('session.create Workspace placement', () => {
     expect(created.value.sessionId).not.toBe('placed-draft')
     expect(selections).toEqual([])
     expect(presetOf(draft)).toBe('minimal')
+  })
+
+  it('creates a new Session instead of reusing one whose deletion is unfinished', async () => {
+    const draft = brandString<SessionId>('deleting-draft')
+    const { remote } = await harness({ presets: ['standard'], deleting: draft })
+    const created = await remote.create({ sessionId: draft })
+    if (!created.ok) throw new Error(`create failed: ${created.error.message}`)
+    expect(created.value.sessionId).not.toBe(draft)
   })
 })

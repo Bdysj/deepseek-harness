@@ -201,7 +201,7 @@ export async function forkSideConversation(
     const initialTitle = initialSideTitle(ctx, source, titlePrefix)
     const composition = await sideComposition(ctx, source, seed, initialTitle)
     const defaults = ctx.agentDefaultModel
-    await ctx.agents.create({
+    const handle = await ctx.agents.create({
       sessionId: childId,
       seed,
       parentSource: { sessionId, endSeq },
@@ -220,6 +220,10 @@ export async function forkSideConversation(
       },
       setup: composition.setup,
     })
+    // Only this fork holds the Agent's disposer, so it releases the Agent when the conversation is deleted.
+    handle.agent.ctx.on('workspace/session-unload', async ({ sessionIds }) => {
+      if (sessionIds.includes(childId)) await handle.dispose()
+    }, { global: true })
   } catch (error) {
     throw new RemoteError('gateway/internal', `failed to fork session "${sessionId}": ${String(error)}`, {})
   }

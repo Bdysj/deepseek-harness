@@ -2201,6 +2201,38 @@ describe('continuable child ownership', () => {
     }
   })
 
+  it.each(['root', 'child'] as const)('unloads running descendants, one behind an offline creator included, when the %s is deleted', async (target) => {
+    const releaseCreator = Promise.withResolvers<undefined>()
+    const releaseLeaf = Promise.withResolvers<undefined>()
+    const adapter = new GatedAdapter([
+      { chunks: textResponse('creator done'), gate: releaseCreator.promise },
+      { chunks: textResponse('leaf'), gate: releaseLeaf.promise },
+    ])
+    const { ctx, parent } = await setupWith(adapter)
+    parkParent(ctx, parent)
+    const creator = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent' })
+    await vi.waitFor(() => { expect(adapter.requests).toHaveLength(1) })
+    const leaf = await ctx.subagents.startActivation({ ...startSpec(ctx.agents.get(creator.childId)!), delivery: 'caller' })
+    try {
+      releaseCreator.resolve(undefined)
+      await waitNoActivation(ctx, creator.childId)
+      await vi.waitFor(() => { expect(adapter.requests).toHaveLength(2) })
+      expect(ctx.agents.get(leaf.childId)).toBeDefined()
+      const sessionId = target === 'root' ? parent.id : creator.childId
+      const unloading = ctx.parallel('workspace/session-unload', { sessionId, sessionIds: [sessionId] })
+      // The scripted model ignores cancellation, so the turn settles only once its response is released.
+      releaseLeaf.resolve(undefined)
+      await unloading
+      expect(ctx.agents.get(leaf.childId)).toBeUndefined()
+      expect(ctx.sessions.get(leaf.childId)).toBeUndefined()
+      expect(ctx.agents.get(parent.id)).toBe(parent)
+    } finally {
+      releaseCreator.resolve(undefined)
+      releaseLeaf.resolve(undefined)
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('does not add a top-level parent to the waiting graph', async () => {
     const { ctx, parent } = await setup([textResponse('done')])
     const started = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent' })

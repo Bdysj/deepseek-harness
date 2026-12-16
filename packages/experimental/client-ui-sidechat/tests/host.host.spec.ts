@@ -333,7 +333,7 @@ describe('side conversation Host half', () => {
         origin: 'side',
         ...(options.meta?.parentSession === undefined ? {} : { parentSession: options.meta.parentSession }),
       })
-      return { id: created.id } as never
+      return { agent: { id: created.id, ctx }, dispose: () => Promise.resolve() } as never
     })
 
     const pluginFiber = ctx.plugin(SidechatController)

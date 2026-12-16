@@ -9,6 +9,7 @@
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { SessionEvent, SessionHeader, SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import type { SessionHandle, SessionAccess } from './handle.ts'
+import { SessionDeleteUnsupportedError } from './errors.ts'
 import type { SessionLocation } from './errors.ts'
 import type { SessionPersistenceRevision } from './revision.ts'
 
@@ -26,6 +27,7 @@ export type {
 export {
   SessionAlreadyExistsError,
   SessionAlreadyOwnedError,
+  SessionDeleteUnsupportedError,
   SessionFormatUnsupportedError,
   SessionHandleClosedError,
   SessionOwnershipLostError,
@@ -131,6 +133,17 @@ export interface SessionPersistenceListOptions {
   readonly signal?: AbortSignal
 }
 
+/** Options for {@link SessionPersistence.delete}. */
+export interface SessionPersistenceDeleteOptions {
+  /**
+   * Work to finish while the backend holds the Session's write ownership and
+   * before it removes anything; the log stays readable meanwhile. Runs exactly
+   * once unless ownership is refused, also when no stored Session exists. A
+   * rejection keeps the Session stored and rejects the deletion.
+   */
+  readonly beforeRemove?: () => Promise<void>
+}
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
     sessionPersistence: SessionPersistence
@@ -160,6 +173,9 @@ declare module '@deepseek-ai/cordis' {
 export abstract class SessionPersistence extends Service {
   /** Process-local instance identity, stable through Context proxies and distinct after service replacement. */
   readonly identity: symbol = Symbol('sessionPersistence')
+
+  /** Whether {@link delete} removes stored Sessions. A caller checks it before starting work that deletion must finish. */
+  readonly supportsDelete: boolean = false
 
   constructor(ctx: Context) {
     super(ctx, 'sessionPersistence')
@@ -231,6 +247,25 @@ export abstract class SessionPersistence extends Service {
    * @returns one snapshot per stored session.
    */
   abstract list(options?: SessionPersistenceListOptions): Promise<readonly SessionPersistenceSnapshot[]>
+
+  /**
+   * Permanently remove one stored Session: its complete log, every retained
+   * format generation, and the storage the backend keeps for it alone. Other
+   * Sessions, including its forks, stay readable. The caller first closes the
+   * Session's write handle; a failed deletion can be repeated. Later reads of
+   * the id find nothing, and `create` may store a new Session under it.
+   *
+   * A provider that supports deletion overrides this method and sets
+   * {@link supportsDelete}.
+   * @param id - the stored Session to remove.
+   * @param _options - work to finish under write ownership before the removal.
+   * @returns whether a stored Session was removed; `false` when none existed.
+   * @throws {SessionAlreadyOwnedError} when a write handle or another process owns the Session.
+   * @throws {SessionDeleteUnsupportedError} when the backend cannot delete.
+   */
+  delete(id: SessionId, _options?: SessionPersistenceDeleteOptions): Promise<boolean> {
+    return Promise.reject(new SessionDeleteUnsupportedError(id))
+  }
 }
 
 export default SessionPersistence

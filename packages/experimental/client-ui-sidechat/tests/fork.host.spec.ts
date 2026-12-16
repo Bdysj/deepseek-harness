@@ -115,8 +115,9 @@ async function composed(workspaces: readonly ForkWorkspace[] = []): Promise<Cont
         inject: () => {},
       })
       await options.setup?.(ownerCtx, agent)
-      await ctx.agents.register(agent)
-      return { agent, dispose: () => Promise.resolve() }
+      const unregister = ctx.agents.register(agent)
+      await unregister
+      return { agent, dispose: async () => { await unregister() } }
     },
     resume: () => Promise.reject(new Error('fork test sources are live')),
     createFromData: () => Promise.reject(new Error('unexpected createFromData')),
@@ -271,6 +272,7 @@ describe('sidechat.fork', () => {
         inbox: { nextStep: [], clear: () => { order.push('clear') } } as never,
         inject: () => {},
         session: childSession,
+        ctx,
       }
       const agent = stub as Agent
       await options.setup?.(ctx, agent)
@@ -529,6 +531,16 @@ describe('sidechat.fork', () => {
       plan: { active: false, pending: true },
       goal: { goal: { id: goalId, revision: 1, phase: 'active' } },
     })
+  })
+
+  it('unloads the side conversation it created when that conversation is deleted, and only then', async () => {
+    const ctx = await composed()
+    const source = await liveAgent(ctx, 'session-deleting', 1)
+    const side = await ctx.sidechat.fork({ sessionId: source.id, titlePrefix: 'Side' })
+    await ctx.parallel('workspace/session-unload', { sessionId: source.id, sessionIds: [sid('session-unrelated')] })
+    expect(ctx.agents.get(side.sessionId) === undefined).toBe(false)
+    await ctx.parallel('workspace/session-unload', { sessionId: source.id, sessionIds: [source.id, side.sessionId] })
+    expect(ctx.agents.get(side.sessionId) === undefined).toBe(true)
   })
 
   it('assigns an unnumbered initial title first and numbered titles thereafter within each source, and pins via sessionTitle.rename', async () => {

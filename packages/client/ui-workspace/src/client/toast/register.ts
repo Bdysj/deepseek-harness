@@ -53,6 +53,19 @@ export function registerToasts(
     }, ToastEntry<PropsRuntime<'workspace.toast', 'readingFailed'>>)
 
     yield ctx.slots.register({
+      name: 'workspace.toast', key: 'sessionDeleted', locale: 'workspace',
+      inject: (): ToastDisplayInjected<'sessionDeleted'> => ({
+        display: ({ retainedDirectories: kept }, t) => kept.length === 0
+          ? { text: t('toast.sessionDeleted'), tone: 'success' }
+          : {
+            text: t(`toast.sessionDeletedRetained.${kept.length === 1 ? 'one' : 'other'}`, {
+              n: kept.length, paths: kept.join(t('archive.confirm.listSeparator')),
+            }),
+            tone: 'warning', holdMs: 10_000,
+          },
+      }),
+    }, ToastEntry<PropsRuntime<'workspace.toast', 'sessionDeleted'>>)
+    yield ctx.slots.register({
       name: 'workspace.toast', key: 'sessionIdCopied', locale: 'workspace',
       inject: (): ToastDisplayInjected<'sessionIdCopied'> => ({
         display: (_notice, t) => ({ text: t('toast.sessionIdCopied'), tone: 'success' }),

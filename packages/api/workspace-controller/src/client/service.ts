@@ -4,7 +4,7 @@ import { Service, type Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteFailure } from '@deepseek-ai/dsh-typert-protocol'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
-import type { WorkspaceView } from '../types.ts'
+import type { WorkspaceSessionDeletionDescription, WorkspaceView } from '../types.ts'
 import type { ClientWorkspaceModel, WorkspaceSnapshot } from './model.ts'
 
 /** Structured create failure for callers that distinguish Host business errors. */
@@ -29,6 +29,21 @@ export class WorkspaceArchiveError extends Error {
   /** @param rpcError - Host business or folded carrier failure. */
   constructor(readonly rpcError: RemoteFailure) {
     super(`workspace session archive failed: ${rpcError.code}: ${rpcError.message}`)
+  }
+}
+
+/**
+ * A permanent Session deletion failed on the Host. `rpcError.code` distinguishes running work
+ * (`workspace/session-active`, whose details name it), a refusal that changed nothing
+ * (`workspace/session-deletion-refused`, whose details carry the reason), and any other failure,
+ * after which the Host finishes the deletion at the next request or startup.
+ */
+export class WorkspaceDeleteSessionError extends Error {
+  override readonly name = 'WorkspaceDeleteSessionError'
+
+  /** @param rpcError - Host business or folded carrier failure. */
+  constructor(readonly rpcError: RemoteFailure) {
+    super(`workspace session deletion failed: ${rpcError.code}: ${rpcError.message}`)
   }
 }
 
@@ -91,6 +106,23 @@ export interface IWorkspaces {
    * @param sessionId - Session to unarchive.
    */
   unarchiveSession(sessionId: SessionId): Promise<void>
+  /**
+   * Describe what deleting a Session would remove, without changing anything.
+   * @param sessionId - Session the user may delete.
+   * @param signal - caller lifetime.
+   * @returns whether deletion is supported, and the descendants and scratch files it would remove.
+   * @throws {WorkspaceDeleteSessionError} when the Host cannot describe the Session.
+   */
+  describeSessionDeletion(sessionId: SessionId, signal?: AbortSignal): Promise<WorkspaceSessionDeletionDescription>
+  /**
+   * Permanently delete a Session with its subagent and side conversations. Workspace files stay.
+   * @param sessionId - Session to delete.
+   * @param options - `stopActivity` asks the Host to stop the Session's running work instead of refusing.
+   * @returns Host directories the Session created that were kept.
+   * @throws {WorkspaceDeleteSessionError} when the Host refuses or fails; without `stopActivity` a Session
+   *   with running work fails as `workspace/session-active`.
+   */
+  deleteSession(sessionId: SessionId, options?: { readonly stopActivity?: boolean }): Promise<readonly string[]>
   /**
    * Archive every unarchived Session of one Workspace, keeping the Workspace.
    * @param workspaceId - Workspace whose Sessions are archived.
@@ -172,6 +204,18 @@ export class WorkspaceController extends Service implements IWorkspaces {
   async unarchiveSession(sessionId: SessionId): Promise<void> {
     const result = await this.model.unarchiveSession(sessionId)
     if (!result.ok) throw commandError('session unarchive', result.error)
+  }
+
+  async describeSessionDeletion(sessionId: SessionId, signal?: AbortSignal): Promise<WorkspaceSessionDeletionDescription> {
+    const result = await this.model.describeSessionDeletion(sessionId, signal)
+    if (!result.ok) throw new WorkspaceDeleteSessionError(result.error)
+    return result.value
+  }
+
+  async deleteSession(sessionId: SessionId, options: { readonly stopActivity?: boolean } = {}): Promise<readonly string[]> {
+    const result = await this.model.deleteSession(sessionId, options)
+    if (!result.ok) throw new WorkspaceDeleteSessionError(result.error)
+    return result.value.retainedDirectories
   }
 
   async archiveAllSessions(workspaceId: WorkspaceId): Promise<readonly SessionId[]> {

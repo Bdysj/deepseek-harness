@@ -18,7 +18,10 @@ import type {
   WorkspaceCreateRequest,
   WorkspaceCreateValue,
   WorkspaceDeleteRequest,
+  WorkspaceDeleteSessionRequest,
+  WorkspaceDeleteSessionValue,
   WorkspaceDeleteValue,
+  WorkspaceDescribeSessionDeletionRequest,
   WorkspaceFollowFrame,
   WorkspaceId,
   WorkspaceInsertBeforeRequest,
@@ -27,6 +30,7 @@ import type {
   WorkspacePinSessionRequest,
   WorkspacePinValue,
   WorkspaceRenameRequest,
+  WorkspaceSessionDeletionDescription,
   WorkspaceUnarchiveSessionRequest,
   WorkspaceUnpinSessionRequest,
   WorkspaceValue,
@@ -171,6 +175,30 @@ export class WorkspaceController extends TypertRemoteService {
   @Remote('unarchiveSession')
   unarchiveSession(request: WorkspaceUnarchiveSessionRequest): Promise<WorkspaceArchiveValue> {
     return this.commands.unarchiveSession(request)
+  }
+
+  /**
+   * Describe what permanently deleting one Session would remove, without changing anything.
+   * @param request - Session identity.
+   * @param signal - caller lifetime.
+   * @returns whether deletion is supported, and the descendants and scratch files it would remove.
+   */
+  @Remote('describeSessionDeletion')
+  describeSessionDeletion(
+    request: WorkspaceDescribeSessionDeletionRequest, signal: AbortSignal,
+  ): Promise<WorkspaceSessionDeletionDescription> {
+    return this.commands.describeSessionDeletion(request, signal)
+  }
+
+  /**
+   * Permanently delete one Session with its subagent and side conversations.
+   * Files in Workspace directories are never touched.
+   * @param request - Session identity and whether to stop its running work.
+   * @returns the complete resulting archive set and the directories that were kept.
+   */
+  @Remote('deleteSession')
+  deleteSession(request: WorkspaceDeleteSessionRequest): Promise<WorkspaceDeleteSessionValue> {
+    return this.commands.deleteSession(request)
   }
 
   /**

@@ -10,7 +10,7 @@ import SessionStore from '@deepseek-ai/dsh-session-store'
 import Storage from '@deepseek-ai/dsh-storage'
 import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
 import { RemoteError, type PeerId, type Principal, type RemoteInvocation } from '@deepseek-ai/dsh-typert-protocol'
-import WorkspaceRegistry from '@deepseek-ai/dsh-workspace'
+import WorkspaceRegistry, { WorkspaceSessionDeletionError, WorkspaceUnknownSessionError } from '@deepseek-ai/dsh-workspace'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import RemoteAccessService, { type RemoteAccessCondition, type RemoteAccessRole } from '@deepseek-ai/dsh-api-remote-access'
 import WorkspaceController from '../src/index.ts'
@@ -305,6 +305,38 @@ describe('WorkspaceController commands', () => {
       .rejects.toMatchObject({ code: 'session/not-found' })
     await expect(controller.unarchiveSession({ sessionId: session.id }))
       .resolves.toEqual({ archivedSessionIds: [] })
+    // Deletion maps each registry refusal to its own stable failure and returns the kept directories.
+    const { signal } = new AbortController()
+    const registry = ctx.workspaceRegistry
+    const tree = vi.spyOn(registry, 'sessionsToDelete').mockResolvedValueOnce(undefined)
+    await expect(controller.describeSessionDeletion({ sessionId: session.id }, signal))
+      .resolves.toEqual({ supported: false, descendants: 0, scratchFiles: 0, scratchBytes: 0 })
+    const child = brandString<SessionId>('child')
+    tree.mockResolvedValue([session.id, child])
+    await expect(controller.describeSessionDeletion({ sessionId: session.id }, signal))
+      .resolves.toEqual({ supported: true, descendants: 1, scratchFiles: 0, scratchBytes: 0 })
+    const measure = vi.fn(async () => ({ files: 2, bytes: 30 }))
+    ctx.provide('sessionScratch', { measure } as never)
+    await expect(controller.describeSessionDeletion({ sessionId: session.id }, signal))
+      .resolves.toEqual({ supported: true, descendants: 1, scratchFiles: 2, scratchBytes: 30 })
+    expect(measure).toHaveBeenCalledWith([session.id, child], signal)
+    tree.mockRejectedValueOnce(new WorkspaceUnknownSessionError(session.id, 'delete'))
+    await expect(controller.describeSessionDeletion({ sessionId: session.id }, signal)).rejects.toMatchObject({ code: 'session/not-found' })
+
+    const remove = vi.spyOn(registry, 'deleteSession').mockResolvedValue({ retainedDirectories: ['/kept'] })
+    await expect(controller.deleteSession({ sessionId: session.id })).resolves.toEqual({ archivedSessionIds: [], retainedDirectories: ['/kept'] })
+    await controller.deleteSession({ sessionId: session.id, stopActivity: true })
+    expect(remove.mock.calls).toEqual([[session.id, {}], [session.id, { stopActivity: true }]])
+    remove.mockRejectedValueOnce(new WorkspaceSessionDeletionError(session.id, 'in-use'))
+    await expect(controller.deleteSession({ sessionId: session.id })).rejects.toMatchObject({
+      code: 'workspace/session-deletion-refused', details: { sessionId: session.id, reason: 'in-use' },
+    })
+    remove.mockRejectedValueOnce(new Error('disk full'))
+    await expect(controller.deleteSession({ sessionId: session.id })).rejects.toThrow('disk full')
+    vi.spyOn(registry, 'unarchiveSession').mockRejectedValueOnce(new WorkspaceSessionDeletionError(session.id, 'deleting'))
+    await expect(controller.unarchiveSession({ sessionId: session.id })).rejects.toMatchObject({
+      code: 'workspace/session-deletion-refused', details: { reason: 'deleting' },
+    })
     // Unarchive is idempotent: an id that is not archived is not an error.
     await expect(controller.unarchiveSession({ sessionId: session.id }))
       .resolves.toEqual({ archivedSessionIds: [] })

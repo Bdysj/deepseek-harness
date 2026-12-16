@@ -432,6 +432,15 @@ describe('WorkspaceController', () => {
       name: 'WorkspaceArchiveError',
       rpcError: { code: 'workspace/sessions-active', details: { sessions: [{ sessionId: 'session' }] } },
     })
+    await expect(controller.describeSessionDeletion(sid('session'))).resolves.toMatchObject({ supported: true })
+    mock.remote.workspace.describeSessionDeletion.mockResolvedValueOnce(err(missingSession))
+    await expect(controller.describeSessionDeletion(sid('session'))).rejects.toMatchObject({ name: 'WorkspaceDeleteSessionError' })
+    mock.remote.workspace.deleteSession.mockResolvedValueOnce({ ok: true, value: { archivedSessionIds: [], retainedDirectories: ['/kept'] } })
+    await expect(controller.deleteSession(sid('session'), { stopActivity: true })).resolves.toEqual(['/kept'])
+    mock.remote.workspace.deleteSession.mockResolvedValueOnce(err(active))
+    await expect(controller.deleteSession(sid('session'))).rejects.toMatchObject({
+      name: 'WorkspaceDeleteSessionError', rpcError: { code: 'workspace/session-active' },
+    })
     mock.remote.workspace.unarchiveSession.mockResolvedValueOnce(err(missingSession))
     await expect(controller.unarchiveSession(sid('session')))
       .rejects.toThrow('workspace session unarchive failed: session/not-found: missing session')

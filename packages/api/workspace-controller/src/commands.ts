@@ -1,6 +1,7 @@
 /** Workspace command implementation and stable Remote failure mapping. */
 
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-session-scratch'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
@@ -11,6 +12,7 @@ import {
   WorkspaceArchivedSessionPinError,
   WorkspaceMoveInvalidError,
   WorkspaceOrderInvalidError,
+  WorkspaceSessionDeletionError,
   WorkspaceUnknownSessionError,
 } from '@deepseek-ai/dsh-workspace'
 import { errorMessage } from '@deepseek-ai/dsh-error'
@@ -24,13 +26,17 @@ import type {
   WorkspaceCreateRequest,
   WorkspaceCreateValue,
   WorkspaceDeleteRequest,
+  WorkspaceDeleteSessionRequest,
+  WorkspaceDeleteSessionValue,
   WorkspaceDeleteValue,
+  WorkspaceDescribeSessionDeletionRequest,
   WorkspaceInsertBeforeRequest,
   WorkspaceInsertSessionBeforeRequest,
   WorkspaceOrderValue,
   WorkspacePinSessionRequest,
   WorkspacePinValue,
   WorkspaceRenameRequest,
+  WorkspaceSessionDeletionDescription,
   WorkspaceUnarchiveSessionRequest,
   WorkspaceUnpinSessionRequest,
   WorkspaceValue,
@@ -172,20 +178,54 @@ export class WorkspaceCommands {
         request.stopActivity === true ? { stopActivity: true } : {},
       )
     } catch (error) {
-      if (error instanceof WorkspaceUnknownSessionError) {
-        throw new RemoteError('session/not-found', error.message, { sessionId: request.sessionId }, { cause: error })
-      }
-      if (error instanceof WorkspaceActiveSessionError) {
-        throw new RemoteError(
-          'workspace/session-active',
-          error.message,
-          { sessionId: request.sessionId, activity: error.activity },
-          { cause: error },
-        )
-      }
-      throw error
+      throw sessionFailure(request.sessionId, error)
     }
     return { archivedSessionIds: [...this.ctx.workspaceRegistry.archivedSessionIds] }
+  }
+
+  /**
+   * Describe what deleting one Session would remove, for the confirmation shown before it.
+   * @param request - Session identity.
+   * @param signal - cancellation of the scratch directory walk.
+   * @returns whether deletion is supported, and the descendants and scratch files it would remove.
+   */
+  async describeSessionDeletion(
+    request: WorkspaceDescribeSessionDeletionRequest, signal: AbortSignal,
+  ): Promise<WorkspaceSessionDeletionDescription> {
+    let sessionIds: readonly SessionId[] | undefined
+    try {
+      sessionIds = await this.ctx.workspaceRegistry.sessionsToDelete(request.sessionId)
+    } catch (error) {
+      throw sessionFailure(request.sessionId, error)
+    }
+    if (sessionIds === undefined) return { supported: false, descendants: 0, scratchFiles: 0, scratchBytes: 0 }
+    const usage = await this.ctx.get('sessionScratch')?.measure(sessionIds, signal)
+    return {
+      supported: true,
+      descendants: sessionIds.length - 1,
+      scratchFiles: usage?.files ?? 0,
+      scratchBytes: usage?.bytes ?? 0,
+    }
+  }
+
+  /**
+   * Permanently delete one Session, its subagent and side conversations, and
+   * the resources the registry's providers own for them. Workspace directories
+   * are never touched. Without `stopActivity` a Session with running work is
+   * refused as `workspace/session-active`.
+   * @param request - Session identity and whether to stop its work.
+   * @returns the complete resulting archive set and the directories that were kept.
+   */
+  async deleteSession(request: WorkspaceDeleteSessionRequest): Promise<WorkspaceDeleteSessionValue> {
+    try {
+      const { retainedDirectories } = await this.ctx.workspaceRegistry.deleteSession(
+        request.sessionId,
+        request.stopActivity === true ? { stopActivity: true } : {},
+      )
+      return { archivedSessionIds: [...this.ctx.workspaceRegistry.archivedSessionIds], retainedDirectories }
+    } catch (error) {
+      throw sessionFailure(request.sessionId, error)
+    }
   }
 
   /**
@@ -227,7 +267,11 @@ export class WorkspaceCommands {
    * @returns the complete resulting archive set.
    */
   async unarchiveSession(request: WorkspaceUnarchiveSessionRequest): Promise<WorkspaceArchiveValue> {
-    await this.ctx.workspaceRegistry.unarchiveSession(request.sessionId)
+    try {
+      await this.ctx.workspaceRegistry.unarchiveSession(request.sessionId)
+    } catch (error) {
+      throw sessionFailure(request.sessionId, error)
+    }
     return { archivedSessionIds: [...this.ctx.workspaceRegistry.archivedSessionIds] }
   }
 
@@ -274,6 +318,20 @@ export class WorkspaceCommands {
     this.operationTail = result.then(() => undefined, () => undefined)
     return result
   }
+}
+
+/** The stable Remote failure of a refused Session archive, unarchive, or deletion; any other error passes through. */
+function sessionFailure(sessionId: SessionId, error: unknown): unknown {
+  if (error instanceof WorkspaceUnknownSessionError) {
+    return new RemoteError('session/not-found', error.message, { sessionId }, { cause: error })
+  }
+  if (error instanceof WorkspaceActiveSessionError) {
+    return new RemoteError('workspace/session-active', error.message, { sessionId, activity: error.activity }, { cause: error })
+  }
+  if (error instanceof WorkspaceSessionDeletionError) {
+    return new RemoteError('workspace/session-deletion-refused', error.message, { sessionId, reason: error.reason }, { cause: error })
+  }
+  return error
 }
 
 function workspaceNotFound(workspaceId: WorkspaceId): RemoteError<'workspace/not-found'> {

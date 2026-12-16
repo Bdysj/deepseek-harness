@@ -6,7 +6,7 @@
 
 import { memo, useMemo, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { IconDatabaseOutlineRegular, IconGaugeOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { IconGaugeOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { UseProjection } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { InjectFace, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: merges the sessionStats key into SessionProjectionMap for useProjection.
@@ -18,6 +18,8 @@ import { formatTokensPerSecond } from './message-chrome.ts'
 import { assistantStepReading } from '../contract/turn-metrics.ts'
 import { formatCacheHitPercent, formatExactTokens, formatTokens } from './token-format.ts'
 import { useStatDialog } from './stat-dialog.ts'
+import { DeepshitTokenDockIcon, DeepshitTokenStage, tokenEvolutionTier } from './DeepshitTokenMeter.tsx'
+import meterCss from './DeepshitTokenMeter.module.css'
 import css from './StatsPills.module.css'
 import dialogCss from './stat-dialog.module.css'
 
@@ -198,9 +200,10 @@ function PlainPill({ stat, icon, label, text }: PillContent) {
  * state; useStatDialog closes it on Escape or an outside pointerdown or click,
  * so at most one dialog is open across the dock.
  */
-function DialogPill({ stat, icon, label, text, title, titleValue, children }: PillContent & {
+function DialogPill({ stat, icon, label, text, title, titleValue, footerAccent, children }: PillContent & {
   title: string
   titleValue?: string
+  footerAccent?: ReactNode
   children: ReactNode
 }) {
   const { open, setOpen, rootRef, panelRef, anchorName } = useStatDialog()
@@ -218,6 +221,7 @@ function DialogPill({ stat, icon, label, text, title, titleValue, children }: Pi
         >
           {icon}
           <span className={css.label}>{label}</span>
+          {footerAccent}
         </button>
       </Tooltip>
       {open && createPortal(
@@ -302,21 +306,33 @@ export const UsagePill = memo(function UsagePill({ useProjection, usePerformance
   if (usage === undefined || (billedInputTokens(usage) === 0 && usage.outputTokens === 0)) return null
   const cacheHit = cacheHitPercent(usage)
   const cacheHitText = cacheHit !== null ? t('stats.cacheHit', { percent: cacheHit }) : null
-  const icon = <IconDatabaseOutlineRegular />
+  // Same aggregate as the Turn pill's totalTokens: every prompt-side billing bucket plus output.
+  const total = billedInputTokens(usage) + usage.outputTokens
+  const tier = tokenEvolutionTier(total)
+  const icon = <DeepshitTokenDockIcon totalTokens={total} />
   if (mode === 'compact') {
     return cacheHitText === null ? null : <PlainPill stat="usage" icon={icon} {...reading(cacheHitText, null)} />
   }
-  // Same aggregate as the Turn pill's totalTokens: every prompt-side billing bucket plus output.
-  const total = billedInputTokens(usage) + usage.outputTokens
   const totalText = t('message.turnUsage.count', { count: formatTokens(total, t) })
+  const usageTitle = t('stats.dialog.usageTitle')
+  const isZh = /[\u4e00-\u9fff]/.test(usageTitle)
+  const progressAccent = (
+    <span
+      className={meterCss.dockProgress}
+      style={{ width: `calc(${tier.progressPct.toFixed(1)}% - 12px)`, background: tier.barBackground }}
+      aria-hidden="true"
+    />
+  )
   return (
     <DialogPill
       stat="usage"
       icon={icon}
       {...reading(totalText, cacheHitText)}
-      title={t('stats.dialog.usageTitle')}
+      title={usageTitle}
       titleValue={exactCount(total, t)}
+      footerAccent={progressAccent}
     >
+      <DeepshitTokenStage totalTokens={total} isZh={isZh} />
       {/* jscpd:ignore-start -- the session-total bucket rows deliberately mirror
           TurnUsagePanel's per-turn dl: same skin, different data contract (the
           buckets are always present here; per-turn fields are optional). A
