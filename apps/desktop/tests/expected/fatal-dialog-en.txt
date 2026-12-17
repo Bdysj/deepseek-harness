@@ -1,4 +1,4 @@
-Deepshit Harness is unavailable
+DeepShit Harness is unavailable
 The application could not start or stopped unexpectedly.
 Desktop Host failed
 Plugin initialization failed

@@ -1,6 +1,6 @@
 {
-  "name": "Deepshit Harness",
-  "short_name": "deepshit",
+  "name": "DeepShit Harness",
+  "short_name": "DeepShit",
   "description": "An unofficial fork of DeepSeek Harness.",
   "start_url": "./",
   "scope": "./",

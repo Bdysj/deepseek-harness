@@ -290,7 +290,7 @@ describe('SidebarRoot shell', () => {
         options?.fallback ?? null) as SidebarRootComponentProps['renderSlot']}
     />)
 
-    expect(screen.getByText('Deepshit Harness')).toBeTruthy()
+    expect(screen.getByText('DeepShit Harness')).toBeTruthy()
     expect(screen.getByText('1.2.3-rc.4-0123456')).toBeTruthy()
     expect(container.querySelector('svg')).not.toBeNull()
   })
@@ -315,7 +315,7 @@ describe('SidebarRoot shell', () => {
         options?.fallback ?? null) as SidebarRootComponentProps['renderSlot']}
     />)
 
-    expect(screen.getByText('Deepshit Harness')).toBeTruthy()
+    expect(screen.getByText('DeepShit Harness')).toBeTruthy()
     expect(screen.getByText(expected)).toBeTruthy()
   })
 
@@ -346,11 +346,11 @@ describe('SidebarRoot shell', () => {
     vi.useFakeTimers()
 
     const copiedToasts = () => screen.queryAllByRole('alert').map(toast => toast.textContent)
-    await act(async () => { fireEvent.click(screen.getByText('Deepshit Harness')) })
+    await act(async () => { fireEvent.click(screen.getByText('DeepShit Harness')) })
     expect(writeText).toHaveBeenLastCalledWith('1.2.3-abcdef0')
     expect(copiedToasts()).toEqual(['Version copied'])
     // The brand itself keeps its title and version.
-    expect(screen.getByText('Deepshit Harness')).toBeTruthy()
+    expect(screen.getByText('DeepShit Harness')).toBeTruthy()
     expect(screen.getByText('1.2.3-abcdef0')).toBeTruthy()
     act(() => { vi.advanceTimersByTime(4000) })
     expect(copiedToasts()).toEqual([])
@@ -362,7 +362,7 @@ describe('SidebarRoot shell', () => {
     // The fallback mark copies too, and its click still reaches document.
     const documentClick = vi.fn()
     document.addEventListener('click', documentClick)
-    const mark = screen.getByText('Deepshit Harness').closest('[aria-hidden]')!.querySelector('svg')!
+    const mark = screen.getByText('DeepShit Harness').closest('[aria-hidden]')!.querySelector('svg')!
     await act(async () => { fireEvent.click(mark) })
     document.removeEventListener('click', documentClick)
     expect(documentClick).toHaveBeenCalledOnce()
@@ -407,7 +407,7 @@ describe('SidebarRoot shell', () => {
     />)
 
     await act(async () => { fireEvent.click(screen.getByTestId('animated-brand-mark')) })
-    await act(async () => { fireEvent.click(screen.getByText('Deepshit Harness')) })
+    await act(async () => { fireEvent.click(screen.getByText('DeepShit Harness')) })
     await act(async () => { fireEvent.click(screen.getByText('1.2.3-abcdef0')) })
     expect(playAnimation).toHaveBeenCalledTimes(3)
     expect(writeText).not.toHaveBeenCalled()
@@ -431,7 +431,7 @@ describe('SidebarRoot shell', () => {
         options?.fallback ?? null) as SidebarRootComponentProps['renderSlot']}
     />)
 
-    expect(screen.getByText('Deepshit Harness')).toBeTruthy()
+    expect(screen.getByText('DeepShit Harness')).toBeTruthy()
   })
 
   it('hands the region its wide flag and clamps expandSidebar to the collapsed state', () => {

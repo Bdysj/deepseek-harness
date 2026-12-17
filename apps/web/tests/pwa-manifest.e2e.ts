@@ -13,15 +13,15 @@ it('ships install metadata with the built web application', async () => {
   expect(index).toContain('<link rel="manifest" href="./manifest.webmanifest" />')
   expect(index).toContain('<link rel="apple-touch-icon" href="./apple-touch-icon.png" />')
   expect(index).toContain('<meta name="mobile-web-app-capable" content="yes" />')
-  expect(index).toContain('<meta name="apple-mobile-web-app-title" content="deepshit" />')
+  expect(index).toContain('<meta name="apple-mobile-web-app-title" content="DeepShit" />')
   // ThemePresenter owns the live theme color; the manifest covers browser chrome before it runs.
   expect(index).not.toContain('<meta name="theme-color"')
 
   const manifest: unknown = JSON.parse(await readFile(join(DIST_ROOT, 'manifest.webmanifest'), 'utf8'))
   // Without an explicit id, each mount uses its resolved start_url as its identity.
   expect(manifest).toEqual({
-    name: 'Deepshit Harness',
-    short_name: 'deepshit',
+    name: 'DeepShit Harness',
+    short_name: 'DeepShit',
     description: 'An unofficial fork of DeepSeek Harness.',
     start_url: './',
     scope: './',

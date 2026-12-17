@@ -10,7 +10,11 @@ import { attachPixelWhale, type PixelWhaleHandle } from './renderer.ts'
 import css from './PixelWhale.module.css'
 
 /** Interactive descendants whose clicks belong to the control, not to blank home space. */
-const CONTROLS = 'button, a, input, textarea, select, label, [contenteditable], [role="button"], [role="dialog"], [role="menu"], [role="listbox"], [data-composer-card]'
+const CONTROLS = [
+  'button', 'a', 'input', 'textarea', 'select', 'label', '[contenteditable]',
+  '[role="button"]', '[role="dialog"]', '[role="menu"]', '[role="listbox"]',
+  '[data-composer-card]', '[data-brand-animation]',
+].join(', ')
 
 /** Frame owner state, the theme standard prop, and the wrapped content. */
 export type PixelWhaleProps = HeroFrameOwnerProps & Pick<GlobalStandardProps, 'useTheme'> & { children: ReactNode }

@@ -11,11 +11,8 @@ import type {} from '@deepseek-ai/dsh-token-meter/client'
 import { Tooltip, useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ComposerBarProps } from '../contract/slots.ts'
 import { contextOccupancy } from '../context-occupancy.ts'
+import { DeepshitContextDockIcon, DeepshitContextTankStage } from './DeepshitContextTank.tsx'
 import css from './ContextMeter.module.css'
-
-/** Ring geometry: 14px viewBox, 2px stroke. */
-const RADIUS = 5.5
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS
 
 /**
  * Marker the localized occupancy sentence is split on, so the panel headline
@@ -78,6 +75,7 @@ export function ContextMeter({ useProjection, t, Portal }: ContextMeterProps) {
   if (context === null) return null
   const percent = context.percent
   const reading = `${percent}%`
+  const ariaLabel = t('context.aria', { percent: reading })
   const [headBefore = '', headAfter = ''] = t('context.aria', { percent: READING_SLOT })
     .split(READING_SLOT)
     .map(part => part.trim())
@@ -100,22 +98,13 @@ export function ContextMeter({ useProjection, t, Portal }: ContextMeterProps) {
         <button
           type="button"
           className={css.trigger}
-          aria-label={t('context.aria', { percent: reading })}
+          data-danger={percent >= 90 ? 'true' : undefined}
+          aria-label={ariaLabel}
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => { setOpen(!open) }}
         >
-          <svg viewBox="0 0 14 14" width="14" height="14" aria-hidden>
-            <circle className={css.track} cx="7" cy="7" r={RADIUS} />
-            <circle
-              className={css.fill}
-              cx="7"
-              cy="7"
-              r={RADIUS}
-              strokeDasharray={`${CIRCUMFERENCE * percent / 100} ${CIRCUMFERENCE}`}
-              transform="rotate(-90 7 7)"
-            />
-          </svg>
+          <DeepshitContextDockIcon percent={percent} />
           <span>{reading}</span>
         </button>
       </Tooltip>
@@ -140,15 +129,21 @@ export function ContextMeter({ useProjection, t, Portal }: ContextMeterProps) {
               {`~${formatTokens(context.usedTokens, t)} / ${formatTokens(context.contextWindow, t)}`}
             </span>
           </div>
-          <div className={css.bar}>
-            {segments.map(segment => (
-              <div
-                key={segment.key}
-                className={segment.color === undefined ? css.segment : `${css.segment} ${segment.color}`}
-                style={{ width: `${segment.width}%` }}
-              />
-            ))}
-          </div>
+          <DeepshitContextTankStage
+            percent={percent}
+            t={t}
+            bar={(
+              <div className={css.bar}>
+                {segments.map(segment => (
+                  <div
+                    key={segment.key}
+                    className={segment.color === undefined ? css.segment : `${css.segment} ${segment.color}`}
+                    style={{ width: `${segment.width}%` }}
+                  />
+                ))}
+              </div>
+            )}
+          />
           {breakdown !== undefined && (
             <dl className={css.rows}>
               {ROWS.map(row => (

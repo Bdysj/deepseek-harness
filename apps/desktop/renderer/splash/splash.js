@@ -8,7 +8,7 @@
   const tagline = params.get('tagline') || 'Shit everything you want'
   const taglineEl = document.querySelector('.tagline')
   if (taglineEl) taglineEl.textContent = tagline
-  document.title = `Deepshit · ${tagline}`
+  document.title = `DeepShit Harness · ${tagline}`
 
   let settled = false
   const dismiss = () => {

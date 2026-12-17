@@ -4,7 +4,42 @@
 export const NS = 'chat'
 
 /** Simplified Chinese dictionary and key-set source of truth. */
+const tokenEvolutionEn = {
+  'stats.evolution.1.name': 'Lv.1 Sprout Baby',
+  'stats.evolution.2.name': 'Lv.2 Coffee Grinder',
+  'stats.evolution.3.name': 'Lv.3 Bling Gold',
+  'stats.evolution.4.name': 'Lv.4 Super Saiyan',
+  'stats.evolution.5.name': 'Lv.5 Cosmic Emperor',
+  'stats.evolution.1.description': 'Freshly hatched baby poop — spend freely!',
+  'stats.evolution.2.description': 'Headband on, coffee ready — million-token grind!',
+  'stats.evolution.3.description': 'Shades on, gold chain dripping — 10M+ VIP!',
+  'stats.evolution.4.description': '50M+ power surge — golden aura & lightning!',
+  'stats.evolution.5.description': '100M+ ascended emperor of the cosmos!',
+  'stats.evolution.1.next': 'Worker 1M',
+  'stats.evolution.2.next': 'Bling Gold 10M',
+  'stats.evolution.3.next': 'Super Saiyan 50M',
+  'stats.evolution.4.next': 'Cosmic God 100M',
+  'stats.evolution.remaining': '{count} to {name}',
+  'stats.evolution.ascended': 'Ascended · {count} tok ∞',
+}
+
 export const zh = {
+  'stats.evolution.1.name': 'Lv.1 嫩芽蛋坨',
+  'stats.evolution.2.name': 'Lv.2 摸鱼打工人坨',
+  'stats.evolution.3.name': 'Lv.3 暴发户金坨',
+  'stats.evolution.4.name': 'Lv.4 超赛雷电坨',
+  'stats.evolution.5.name': 'Lv.5 亿级宇宙屎神',
+  'stats.evolution.1.description': '刚破壳蹦跶的小萌坨，随便挥霍！',
+  'stats.evolution.2.description': '绑头带端咖啡，百万 Token 肝起来了！',
+  'stats.evolution.3.description': '戴墨镜挂金链，千万大户含金量拉满！',
+  'stats.evolution.4.description': '半亿算力燃烧！金焰暴走、闪电缠身！',
+  'stats.evolution.5.description': '突破 100M 登基封神！披风环绕宇宙！',
+  'stats.evolution.1.next': '打工人坨 1M',
+  'stats.evolution.2.next': '暴发户金坨 10M',
+  'stats.evolution.3.next': '超赛雷电坨 50M',
+  'stats.evolution.4.next': '宇宙屎神 100M',
+  'stats.evolution.remaining': '距「{name}」还差 {count}',
+  'stats.evolution.ascended': '宇宙封神 · 累计 {count} tok ∞',
   'message.stepProcess.thinking': '正在分析请求',
   'message.stepProcess.thinkingNext': '{title}，正在思考下一步',
   'message.stepProcess.read': '正在读取文件',
@@ -234,6 +269,7 @@ export type ChatKey = keyof typeof zh
 
 /** English dictionary, checked against the Chinese key set. */
 export const en = {
+  ...tokenEvolutionEn,
   'message.stepProcess.thinking': 'Analyzing the request',
   'message.stepProcess.thinkingNext': '{title}, thinking about the next step',
   'message.stepProcess.read': 'Reading files',
@@ -460,6 +496,7 @@ export const en = {
 
 /** Japanese copy, checked against the English keys. */
 export const ja = {
+  ...tokenEvolutionEn,
   'message.stepProcess.thinking': 'リクエストを分析中',
   'message.stepProcess.thinkingNext': '{title}、次のステップを検討中',
   'message.stepProcess.read': 'ファイルを読み取り中',
@@ -686,6 +723,7 @@ export const ja = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
+  ...tokenEvolutionEn,
   'message.stepProcess.thinking': 'Analizando la solicitud',
   'message.stepProcess.thinkingNext': '{title}, pensando en el siguiente paso',
   'message.stepProcess.read': 'Leyendo archivos',
@@ -912,6 +950,7 @@ export const es = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
+  ...tokenEvolutionEn,
   'message.stepProcess.thinking': 'Analyser la demande',
   'message.stepProcess.thinkingNext': "{title}, réflexion sur l'étape suivante",
   'message.stepProcess.read': 'Lecture de fichiers',
@@ -1138,6 +1177,7 @@ export const fr = {
 
 /** German dictionary, checked against the English keys. */
 export const de = {
+  ...tokenEvolutionEn,
   'message.stepProcess.thinking': 'Analyse der Anfrage',
   'message.stepProcess.thinkingNext': '{title}, Überlegung zum nächsten Schritt',
   'message.stepProcess.read': 'Dateien lesen',
@@ -1364,6 +1404,7 @@ export const de = {
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
+  ...tokenEvolutionEn,
   'message.stepProcess.thinking': 'Анализ запроса',
   'message.stepProcess.thinkingNext': '{title}, обдумывание следующего шага',
   'message.stepProcess.read': 'Чтение файлов',
@@ -1590,6 +1631,7 @@ export const ru = {
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
+  ...tokenEvolutionEn,
   'message.stepProcess.thinking': 'Analisando a solicitação',
   'message.stepProcess.thinkingNext': '{title}, pensando no próximo passo',
   'message.stepProcess.read': 'Lendo arquivos',

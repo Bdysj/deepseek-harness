@@ -115,12 +115,12 @@ const HERO_SWIM_DOWN_PATH =
  * @param props.hovering - driven by the hitbox parent's pointer state.
  * @returns the fish svg element.
  */
-function HeroFish({ hovering }: { hovering: boolean }) {
+function HeroFish({ hovering, size }: { hovering: boolean; size: number }) {
   return (
     <svg
       className={css.fish}
-      width={34}
-      height={(34 * FISH_LOGO_VIEWBOX.height) / FISH_LOGO_VIEWBOX.width}
+      width={size}
+      height={(size * FISH_LOGO_VIEWBOX.height) / FISH_LOGO_VIEWBOX.width}
       viewBox={`0 0 ${FISH_LOGO_VIEWBOX.width} ${FISH_LOGO_VIEWBOX.height}`}
       fill="none"
       aria-hidden="true"
@@ -149,6 +149,8 @@ function HeroFish({ hovering }: { hovering: boolean }) {
  */
 export function HeroShell({ t, renderSlot, headline, standalone = false, children }: HeroShellProps) {
   const [hovering, setHovering] = useState(false)
+  const brandedHome = headline === undefined
+  const size = brandedHome ? 116 : 34
   let title: ReactNode
   if (headline !== undefined) {
     title = <span>{headline}</span>
@@ -160,10 +162,9 @@ export function HeroShell({ t, renderSlot, headline, standalone = false, childre
   return (
     <div className={css.root}>
       <div className={css.stack}>
-        <div className={css.headline}>
-          {/* figma 34:10412: fish 34×25 leading the headline, gap 10. */}
+        <div className={brandedHome ? `${css.headline} ${css.brandedHome}` : css.headline} data-hero-brand="">
           <span
-            className={css.fishHitbox}
+            className={brandedHome ? `${css.fishHitbox} ${css.heroMarkFloat}` : css.fishHitbox}
             onPointerEnter={(event) => {
               if (event.pointerType !== 'touch'
                 && window.matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) {
@@ -172,8 +173,8 @@ export function HeroShell({ t, renderSlot, headline, standalone = false, childre
             }}
             onPointerLeave={() => { setHovering(false) }}
           >
-            {renderSlot('conversation.hero.brand.mark', { size: 34 }, {
-              fallback: <HeroFish hovering={hovering} />,
+            {renderSlot('conversation.hero.brand.mark', { size }, {
+              fallback: <HeroFish hovering={hovering} size={size} />,
             })}
           </span>
           <span className={css.titleGroup}>

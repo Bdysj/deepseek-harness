@@ -1,0 +1,72 @@
+/* Adopted Deepshit Context Pressure Tank (0% -> 90%+ MAX) dock icon and compact popover stage. */
+
+.dockIcon {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.stageCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  margin: 8px 0 6px;
+  border-radius: var(--dsw-radius-md);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.stageCanvas {
+  display: block;
+  width: 92px;
+  height: 84px;
+  flex: none;
+}
+
+.stageMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.statusTitle {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.statusTitle[data-danger='true'] {
+  color: #ef4444;
+}
+
+.statusDesc {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.barSlot {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.scaleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.maxMark {
+  color: #ef4444;
+  font-weight: 500;
+}

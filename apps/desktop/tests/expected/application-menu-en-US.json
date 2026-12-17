@@ -1,6 +1,6 @@
 [
   {
-    "label": "About Deepshit Harness",
+    "label": "About DeepShit Harness",
     "role": "about"
   },
   {
@@ -32,7 +32,7 @@
   },
   {
     "role": "hide",
-    "label": "Hide Deepshit Harness"
+    "label": "Hide DeepShit Harness"
   },
   {
     "role": "hideOthers",
@@ -47,6 +47,6 @@
   },
   {
     "role": "quit",
-    "label": "Quit Deepshit Harness"
+    "label": "Quit DeepShit Harness"
   }
 ]

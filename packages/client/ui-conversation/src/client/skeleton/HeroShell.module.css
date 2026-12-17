@@ -84,6 +84,32 @@
   justify-content: center;
 }
 
+.brandedHome {
+  flex-direction: column;
+  margin-bottom: 4px;
+}
+
+@keyframes deepshit-hero-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1.5deg);
+  }
+
+  50% {
+    transform: translateY(-5px) rotate(1.5deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .heroMarkFloat {
+    animation: deepshit-hero-float 2.8s ease-in-out infinite;
+  }
+
+  .heroMarkFloat:has([data-playing='true']) {
+    animation: none;
+  }
+}
+
 /* The swim morph's curves poke slightly past the viewBox edges, so clipping
    would slice the tail mid-wag. The hero mark stays in the same primary ink
    as its headline. */
