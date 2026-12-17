@@ -19,16 +19,6 @@ const TARGET_FADE_OVERLAP_DELAY_MS = 150
 const FADE_TICK_MS = 16
 
 const SPLASH_TAGLINE = 'Shit everything you want'
-const splashCopy = {
-  en: { skip: 'Skip', tagline: SPLASH_TAGLINE },
-  'zh-CN': { skip: '跳过', tagline: SPLASH_TAGLINE },
-  ja: { skip: 'スキップ', tagline: SPLASH_TAGLINE },
-  es: { skip: 'Omitir', tagline: SPLASH_TAGLINE },
-  fr: { skip: 'Passer', tagline: SPLASH_TAGLINE },
-  de: { skip: 'Überspringen', tagline: SPLASH_TAGLINE },
-  ru: { skip: 'Пропустить', tagline: SPLASH_TAGLINE },
-  pt: { skip: 'Pular', tagline: SPLASH_TAGLINE },
-} satisfies Record<DesktopLocale['id'], { skip: string; tagline: string }>
 
 export interface DesktopStartupSplash {
   readonly window: BrowserWindow
@@ -168,10 +158,9 @@ export function startDesktopSplash(locale: DesktopLocale['id']): DesktopStartupS
     if (screenReaderEnabled()) return undefined
     const expiresAt = performance.now() + MAX_STARTUP_SPLASH_MS
     const theme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
-    const copy = splashCopy[locale]
     const root = pathToFileURL(`${join(app.getAppPath(), 'renderer', 'splash')}/`)
     const page = new URL('index.html', root)
-    page.search = new URLSearchParams({ theme, locale, ...copy }).toString()
+    page.search = new URLSearchParams({ theme, locale, tagline: SPLASH_TAGLINE }).toString()
     const ready = new URL('#ready', page).href
     const ended = new URL('#ended', page).href
     const dismissed = new URL('#dismiss', page).href
@@ -195,7 +184,7 @@ export function startDesktopSplash(locale: DesktopLocale['id']): DesktopStartupS
       maximizable: false,
       fullscreenable: false,
       backgroundColor: theme === 'dark' ? '#0e172e' : '#f3f6fd',
-      title: `DeepShit Harness · ${copy.tagline}`,
+      title: `DeepShit Harness · ${SPLASH_TAGLINE}`,
       webPreferences: {
         session: isolatedSession,
         sandbox: true,

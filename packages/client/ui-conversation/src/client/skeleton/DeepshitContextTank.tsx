@@ -512,7 +512,7 @@ export const DeepshitContextTankStage = memo(function DeepshitContextTankStage({
           {bar}
           <div className={css.scaleRow} aria-hidden="true">
             <span>0%</span>
-            <span className={css.maxMark}>{isZh ? '90% 爆仓 MAX' : '90% MAX'}</span>
+            <span className={css.maxMark}>100%</span>
           </div>
         </div>
       </div>
