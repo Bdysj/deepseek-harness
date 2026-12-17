@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-16-session-deletion.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-16-session-deletion.md
+/agent-note-deleting-a-session-removes-only-what-it-alone-owns:
+  en: 21d272da45883de7
+  zh: 16c1721de957017b
+/agent-note-deleting-a-session-removes-only-what-it-alone-owns/problem:
+  en: 1be02c6607f59224
+  zh: 0598669b4c35fd80
+/agent-note-deleting-a-session-removes-only-what-it-alone-owns/decision:
+  en: 172e8c8d726c9dcb
+  zh: 0d42c5b8acd01b06
+/agent-note-deleting-a-session-removes-only-what-it-alone-owns/alternatives-considered:
+  en: 5f8501341d0ba447
+  zh: bb9a3310bbd7def2
+/agent-note-deleting-a-session-removes-only-what-it-alone-owns/consequences:
+  en: 63efe9d91c4f1c15
+  zh: f014fcf353983ace
+/agent-note-deleting-a-session-removes-only-what-it-alone-owns/testing:
+  en: 1bd13ddcc42714c2
+  zh: 1325c6be3cf85b3b

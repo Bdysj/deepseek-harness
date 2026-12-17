@@ -455,7 +455,7 @@ abstract list(options?: SessionPersistenceListOptions): Promise<readonly Session
 delete(id: SessionId, _options?: SessionPersistenceDeleteOptions): Promise<boolean>
 ```
 
-Types: [SessionId](core.md) · [SessionPersistenceDeleteOptions](session-persistence.md)
+Types: [SessionId](core.md)
 
 Source: [`packages/session/session-persistence/src/index.ts`](../../packages/session/session-persistence/src/index.ts)
 <!-- END GENERATED cordis-surface -->
