@@ -12,7 +12,7 @@ export const SKIP_STARTUP_SPLASH_ARGUMENT = '--dsh-skip-startup-splash'
 const MAX_STARTUP_SPLASH_MS = 8_000
 /** Smooth cross-fade duration after natural video completion. */
 export const SPLASH_FADE_OUT_MS = 1_000
-/** Crisp fade duration when user explicitly skips via button or Escape. */
+/** Short fade duration when playback is dismissed before completion. */
 const SKIP_FADE_OUT_MS = 220
 /** Slight lead before fading the target window in underneath the dissolving splash. */
 const TARGET_FADE_OVERLAP_DELAY_MS = 150
@@ -78,7 +78,7 @@ export function animateWindowOpacity(
 /**
  * Start an isolated, time-bounded splash that plays cleanly before cross-fading into the first window.
  * Call once per process, with the hidden primary window already created.
- * @param locale - cached startup locale used for the Skip control.
+ * @param locale - cached startup locale used for the splash document language.
  * @returns the isolated window, immediate disposer, and smooth handoff hook, if eligible.
  */
 export function startDesktopSplash(locale: DesktopLocale['id']): DesktopStartupSplash | undefined {
@@ -262,7 +262,7 @@ export function startDesktopSplash(locale: DesktopLocale['id']): DesktopStartupS
       }
       pendingReveal = revealTarget
       if (fading) {
-        // Already mid-fade (e.g., user just clicked Skip): reveal target smoothly right away.
+        // Reveal the target immediately if dismissal already started the fade.
         triggerPendingReveal(SKIP_FADE_OUT_MS)
       } else if (playbackEnded) {
         beginFadeOut(SPLASH_FADE_OUT_MS)

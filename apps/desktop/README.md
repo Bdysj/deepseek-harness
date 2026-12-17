@@ -31,7 +31,7 @@ Desktop runs the Harness workspace in a native application. This reference cover
 
 ## Application overview
 
-The unofficial deepshit Harness fork shows a light or dark startup animation on macOS and Windows while Desktop is preparing the first window. Skip or Escape closes it without interrupting startup. The animation does not hold up the welcome or workspace window and is omitted when reduced motion or a screen reader is active. The welcome window uses matching light and dark artwork.
+The unofficial deepshit Harness fork shows a light or dark startup animation on macOS and Windows while Desktop prepares the first window. The animation closes automatically; press Escape to dismiss it sooner without interrupting startup. Desktop omits the animation when reduced motion or a screen reader is active. The welcome window uses matching light and dark artwork.
 
 Desktop reads the effective application theme from the Host startup settings response before showing the welcome or workspace window. Missing or invalid optional theme settings use system appearance; invalid values are logged. Windows workspace backgrounds remain opaque and follow the effective light/dark theme, including runtime changes; custom palettes use the built-in light/dark background approximation. macOS windows use a transparent background with sidebar vibrancy; in fullscreen the sidebar paints the opaque Web fill instead. A click on an inactive macOS workspace window reaches the page, so one click both activates the window and acts, such as switching Sessions from the sidebar.
 

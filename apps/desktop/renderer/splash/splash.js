@@ -19,7 +19,6 @@
   const onEnded = () => {
     if (settled) return
     settled = true
-    document.documentElement.classList.add('is-ending')
     location.hash = 'ended'
   }
 
