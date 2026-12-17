@@ -89,7 +89,8 @@ jobs:
         run: |
           pnpm run package:desktop:mac:arm64:unsigned --build-version "$PACKAGE_VERSION"
           mkdir release
-          cp "apps/desktop/.desktop-build/targets/mac-arm64/unsigned-artifacts/deepseek-harness-$PACKAGE_VERSION-mac-arm64-unsigned.dmg" +            release/Deepshit-Harness-mac-arm64.dmg
+          artifacts=apps/desktop/.desktop-build/targets/mac-arm64/unsigned-artifacts
+          cp "$artifacts/deepseek-harness-$PACKAGE_VERSION-mac-arm64-unsigned.dmg" release/Deepshit-Harness-mac-arm64.dmg
           cd release
           printf '%s\n' "$PACKAGE_VERSION" > desktop-mac-arm64.version
           shasum -a 256 Deepshit-Harness-mac-arm64.dmg > desktop-mac-arm64.sha256
