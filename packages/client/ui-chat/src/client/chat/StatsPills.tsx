@@ -4,6 +4,7 @@ import { memo, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { IconGaugeOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { UseProjection } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionStatsProjection } from '@deepseek-ai/dsh-session-stats/client'
 import type { TokenUsageProjection } from '@deepseek-ai/dsh-token-meter/client'
@@ -219,9 +220,13 @@ export const ActivityPill = memo(function ActivityPill({ useProjection, usePerfo
   )
 })
 
+/** Usage reads the live token goal alongside the shared statistics inputs. */
+export type UsagePillProps = StatPillProps & InjectFace<{ hooks: { tokenGoal: ObservableSnapshot<number> } }>
+
 /** Whole-log token total and cache hit; Compact keeps only the cache hit. */
-export const UsagePill = memo(function UsagePill({ useProjection, usePerformanceUsage, t }: StatPillProps) {
+export const UsagePill = memo(function UsagePill({ useProjection, usePerformanceUsage, useTokenGoal, t }: UsagePillProps) {
   const mode = usePerformanceUsage(value => value)
+  const goal = useTokenGoal(value => value)
   const usage = useProjection('tokenUsage')
   // Gated on actual token activity: a session whose steps all settled without
   // billing (e.g. every request failed) shows no usage pill.
@@ -230,8 +235,8 @@ export const UsagePill = memo(function UsagePill({ useProjection, usePerformance
   const cacheHitText = cacheHit !== null ? t('stats.cacheHit', { percent: cacheHit }) : null
   // Same aggregate as the Turn pill's totalTokens: every prompt-side billing bucket plus output.
   const total = billedInputTokens(usage) + usage.outputTokens
-  const tier = tokenEvolutionTier(total)
-  const icon = <DeepshitTokenDockIcon totalTokens={total} />
+  const tier = tokenEvolutionTier(total, goal)
+  const icon = <DeepshitTokenDockIcon totalTokens={total} tier={tier} />
   if (mode === 'compact') {
     return cacheHitText === null ? null : <PlainPill stat="usage" icon={icon} {...reading(cacheHitText, null)} />
   }
@@ -240,7 +245,7 @@ export const UsagePill = memo(function UsagePill({ useProjection, usePerformance
   const progressAccent = (
     <span
       className={meterCss.dockProgress}
-      style={{ width: `calc(${tier.progressPct.toFixed(1)}% - 12px)`, background: tier.barBackground }}
+      style={{ width: `calc((100% - 12px) * ${tier.progressPct / 100})`, background: tier.barBackground }}
       aria-hidden="true"
     />
   )
@@ -253,7 +258,7 @@ export const UsagePill = memo(function UsagePill({ useProjection, usePerformance
       titleValue={exactCount(total, t)}
       footerAccent={progressAccent}
     >
-      <DeepshitTokenStage totalTokens={total} t={t} />
+      <DeepshitTokenStage totalTokens={total} tier={tier} t={t} />
       {/* jscpd:ignore-start -- the session-total bucket rows deliberately mirror
           TurnUsagePanel's per-turn dl: same skin, different data contract (the
           buckets are always present here; per-turn fields are optional). A

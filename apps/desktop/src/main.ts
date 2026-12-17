@@ -38,12 +38,12 @@ import { installDesktopDirectoryPicker } from './directory-picker.ts'
 import { installMicrophonePermissions } from './microphone-permissions.ts'
 import { DesktopBackendController } from './backend-controller.ts'
 import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState } from './ipc.ts'
-import { readDeviceInfo } from './device-info.ts'
 import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale } from './locale.ts'
 import type { DesktopMessages } from './locale.ts'
 import { applicationIconPngPath, windowsApplicationIconPath } from './app-icons.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
 import { DesktopUpdateCoordinator } from './update-coordinator.ts'
+import { forkReleaseAsset, GithubReleaseCheck } from './github-release.ts'
 import { prepareDesktopUpdateWindow } from './update-window.ts'
 import { DesktopCommandManager } from './command-management.ts'
 import { serveWebDocument, forwardWebRequest, removeLegacyHostCookies } from './web-document.ts'
@@ -774,6 +774,11 @@ async function main(): Promise<void> {
   }
 
   const manifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
+  const forkAsset = app.isPackaged && typeof manifest === 'object' && manifest !== null
+    && 'dshGithubRelease' in manifest && manifest.dshGithubRelease === true
+    ? forkReleaseAsset(process.platform === 'darwin' ? 'mac-arm64' : 'win-x64')
+    : undefined
+  const forkUpdates = forkAsset === undefined ? undefined : new GithubReleaseCheck(app.getVersion(), forkAsset.versionUrl, publishUpdate)
   const defaultChannel = typeof manifest === 'object' && manifest !== null
     && 'dshDesktopUpdateChannel' in manifest && manifest.dshDesktopUpdateChannel === 'develop' ? 'develop' : 'stable'
   const channelSettings = new DesktopUpdateSettings(app.getPath('userData'), defaultChannel)
@@ -866,7 +871,7 @@ async function main(): Promise<void> {
     return state
   }
 
-  const updateSchedule = new DesktopUpdateSchedule(updates, resolveDesktopUpdateScheduleConfig(process.env))
+  const updateSchedule = new DesktopUpdateSchedule(forkUpdates ?? updates, resolveDesktopUpdateScheduleConfig(process.env))
 
   const downloadUpdate = async (version: string, revision = updates.revision): Promise<DesktopUpdateState> => {
     void track('desktop_upgrade_click', {})
@@ -1060,11 +1065,7 @@ async function main(): Promise<void> {
   })
   ipcMain.handle(DESKTOP_IPC.updatesStatus, (event) => {
     assertProductSender(event)
-    return updatePresentation(updates.state)
-  })
-  ipcMain.handle(DESKTOP_IPC.deviceInfo, (event) => {
-    assertProductSender(event)
-    return readDeviceInfo()
+    return updatePresentation(forkUpdates?.state ?? updates.state)
   })
   ipcMain.handle(DESKTOP_IPC.onboardingApiKey, async (event) => {
     assertProductSender(event)
@@ -1145,6 +1146,30 @@ async function main(): Promise<void> {
   let policyAuthenticationQueued = false
   /** Present check results only while their captured channel revision remains current. */
   const openUpdatePrompt = (manual = false): Promise<void> => {
+    if (forkAsset !== undefined) {
+      promptOperation ??= (async () => {
+        const state = await updateSchedule.check(manual)
+        if (quitting) return
+        if (state.phase === 'error') { await showUpdateFailure(state); return }
+        if (state.phase === 'available' && state.version !== undefined) {
+          const answer = await ordinaryMessageBox({
+            title: locale.messages.updateCheckTitle,
+            message: formatDesktopMessage(locale.messages.updateAvailable, { version: state.version }),
+            detail: locale.messages.forkUpdateDetail,
+            buttons: [locale.messages.updateDownload, locale.messages.updateLater], cancelId: 1, defaultId: 1,
+          })
+          if (answer.response === 0 && !quitting) await shell.openExternal(forkAsset.installerUrl(state.version))
+        } else if (manual) {
+          await ordinaryMessageBox({
+            title: locale.messages.updateCheckTitle,
+            message: locale.messages.updateCurrent,
+            detail: formatDesktopMessage(locale.messages.updateCurrentDetail, { version: app.getVersion() }),
+          })
+        }
+      })().catch((error: unknown) => showUpdateFailure({ phase: 'error', failedOperation: 'check',
+        message: desktopErrorState(error).message })).finally(() => { promptOperation = undefined })
+      return promptOperation
+    }
     if (channelState?.error !== undefined) {
       return showConfigurationError()
     }
@@ -1291,6 +1316,7 @@ async function main(): Promise<void> {
   powerMonitor.on('resume', automaticCheck)
   app.on('will-quit', () => {
     updateSchedule.dispose()
+    forkUpdates?.dispose()
     powerMonitor.off('resume', automaticCheck)
     updates.dispose()
   })
@@ -1819,6 +1845,7 @@ async function main(): Promise<void> {
     if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.hide()
     if (mainWindow !== undefined && !mainWindow.isDestroyed()) mainWindow.hide()
     updateSchedule.dispose()
+    forkUpdates?.dispose()
     updateDialog.dispose()
     mandatoryUI?.dispose()
     void Promise.all([stopOperationReports(), Promise.resolve(mandatoryPolicy?.dispose()).then(() => policyAuth?.dispose()),

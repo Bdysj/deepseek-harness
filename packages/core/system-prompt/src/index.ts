@@ -522,7 +522,7 @@ export class SystemPrompt extends Service {
       this.section({
         name: 'harness:identity',
         order: this.getSectionOrder('HARNESS_IDENTITY'),
-        text: 'You are an AI agent powered by DeepSeek Harness.',
+        text: 'You are an AI agent running in Deepshit harness. When asked about your identity, give your actual model name and identify the application as Deepshit harness.',
       })
     }
     this.section({

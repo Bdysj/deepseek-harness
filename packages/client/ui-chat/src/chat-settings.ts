@@ -64,6 +64,15 @@ export type PerformanceUsageMode = typeof PERFORMANCE_USAGE_MODES[number]
 /** Preserve detailed accounting for users without an explicit preference. */
 export const DEFAULT_PERFORMANCE_USAGE: PerformanceUsageMode = 'detailed'
 
+/** Largest whole-token goal that can be represented exactly. */
+export const TOKEN_GOAL_MAX = Number.MAX_SAFE_INTEGER
+
+/** Leave one whole token between each of the five levels. */
+export const TOKEN_GOAL_MIN = 4
+
+/** Preserve the original milestones when no token goal has been saved. */
+export const DEFAULT_TOKEN_GOAL = 100_000_000
+
 /** Destinations for ordinary clicks on Chat HTTP(S) links. */
 export type LinkOpening = 'sidebar' | 'new-tab'
 
@@ -80,6 +89,8 @@ export interface ChatSettings {
   foldedReplies?: FoldedReplies
   /** Detail level for composer statistics and completed-Turn usage. */
   performanceUsage: PerformanceUsageMode
+  /** Cumulative Session tokens required to reach the final mascot level. */
+  tokenGoal?: number
   /** Default destination for Chat HTTP(S) links. */
   linkOpening: LinkOpening
 }
@@ -90,6 +101,7 @@ export const ChatSettingsFields = {
   [FOLDED_REPLIES_FIELD]: z.union([...FOLDED_REPLIES]).default(DEFAULT_FOLDED_REPLIES),
   linkOpening: z.union(['sidebar', 'new-tab']).default(DEFAULT_LINK_OPENING),
   performanceUsage: z.union([...PERFORMANCE_USAGE_MODES]).default(DEFAULT_PERFORMANCE_USAGE),
+  tokenGoal: z.number().step(1).min(TOKEN_GOAL_MIN).max(TOKEN_GOAL_MAX).default(DEFAULT_TOKEN_GOAL),
   // Missing and unrecognized modes defer to the client's default.
   [TRANSCRIPT_VIEW_FIELD]: z.union([...TRANSCRIPT_VIEW_SETTING_VALUES]).loose(),
 }

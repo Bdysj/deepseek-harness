@@ -17,6 +17,42 @@ import { openSettings, connectFreshWorkspaceZh, saveFailureShot, ZH_BROWSER_LOCA
 
 const EXPECTED = fileURLToPath(new URL('./expected/deepseek-messages-settings/', import.meta.url))
 
+it.skipIf(webSnapshotMode() === 'record')('removes the only DeepSeek settings card and preserves the API route on a new Host', async () => {
+  const scaffold = await launchWebScaffold({ deepSeekMissingCredential: true })
+  let browser: Browser | undefined
+  let second: WebScaffold | undefined
+  try {
+    browser = await chromium.launch()
+    const page = await browser.newPage({ locale: ZH_BROWSER_LOCALE })
+    await page.goto(scaffold.authenticatedUrl)
+    await page.getByRole('dialog', { name: '开始使用', exact: true }).getByRole('button', { name: '添加 API Key', exact: true }).click()
+    await page.getByRole('dialog', { name: '添加一个 API Key 开始使用' }).getByRole('button', { name: '稍后配置' }).click()
+    await openSettings(page, 'zh')
+    const settings = page.getByRole('dialog', { name: '设置', exact: true })
+    await settings.getByRole('button', { name: '模型', exact: true }).click()
+    const deleteLabel = '删除 DeepSeek API (deepseek-official)'
+    await settings.getByRole('button', { name: deleteLabel, exact: true }).click()
+    const confirmation = page.getByRole('dialog', { name: `${deleteLabel}？`, exact: true })
+    await confirmation.getByRole('button', { name: deleteLabel, exact: true }).click()
+    await settings.getByText('DeepSeek API', { exact: true }).waitFor({ state: 'detached' })
+    const patchPath = join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml')
+    expect(await readFile(patchPath, 'utf8')).toContain('showInModels: false')
+    second = await launchWebScaffold({ deepSeekMissingCredential: true, harnessHome: scaffold.harnessHome })
+    const restarted = await browser.newPage({ locale: ZH_BROWSER_LOCALE })
+    await restarted.goto(second.authenticatedUrl)
+    await openSettings(restarted, 'zh')
+    const restartedSettings = restarted.getByRole('dialog', { name: '设置', exact: true })
+    await restartedSettings.getByRole('button', { name: '模型', exact: true }).click()
+    await restartedSettings.getByRole('button', { name: '添加模型提供商' }).waitFor()
+    expect(await restartedSettings.getByText('DeepSeek API', { exact: true }).count()).toBe(0)
+    expect(second.ctx.llm.listProviders()).toContainEqual({ id: 'deepseek-official', name: 'DeepSeek API' })
+  } finally {
+    try { await browser?.close() } finally {
+      try { await second?.close() } finally { await scaffold.close() }
+    }
+  }
+}, 120_000)
+
 it.skipIf(webSnapshotMode() === 'record').each(['deepseek-official', 'google', 'openai', 'acme-gateway'])(
   'clears the saved %s key and sends the next request with environment authentication', async (provider) => {
     const messages = provider === 'deepseek-official'

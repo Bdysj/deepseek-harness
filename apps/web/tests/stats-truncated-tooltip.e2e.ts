@@ -6,7 +6,7 @@ import { createSystemMessage } from '@deepseek-ai/dsh-llm'
 import { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import { launchWebScaffold, seedSession, watchConsole, webSnapshotMode, type WebScaffold } from './scaffold.ts'
-import { newEnglishPage, saveFailureShot } from './support.ts'
+import { newEnglishPage, openSettings, saveFailureShot } from './support.ts'
 
 const SEED_ID = 'stats-truncated-tooltip-web-e2e'
 const USAGE_READING = '5.8M tok · Cache hit 98%'
@@ -106,6 +106,27 @@ describe('web e2e: truncated composer statistics', () => {
       .not.toBe(startingFrame)
     expect(await dialog.getByText('5,680,000 tok', { exact: true }).isVisible()).toBe(true)
     expect(await tooltip.count()).toBe(0)
+  }, 60_000)
+
+  it('switches the usage artwork and stage after saving a lower full-level goal', async () => {
+    await page.setViewportSize({ width: 1000, height: 820 })
+    await page.keyboard.press('Escape')
+    await openSettings(page, 'en')
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+    const goal = settings.getByRole('spinbutton', { name: 'Full-level token goal' })
+    await expect.poll(() => goal.inputValue()).toBe('100000000')
+    await goal.fill('15000000')
+    const save = settings.getByRole('button', { name: 'Save', exact: true })
+    await save.click()
+    await expect.poll(() => save.isDisabled()).toBe(true)
+    await page.keyboard.press('Escape')
+    await settings.waitFor({ state: 'hidden' })
+    const usagePill = page.getByRole('button', { name: USAGE_READING, exact: true })
+    await usagePill.locator('[data-deepshit-token-icon="3"]').waitFor()
+    await usagePill.click()
+    const dialog = page.getByRole('dialog', { name: 'Token usage' })
+    await dialog.getByText('1,700,000 to Lv.4 Super Saiyan (7,500,000 tok)', { exact: true }).waitFor()
+    expect(await dialog.locator('[data-deepshit-token-stage="3"]').count()).toBe(1)
   }, 60_000)
 
   it('stayed clean', () => {

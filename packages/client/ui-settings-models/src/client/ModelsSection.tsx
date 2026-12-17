@@ -31,7 +31,7 @@ import type { LlmNativeAuth, SettingsNamespaceView } from '@deepseek-ai/dsh-api-
 // Type-only: pulls this package's SlotMap merge (the two Models child slots).
 import type {} from './slot-contract.ts'
 import { CustomProviderCard } from './CustomProviderCard.tsx'
-import { deriveKeyRef, PI_AI_ADAPTER_NS, PI_AI_PROFILE_PATH, protocolChoices, providerUsable, reasoningLevelChoices } from './store.ts'
+import { deriveKeyRef, OFFICIAL_PROVIDER, PI_AI_ADAPTER_NS, PI_AI_PROFILE_PATH, protocolChoices, providerUsable, reasoningLevelChoices } from './store.ts'
 import type { ModelsSettingsStore, ProviderRow } from './store.ts'
 import type { ModelsOperations } from './operations.ts'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
@@ -93,6 +93,8 @@ interface EditorTarget extends ProviderIdentity {
   settingsPath: readonly string[]
   /** Writable credential identified under this page's conventional reference. */
   credentialRef?: string
+  /** The built-in card is removed by changing its persistent visibility. */
+  hideBuiltIn?: boolean
   /** The adapter reports this route as one it does not ship (see {@link ProviderEditorProps.declared}). */
   declared?: boolean
   /** The route's catalog endpoint (see {@link ProviderEditorProps.defaultBaseURL}). */
@@ -185,7 +187,7 @@ function DraftProviderEditor({ draft, credentialChecks, schema, operations, t, r
 }
 
 /**
- * Remove one user-added provider and its page-managed credential. Credential
+ * Remove the built-in settings card or a user-added profile. For a user-added profile, credential
  * removal comes first so a second-step failure leaves the provider row visible
  * and the whole operation safely retryable; both unsets are idempotent.
  * The settings removal names the profile rather than rebuilding its whole
@@ -198,7 +200,7 @@ function DraftProviderEditor({ draft, credentialChecks, schema, operations, t, r
 export async function removeProviderProfile(
   operations: ModelsOperations,
   controller: ModelsSettingsStore,
-  target: { settingsNs: string; settingsPath: readonly string[]; credentialRef?: string },
+  target: Pick<EditorTarget, 'settingsNs' | 'settingsPath' | 'credentialRef' | 'hideBuiltIn'>,
 ): Promise<string | undefined> {
   if (target.credentialRef !== undefined) {
     const credential = await operations.removeCredential(target.credentialRef)
@@ -206,7 +208,9 @@ export async function removeProviderProfile(
   }
   const written = await operations.writeSettings(
     target.settingsNs,
-    [{ op: 'unset', path: [...target.settingsPath] }],
+    target.hideBuiltIn === true
+      ? [{ op: 'set', path: ['showInModels'], value: false }]
+      : [{ op: 'unset', path: [...target.settingsPath] }],
     undefined,
   )
   if (written.kind !== 'written') return written.message
@@ -246,8 +250,9 @@ function keyConfiguredOf(row: ProviderRow): boolean {
 }
 
 function targetOf(row: ProviderRow): EditorTarget {
+  const hideBuiltIn = row.entry.provider === OFFICIAL_PROVIDER
   const managedRef = deriveKeyRef(row.entry.provider)
-  const credentialRef = row.apiKeyEnv === managedRef
+  const credentialRef = !hideBuiltIn && row.apiKeyEnv === managedRef
     && row.credential?.configured === true
     && row.credential.writable
     ? managedRef
@@ -257,6 +262,7 @@ function targetOf(row: ProviderRow): EditorTarget {
     displayName: row.entry.displayName,
     settingsNs: row.entry.settingsNs,
     settingsPath: row.entry.settingsPath,
+    ...hideBuiltIn ? { hideBuiltIn } : {},
     ...credentialRef === undefined ? {} : { credentialRef },
     // Only declared routes may expose route-owned fields.
     ...row.entry.declared === true ? { declared: true } : {},
@@ -401,9 +407,10 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   // One fact decides both first-run postures on this page and the onboarding
   // step: whether the user already has a provider to talk to.
   const anyUsable = state.rows.some(providerUsable)
-  const configured = state.rows.filter(row => row.configured)
-  const configurable = state.rows.filter(row => state.namespaces.has(row.entry.settingsNs))
-  const addable: AddableRow[] = state.rows.flatMap((row) => {
+  const visibleRows = state.rows.filter(row => row.hidden !== true)
+  const configured = visibleRows.filter(row => row.configured)
+  const configurable = visibleRows.filter(row => state.namespaces.has(row.entry.settingsNs))
+  const addable: AddableRow[] = visibleRows.flatMap((row) => {
     const namespace = state.namespaces.get(row.entry.settingsNs)
     return namespace === undefined || row.configured ? [] : [{ row, namespace }]
   })
@@ -496,11 +503,28 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                 <ModelsGuideLink t={t} />
               </div>
             )
+          const deleteButton = row.removable && (
+            <button
+              type="button"
+              className={styles['dangerButton']}
+              aria-label={providerCopy(t('removeProvider'), target)}
+              disabled={!state.writable || state.status !== 'ready'}
+              onClick={() => {
+                if (controller.store.getSnapshot().status !== 'ready') return
+                setSavedTarget(undefined)
+                setDeleteFailure(undefined)
+                setDeleteTarget(target)
+              }}
+            >
+              {t('remove')}
+            </button>
+          )
           if (needsSetup(row, anyUsable) && !dismissedSetup.has(row.entry.provider)) {
             // First-run posture: the provider exists but has no key — the
             // setup card IS its presence on the page, until the user closes it.
             return (
               <li key={row.entry.provider} className={styles['setupCard']}>
+                {deleteButton && <div className={styles['rowActions']}>{deleteButton}</div>}
                 {error}
                 {renderSlot(
                   'settings.models.provider-card',
@@ -592,24 +616,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                         {t('edit')}
                       </button>
                     )}
-                  {row.removable
-                    ? (
-                      <button
-                        type="button"
-                        className={styles['dangerButton']}
-                        aria-label={providerCopy(t('removeProvider'), target)}
-                        disabled={!state.writable || state.status !== 'ready'}
-                        onClick={() => {
-                          if (controller.store.getSnapshot().status !== 'ready') return
-                          setSavedTarget(undefined)
-                          setDeleteFailure(undefined)
-                          setDeleteTarget(target)
-                        }}
-                      >
-                        {t('remove')}
-                      </button>
-                    )
-                    : null}
+                  {deleteButton}
                 </span>
               </div>
               {error}
@@ -783,9 +790,10 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
         description={deleteTarget === undefined
           ? ''
           : providerCopy(
-            deleteTarget.credentialRef === undefined
-              ? t('deleteDescription')
-              : t('deleteDescriptionWithCredential'),
+            deleteTarget.hideBuiltIn === true ? t('deleteBuiltInDescription')
+              : deleteTarget.credentialRef === undefined
+                ? t('deleteDescription')
+                : t('deleteDescriptionWithCredential'),
             deleteTarget,
           )}
         className={styles['deleteDialog'] as string}

@@ -19,6 +19,9 @@ import type { SettingsSchemaOperations } from './schema-operations.ts'
 /** Row id of the pi-ai adapter, whose `providers` dict holds the pi-ai routes that the page adds and edits. */
 export const PI_AI_ADAPTER_NS = 'llm-pi-ai'
 
+/** Built-in provider whose settings card can be removed independently of its API route. */
+export const OFFICIAL_PROVIDER = 'deepseek-official'
+
 /**
  * Path of a route's profile in the pi-ai adapter's own form. Any route key
  * walks a dict schema to the same profile node, so the path names one that
@@ -114,8 +117,10 @@ export interface ProviderRow {
   entry: ProviderDirectoryEntry
   /** Whether any layer configures this provider (its profile resolves). */
   configured: boolean
-  /** Whether the user layer alone carries the profile (removal restores the base). */
+  /** Whether the row can be removed from the Models page. */
   removable: boolean
+  /** Whether the user removed the built-in settings card. */
+  hidden?: boolean
   /** Namespace of the adapter that serves the route (see {@link adapterNsOf}). */
   adapterNs: string
   /** The credential reference the resolved profile names, when one does. */
@@ -286,6 +291,7 @@ export class ModelsSettingsStore {
     const namespaces = new Map(views.map(view => [view.ns, view]))
     const rows: ProviderRow[] = providers.map((entry) => {
       const namespace = namespaces.get(entry.settingsNs)
+      const official = entry.provider === OFFICIAL_PROVIDER && namespace !== undefined
       const configured = namespace !== undefined
         && (entry.settingsPath.length === 0 || this.schema.getPath(namespace.value, entry.settingsPath) !== undefined)
       const removable = namespace !== undefined
@@ -295,7 +301,8 @@ export class ModelsSettingsStore {
       return {
         entry,
         configured,
-        removable,
+        removable: official || removable,
+        ...(official && this.schema.getPath(namespace.value, ['showInModels']) === false ? { hidden: true } : {}),
         adapterNs: namespace === undefined ? entry.settingsNs : adapterNsOf(namespace, namespaces.get(PI_AI_ADAPTER_NS), this.schema),
         apiKeyEnv: entry.provider === 'deepseek-account' ? undefined : apiKeyEnvOf(namespace, entry.settingsPath, this.schema),
         credential: undefined,
@@ -420,7 +427,8 @@ export function onboardingReadiness(state: ModelsSettingsState): OnboardingReadi
   }
   if (state.rows.some(providerUsable)) return { kind: 'provider-ready' }
   const row = state.rows.find(candidate =>
-    candidate.entry.provider === 'deepseek-official'
+    candidate.entry.provider === OFFICIAL_PROVIDER
+    && candidate.hidden !== true
     && candidate.entry.settingsNs === 'llm-deepseek'
     && candidate.entry.settingsPath.length === 0)
   if (row === undefined) return { kind: 'adapter-absent' }

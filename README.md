@@ -4,6 +4,8 @@ English | [中文](README.zh.md)
 
 **DeepShit Harness** is an unofficial visual fork of DeepSeek Harness. The [fork releases](https://github.com/Bdysj/deepseek-harness/releases) are not published or endorsed by DeepSeek AI. The `@deepseek-ai` commands below refer to upstream packages.
 
+The fork distributes Windows x64 and Apple Silicon installers through its [latest GitHub Release](https://github.com/Bdysj/deepseek-harness/releases/latest). Desktop checks the version file for its platform and opens the matching installer when you choose Download update. Run the installer after the download completes.
+
 Upstream DeepSeek Harness (`dsh`) is an open-source agent harness developed by [DeepSeek AI](https://deepseek.com).
 
 It is built on an **everything-is-a-plugin** architecture and powered by [Cordis](https://github.com/cordiverse/cordis), whose design is described in [_A Programming Paradigm for Spatiotemporal Composability_](https://arxiv.org/abs/2608.25512).

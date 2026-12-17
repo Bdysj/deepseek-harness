@@ -11,7 +11,7 @@
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
-              prefix: 该助手为DeepSeek，由深度求索公司创造。
+              prefix: 你正在通过 Deepshit harness 与用户对话。本次使用的模型是 {{model}}。介绍自己时，请说明实际模型名称和应用名称。
               complete: true
               includeRuntimeContext: false
           - id: optional-working-directory-context

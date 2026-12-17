@@ -24,6 +24,8 @@ export interface Config {
   foldedReplies: Volatile<FoldedReplies>
   /** Performance and usage detail level. */
   performanceUsage: Volatile<PerformanceUsageMode>
+  /** Cumulative Session tokens required to reach the final mascot level. */
+  tokenGoal: Volatile<number>
   /** Default destination for Chat HTTP(S) links. */
   linkOpening: Volatile<LinkOpening>
 }
@@ -34,6 +36,7 @@ export const Config = z.object({
   collapseTiming: ChatSettingsFields.collapseTiming.volatile(),
   foldedReplies: ChatSettingsFields.foldedReplies.volatile(),
   performanceUsage: ChatSettingsFields['performanceUsage'].volatile(),
+  tokenGoal: ChatSettingsFields.tokenGoal.volatile(),
   linkOpening: ChatSettingsFields.linkOpening.volatile(),
 })
 

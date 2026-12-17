@@ -1,0 +1,128 @@
+name: Release Deepshit Desktop
+
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: Release notes
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-desktop-release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    if: github.repository == 'Bdysj/deepseek-harness' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5.0.0
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '26.13.1'
+      - run: pnpm install --frozen-lockfile --filter @deepseek-ai/dsh-desktop
+      - name: Resolve release version
+        id: version
+        env:
+          PACKAGE_VERSION_MODE: build-number
+        run: |
+          version=$(node --input-type=module -e '
+            import { readFileSync } from "node:fs"
+            import { desktopCiVersion } from "./apps/desktop/scripts/desktop-ci-version.mjs"
+            console.log(desktopCiVersion(process.env, JSON.parse(readFileSync("package.json", "utf8")).version))
+          ')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - runner: windows-2025
+            platform: win-x64
+          - runner: macos-15
+            platform: mac-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      PACKAGE_VERSION: ${{ needs.version.outputs.version }}
+      DSH_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5.0.0
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '26.13.1'
+      - uses: actions/setup-dotnet@v5.4.0
+        if: runner.os == 'Windows'
+        with:
+          dotnet-version: '10.0.x'
+      - run: pnpm install --frozen-lockfile
+      - name: Build Windows x64 installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          @('DSH_DESKTOP_APP_ID=com.deepseek.dsh', 'DSH_DESKTOP_AUTO_UPDATE_ENV=production') |
+            Set-Content -LiteralPath apps/desktop/.env.windows
+          pnpm run package:desktop:win:x64:unsigned --build-version $env:PACKAGE_VERSION
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $root = 'apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts'
+          $asset = 'Deepshit-Harness-win-x64.exe'
+          New-Item -ItemType Directory -Path release | Out-Null
+          Copy-Item -LiteralPath "$root/deepseek-harness-$env:PACKAGE_VERSION-win-x64-unsigned.exe" -Destination "release/$asset"
+          Set-Content -LiteralPath release/desktop-win-x64.version -Value $env:PACKAGE_VERSION
+          "$((Get-FileHash -LiteralPath "release/$asset").Hash.ToLowerInvariant())  $asset`n" |
+            Set-Content -LiteralPath release/desktop-win-x64.sha256 -NoNewline
+      - name: Build macOS arm64 installer
+        if: runner.os == 'macOS'
+        run: |
+          pnpm run package:desktop:mac:arm64:unsigned --build-version "$PACKAGE_VERSION"
+          mkdir release
+          cp "apps/desktop/.desktop-build/targets/mac-arm64/unsigned-artifacts/deepseek-harness-$PACKAGE_VERSION-mac-arm64-unsigned.dmg" +            release/Deepshit-Harness-mac-arm64.dmg
+          cd release
+          printf '%s\n' "$PACKAGE_VERSION" > desktop-mac-arm64.version
+          shasum -a 256 Deepshit-Harness-mac-arm64.dmg > desktop-mac-arm64.sha256
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: desktop-${{ matrix.platform }}
+          path: release/
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    needs: [version, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PACKAGE_VERSION: ${{ needs.version.outputs.version }}
+      RELEASE_NOTES: ${{ inputs.notes }}
+    steps:
+      - uses: actions/download-artifact@v8.0.1
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: release/
+      - name: Publish verified assets as the latest release
+        working-directory: release
+        run: |
+          for platform in win-x64 mac-arm64; do
+            test "$(tr -d '\r\n' < "desktop-$platform.version")" = "$PACKAGE_VERSION"
+            sha256sum --check "desktop-$platform.sha256"
+          done
+          notes_file=$(mktemp)
+          printf '%s\n' "$RELEASE_NOTES" > "$notes_file"
+          gh release create "desktop-v$PACKAGE_VERSION" ./* --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Deepshit Harness $PACKAGE_VERSION" --notes-file "$notes_file" --latest

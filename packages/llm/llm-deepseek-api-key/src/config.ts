@@ -16,12 +16,15 @@ const OFFICIAL_ORIGIN = new URL(PUBLIC_BASE_URL).origin
 
 /** Messages configuration with a per-request API-key reference. */
 export interface Config extends ProtocolConfig, ModelListingConfig {
+  /** Keep the built-in configuration card in the Models settings. */
+  showInModels: Volatile<boolean>
   /** Credential reference resolved per request; defaults to DEEPSEEK_API_KEY. */
   apiKeyEnv: Volatile<string>
 }
 export const Config = z.object({
   ...deepSeekConfigFields,
   ...modelListingConfigFields,
+  showInModels: z.boolean().default(true).volatile(),
   apiKeyEnv: z.string().role('credential-ref').default('DEEPSEEK_API_KEY').volatile(),
 })
 /** Plain deployment inputs for the API-key provider. */

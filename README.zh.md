@@ -4,6 +4,8 @@
 
 **DeepShit Harness** 是 DeepSeek Harness 的非官方视觉分支。[分支预览版](https://github.com/Bdysj/deepseek-harness/releases) 不是 DeepSeek AI 发布或认可的版本。下文的 `@deepseek-ai` 命令使用上游软件包。
 
+分支的 Windows x64 和 Apple Silicon 安装包由 [GitHub Release](https://github.com/Bdysj/deepseek-harness/releases/latest) 提供。应用会检查平台对应的版本文件，并在你选择下载时打开该版本的安装包。下载后手动运行安装包。
+
 上游 DeepSeek Harness（`dsh`）是由 [DeepSeek AI](https://deepseek.com) 开发的开源 agent harness（智能体框架）。
 
 它构建于**一切皆插件**的架构之上，由 [Cordis](https://github.com/cordiverse/cordis) 驱动，其设计参见论文 [_A Programming Paradigm for Spatiotemporal Composability_](https://arxiv.org/abs/2608.25512)。

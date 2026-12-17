@@ -295,7 +295,7 @@ describe('continuable child presets', () => {
     const system = JSON.stringify(adapter.requests[0]?.messages.filter(message => message.role === 'system'))
     expect(system).toContain('Historical child persona.')
     expect(system).toContain('Keep project policy.')
-    expect(system).toContain('You are an AI agent powered by DeepSeek Harness.')
+    expect(system).toContain('You are an AI agent running in Deepshit harness. When asked about your identity, give your actual model name and identify the application as Deepshit harness.')
     expect(system).not.toContain('Deployment persona.')
   })
 

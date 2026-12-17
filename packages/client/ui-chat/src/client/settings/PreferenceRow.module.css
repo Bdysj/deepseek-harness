@@ -64,3 +64,20 @@
 .chevron {
   flex: none;
 }
+
+.tokenGoalRow {
+  composes: row;
+  flex-wrap: wrap;
+}
+
+.tokenGoalRow .rowText {
+  min-width: min(100%, 12ch);
+}
+
+.tokenGoalControls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin-inline-start: auto;
+}

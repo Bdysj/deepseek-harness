@@ -1,24 +1,29 @@
 /**
- * Deepshit 5-stage Token Usage evolution (0 -> 100M+):
+ * Deepshit five-stage token usage evolution:
  * - Always-on bottom dock icon that live-morphs into the current evolution character & pops on turn jumps.
  * - Click-open popover stage featuring 5 distinct cartoon characters with entrance gags and progress roadmap.
  */
 import { memo, useEffect, useRef } from 'react'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
-import { formatTokens } from './token-format.ts'
+import { formatExactTokens } from './token-format.ts'
 import css from './DeepshitTokenMeter.module.css'
 
 type PoopTone = 'baby' | 'brown' | 'gold' | 'flame' | 'cosmic'
 
 /** Display state for the cumulative usage character and progress meter. */
-interface TokenEvolutionTier {
-  readonly lv: 1 | 2 | 3 | 4 | 5
+type EvolutionLevel = 1 | 2 | 3 | 4 | 5
+
+interface TokenEvolutionStyle {
+  readonly lv: EvolutionLevel
   readonly tone: PoopTone
-  readonly nextM: number | null
   readonly color: string
   readonly bg: string
   readonly barBackground: string
   readonly fx: string
+}
+
+interface TokenEvolutionTier extends TokenEvolutionStyle {
+  readonly next: { readonly level: EvolutionLevel; readonly tokens: number } | null
   readonly progressPct: number
 }
 
@@ -106,71 +111,44 @@ function prefersReducedMotion(): boolean {
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+const EVOLUTION_STYLES = [
+  { lv: 1, tone: 'baby', color: '#4ADE80', bg: 'rgba(74, 222, 128, 0.16)', barBackground: '#4ADE80', fx: '♪' },
+  { lv: 2, tone: 'brown', color: '#C07436', bg: 'rgba(192, 116, 54, 0.20)', barBackground: '#C07436', fx: '💧' },
+  { lv: 3, tone: 'gold', color: '#E0A128', bg: 'rgba(224, 161, 40, 0.20)', barBackground: '#E0A128', fx: '💰' },
+  { lv: 4, tone: 'flame', color: '#F97316', bg: 'rgba(249, 115, 22, 0.22)', barBackground: '#F97316', fx: '⚡' },
+  { lv: 5, tone: 'cosmic', color: '#A855F7', bg: 'rgba(168, 85, 247, 0.22)',
+    barBackground: 'linear-gradient(90deg, #A855F7, #EC4899, #F59E0B)', fx: '✦' },
+] as const satisfies readonly TokenEvolutionStyle[]
+
+const MILESTONES = [
+  [0.01, EVOLUTION_STYLES[0], 2],
+  [0.1, EVOLUTION_STYLES[1], 3],
+  [0.5, EVOLUTION_STYLES[2], 4],
+  [1, EVOLUTION_STYLES[3], 5],
+] as const
+
 /**
- * Select the evolution stage and progress to its next milestone.
+ * Scale the four milestones to the saved goal and measure progress within the active level.
  * @param totalTokens - cumulative billed input and output tokens.
+ * @param goal - the token count for the final level, with room for four distinct milestones.
  * @returns the active stage and its display values.
  */
-export function tokenEvolutionTier(totalTokens: number): TokenEvolutionTier {
-  const m = Math.max(0, totalTokens) / 1_000_000
-  if (m < 1) {
-    return {
-      lv: 1,
-      tone: 'baby',
-      nextM: 1,
-      color: '#4ADE80',
-      bg: 'rgba(74, 222, 128, 0.16)',
-      barBackground: '#4ADE80',
-      fx: '♪',
-      progressPct: clamp(m * 100, 4, 100),
+export function tokenEvolutionTier(totalTokens: number, goal: number): TokenEvolutionTier {
+  const total = Math.max(0, totalTokens)
+  let previous = 0
+  for (const [index, [ratio, style, nextLevel]] of MILESTONES.entries()) {
+    const remainingMilestones = MILESTONES.length - 1 - index
+    const milestone = clamp(Math.round(goal * ratio), previous + 1, goal - remainingMilestones)
+    if (total < milestone) {
+      return {
+        ...style,
+        next: { level: nextLevel, tokens: milestone },
+        progressPct: 100 * (total - previous) / (milestone - previous),
+      }
     }
+    previous = milestone
   }
-  if (m < 10) {
-    return {
-      lv: 2,
-      tone: 'brown',
-      nextM: 10,
-      color: '#C07436',
-      bg: 'rgba(192, 116, 54, 0.20)',
-      barBackground: '#C07436',
-      fx: '💧',
-      progressPct: clamp(((m - 1) / 9) * 100, 4, 100),
-    }
-  }
-  if (m < 50) {
-    return {
-      lv: 3,
-      tone: 'gold',
-      nextM: 50,
-      color: '#E0A128',
-      bg: 'rgba(224, 161, 40, 0.20)',
-      barBackground: '#E0A128',
-      fx: '💰',
-      progressPct: clamp(((m - 10) / 40) * 100, 4, 100),
-    }
-  }
-  if (m < 100) {
-    return {
-      lv: 4,
-      tone: 'flame',
-      nextM: 100,
-      color: '#F97316',
-      bg: 'rgba(249, 115, 22, 0.22)',
-      barBackground: '#F97316',
-      fx: '⚡',
-      progressPct: clamp(((m - 50) / 50) * 100, 4, 100),
-    }
-  }
-  return {
-    lv: 5,
-    tone: 'cosmic',
-    nextM: null,
-    color: '#A855F7',
-    bg: 'rgba(168, 85, 247, 0.22)',
-    barBackground: 'linear-gradient(90deg, #A855F7, #EC4899, #F59E0B)',
-    fx: '✦',
-    progressPct: 100,
-  }
+  return { ...EVOLUTION_STYLES[4], next: null, progressPct: 100 }
 }
 
 function paletteForTone(tone: PoopTone): readonly [string, string] {
@@ -808,18 +786,20 @@ function drawEvolutionStageFrame(
 }
 
 /** Always-on bottom composer dock icon: morphs across 5 evolution stages and pops on token jumps. */
-export const DeepshitTokenDockIcon = memo(function DeepshitTokenDockIcon({ totalTokens }: { readonly totalTokens: number }) {
+export const DeepshitTokenDockIcon = memo(function DeepshitTokenDockIcon({ totalTokens, tier }: {
+  readonly totalTokens: number
+  readonly tier: TokenEvolutionTier
+}) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const prevTokensRef = useRef(totalTokens)
+  const previous = useRef({ totalTokens, level: tier.lv })
   const pulseAtRef = useRef(-9999)
-  const tier = tokenEvolutionTier(totalTokens)
 
   useEffect(() => {
-    if (totalTokens > prevTokensRef.current) {
+    if (totalTokens > previous.current.totalTokens || tier.lv !== previous.current.level) {
       pulseAtRef.current = performance.now()
     }
-    prevTokensRef.current = totalTokens
-  }, [totalTokens])
+    previous.current = { totalTokens, level: tier.lv }
+  }, [totalTokens, tier.lv])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -856,14 +836,15 @@ const ROADMAP_ICONS = ['🌱', '☕', '💰', '⚡', '👑'] as const
 /** Compact 5-stage evolution character stage rendered at the top of the Token Usage dialog. */
 export const DeepshitTokenStage = memo(function DeepshitTokenStage({
   totalTokens,
+  tier,
   t,
 }: {
   readonly totalTokens: number
+  readonly tier: TokenEvolutionTier
   readonly t: ChatViewSlotProps['t']
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const openAtRef = useRef(performance.now())
-  const tier = tokenEvolutionTier(totalTokens)
   const lastLvRef = useRef(tier.lv)
 
   useEffect(() => {
@@ -891,11 +872,12 @@ export const DeepshitTokenStage = memo(function DeepshitTokenStage({
     return () => { window.cancelAnimationFrame(rafId) }
   }, [tier.lv])
 
-  const nextLabel = tier.lv === 5 || tier.nextM === null
-    ? t('stats.evolution.ascended', { count: t('number.million', { value: (totalTokens / 1_000_000).toFixed(1) }) })
+  const nextLabel = tier.next === null
+    ? t('stats.evolution.ascended', { count: formatExactTokens(totalTokens, t) })
     : t('stats.evolution.remaining', {
-      count: formatTokens(Math.max(0, tier.nextM * 1_000_000 - totalTokens), t),
-      name: t(`stats.evolution.${tier.lv}.next`),
+      count: formatExactTokens(tier.next.tokens - totalTokens, t),
+      name: t(`stats.evolution.${tier.next.level}.name`),
+      goal: formatExactTokens(tier.next.tokens, t),
     })
 
   return (

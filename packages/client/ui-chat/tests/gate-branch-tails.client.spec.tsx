@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { DEFAULT_TOKEN_GOAL } from '../src/chat-settings.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
@@ -9,7 +10,7 @@ import { useDetailedPresentation } from './presentation-fixture.client.ts'
 import { unusedImageLoader } from './reasoning-component-fixture.tsx'
 import { useDisclosure } from '../src/client/chat/use-disclosure.ts'
 import { useSearchableHidden } from '../src/client/chat/searchable-hidden.ts'
-import { ActivityPill, UsagePill, type StatPillProps } from '../src/client/chat/StatsPills.tsx'
+import { ActivityPill, UsagePill, type UsagePillProps } from '../src/client/chat/StatsPills.tsx'
 import { zh } from '../src/client/locale.ts'
 
 const t: AssistantMarkdownProps['t'] = makeTranslate(zh, commonZh)
@@ -36,8 +37,9 @@ describe('render branch tails', () => {
   })
 
   it('omits composer statistics when neither projection is available', () => {
-    const pillProps: StatPillProps = {
+    const pillProps: UsagePillProps = {
       usePerformanceUsage: selector => selector('detailed'),
+      useTokenGoal: select => select(DEFAULT_TOKEN_GOAL),
       t,
       useProjection: () => undefined,
     }

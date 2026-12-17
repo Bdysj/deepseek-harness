@@ -8,6 +8,8 @@
 
 打开**设置 → 模型**。DeepSeek API 卡片提供一个 API 密钥字段；输入密钥并保存。
 
+如只需使用其他提供方，可在 DeepSeek API 卡片选择**删除**，首次启动时也可执行。卡片会持续隐藏，已配置的 API 和密钥可以继续使用。恢复卡片的方法见[模型设置说明](../../../packages/client/ui-settings-models/README.zh.md)。
+
 ![模型页：DeepSeek 卡片，及其下方的添加模型提供商入口](providers-models-page.zh.png)
 
 密钥是只写的。保存后，页面只会收到脱敏描述符，永远不会收到明文密钥。密钥存储在 `$DSH_HOME/.credentials.yaml` 中，settings 只保留它的凭据引用。

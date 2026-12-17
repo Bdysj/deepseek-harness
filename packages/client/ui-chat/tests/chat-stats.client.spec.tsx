@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { DEFAULT_TOKEN_GOAL } from '../src/chat-settings.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import type { SessionStatsProjection } from '@deepseek-ai/dsh-session-stats/client'
@@ -7,16 +8,17 @@ import type { TokenUsageProjection } from '@deepseek-ai/dsh-token-meter/client'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
-import { ActivityPill, UsagePill, formatDuration, type StatPillProps } from '../src/client/chat/StatsPills.tsx'
+import { ActivityPill, UsagePill, formatDuration, type UsagePillProps } from '../src/client/chat/StatsPills.tsx'
 import { formatTokensPerSecond } from '../src/client/chat/message-chrome.ts'
+import { tokenEvolutionTier } from '../src/client/chat/DeepshitTokenMeter.tsx'
 import { formatCacheHitPercent, formatTokens } from '../src/client/chat/token-format.ts'
 import { de, en, es, fr, ja, pt, ru, zh } from '../src/client/locale.ts'
 
-const t: StatPillProps['t'] = makeTranslate(zh, commonZh)
-const tEn: StatPillProps['t'] = makeTranslate(en, commonEn)
+const t: UsagePillProps['t'] = makeTranslate(zh, commonZh)
+const tEn: UsagePillProps['t'] = makeTranslate(en, commonEn)
 
 /** Both composer-dock entries in their registered order, as the dock renders them. */
-function StatsPills(props: StatPillProps) {
+function StatsPills(props: UsagePillProps) {
   return (
     <>
       <ActivityPill {...props} />
@@ -31,6 +33,15 @@ afterEach(() => {
 })
 
 describe('formatters', () => {
+  it('rescales all five levels to the chosen goal and measures progress from the current milestone', () => {
+    const goal = 15_000_000
+    expect(tokenEvolutionTier(149_999, goal).lv).toBe(1)
+    expect(tokenEvolutionTier(150_000, goal)).toMatchObject({ lv: 2, progressPct: 0, next: { tokens: 1_500_000 } })
+    expect(tokenEvolutionTier(4_500_000, goal)).toMatchObject({ lv: 3, progressPct: 50, next: { tokens: 7_500_000 } })
+    expect(tokenEvolutionTier(7_500_000, goal)).toMatchObject({ lv: 4, next: { tokens: goal } })
+    expect(tokenEvolutionTier(goal, goal)).toMatchObject({ lv: 5, progressPct: 100, next: null })
+    expect([0, 1, 2, 3, 4].map(total => tokenEvolutionTier(total, 4).lv)).toEqual([1, 2, 3, 4, 5])
+  })
   it('omits a redundant decimal zero in cache-hit percentages', () => {
     expect(formatCacheHitPercent(1, 2, 1)).toBe('50')
   })
@@ -67,7 +78,7 @@ describe('composer stats pills', () => {
   }
 
   /** Stub the projection seat: a key-addressed table of whole values. */
-  function projections(values: Record<string, unknown>): StatPillProps['useProjection'] {
+  function projections(values: Record<string, unknown>): UsagePillProps['useProjection'] {
     return (key: string) => values[key]
   }
 
@@ -79,8 +90,13 @@ describe('composer stats pills', () => {
   function props(values: {
     sessionStats?: SessionStatsProjection
     tokenUsage?: TokenUsageProjection
-  } = { tokenUsage: USAGE, sessionStats: TIMED }): StatPillProps {
-    return { usePerformanceUsage: selector => selector('detailed'), useProjection: projections(values), t: tEn }
+  } = { tokenUsage: USAGE, sessionStats: TIMED }): UsagePillProps {
+    return {
+      usePerformanceUsage: selector => selector('detailed'),
+      useTokenGoal: select => select(DEFAULT_TOKEN_GOAL),
+      useProjection: projections(values),
+      t: tEn,
+    }
   }
 
   function tokenUsage(cacheReadTokens: number, uncachedInputTokens: number) {

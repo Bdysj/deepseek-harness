@@ -849,8 +849,8 @@ export interface Config {
 - `source`: [`packages/client/ui-settings-account/src/index.ts`](../packages/client/ui-settings-account/src/index.ts)
 
 ```ts config-catalog
-/** Public contact options and live device-local onboarding progress. */
-export interface Config extends ContactConfig {
+/** Live device-local onboarding progress. */
+export interface Config {
   /** Onboarding progress format version. */
   version: Volatile<1>
   /** Last accepted onboarding page. */
@@ -865,14 +865,6 @@ export interface Config extends ContactConfig {
   usage: Volatile<'compact' | 'detailed'>
   /** Selected developer-tool visibility. */
   developerTools: Volatile<boolean>
-}
-
-/** Questionnaire destination shared by Host and Client. */
-export interface ContactConfig {
-  /** HTTPS questionnaire URL; override for a test form. */
-  contactFormUrl: string
-  /** Questionnaire source option; empty until Harness is supported by the form. */
-  contactSource: string
 }
 
 /** Persisted steps; a native top-up page leaves the durable step at credit. */
@@ -2930,6 +2922,8 @@ export interface Config extends Omit<ProtocolConfig, 'models'>, ModelListingConf
 ```ts config-catalog
 /** Messages configuration with a per-request API-key reference. */
 export interface Config extends ProtocolConfig, ModelListingConfig {
+  /** Keep the built-in configuration card in the Models settings. */
+  showInModels: Volatile<boolean>
   /** Credential reference resolved per request; defaults to DEEPSEEK_API_KEY. */
   apiKeyEnv: Volatile<string>
 }

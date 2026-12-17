@@ -25,6 +25,8 @@ Authentication resolution asks [`ctx.deepseekAuth`](../../account/deepseek-auth/
 <a id="use-this-package"></a>
 ## Use this package
 
+`showInModels` controls whether the GUI displays the DeepSeek API settings card and defaults to `true`. Setting it to `false` keeps the mounted inference route on its existing configuration.
+
 `apiKeyEnv` defaults to `DEEPSEEK_API_KEY` and resolves per request and model discovery. `ctx.deepseekAuth` reads the key through the credential reference helpers of [`dsh-credentials`](../../credentials/credentials/README.md): when the credentials service exists, its precedence applies, and only compositions without that service read the launch environment directly. Requests with missing credentials fail with `MISSING_CREDENTIAL`; malformed credentials fail with `INVALID_CREDENTIAL`, whose diagnostic names this plugin's settings namespace and the credential reference. Model discovery returns an empty catalog when the credential is missing, hiding the route from model selectors while retaining its settings entry. Malformed credentials and other lookup failures propagate. Adding or removing a key affects the next discovery call. The plugin starts only in a composition that mounts `@deepseek-ai/dsh-deepseek-auth`; the `base` and `sdk-minimal` bundles mount it.
 
 ```yaml

@@ -78,10 +78,6 @@ describe.skipIf(!existsSync(preload('preload-app')))('built sandboxed Desktop pr
       expect(Object.keys((exposed.get('dshDesktop') as { textures: object }).textures)).toEqual(['onFrame'])
       // Frame forwarding offers fullscreen to plugins through the document's Fullscreen API; Desktop exposes no window control.
       expect(exposed.get('dshDesktop')).not.toHaveProperty('window')
-      const product = exposed.get('dshDesktop') as { deviceInfo(): Promise<string> }
-      invoke.mockResolvedValueOnce('platform=darwin; memory_gib=32.0')
-      await expect(product.deviceInfo()).resolves.toBe('platform=darwin; memory_gib=32.0')
-      expect(invoke).toHaveBeenCalledWith('dsh-desktop:device-info')
       browser.loadTheme('dark')
       expect(send).toHaveBeenCalledWith('dsh-desktop:native-theme-set', 'dark')
       browser.changeTheme('light')

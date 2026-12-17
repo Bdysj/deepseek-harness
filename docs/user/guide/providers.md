@@ -8,6 +8,8 @@ This guide assumes you started the Web UI through the [root README](../../../REA
 
 Open **Settings → Models**. The DeepSeek API card exposes one API-key field; enter the key and save it.
 
+Choose **Delete** on the DeepSeek API card if you want to remove it from Settings, including on first launch. Existing API access and credentials stay available. See the [Models settings reference](../../../packages/client/ui-settings-models/README.md) for how to restore the card.
+
 ![The Models page: the DeepSeek card, with Add model provider below it](providers-models-page.png)
 
 Keys are write-only. The page receives a redacted descriptor after saving, never the literal secret. The key is stored in `$DSH_HOME/.credentials.yaml`, while settings retain only its credential reference.

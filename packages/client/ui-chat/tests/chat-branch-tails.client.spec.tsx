@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { DEFAULT_TOKEN_GOAL } from '../src/chat-settings.ts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
@@ -22,7 +23,7 @@ import { unusedImageLoader } from './reasoning-component-fixture.tsx'
 import { createUserContentFixture } from './user-content-component-fixture.tsx'
 import { useDisclosure } from '../src/client/chat/use-disclosure.ts'
 import { useSearchableHidden } from '../src/client/chat/searchable-hidden.ts'
-import { ActivityPill, UsagePill, type StatPillProps } from '../src/client/chat/StatsPills.tsx'
+import { ActivityPill, UsagePill, type UsagePillProps } from '../src/client/chat/StatsPills.tsx'
 import { zh } from '../src/client/locale.ts'
 
 afterEach(() => {
@@ -1187,8 +1188,9 @@ describe('small branch tails', () => {
   })
 
   it('composer stats omit the cache-hit segment when no input accounting exists at all', () => {
-    const pillProps: StatPillProps = {
+    const pillProps: UsagePillProps = {
       usePerformanceUsage: selector => selector('detailed'),
+      useTokenGoal: select => select(DEFAULT_TOKEN_GOAL),
       t,
       useProjection: (key: string) => key === 'tokenUsage'
         ? { uncachedInputTokens: 0, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 }
