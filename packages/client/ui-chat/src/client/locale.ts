@@ -3,7 +3,6 @@
 /** Namespace for Chat target, node, statistics, and details copy. */
 export const NS = 'chat'
 
-/** Simplified Chinese dictionary and key-set source of truth. */
 const tokenEvolutionEn = {
   'stats.evolution.1.name': 'Lv.1 Sprout Baby',
   'stats.evolution.2.name': 'Lv.2 Coffee Grinder',
@@ -23,6 +22,7 @@ const tokenEvolutionEn = {
   'stats.evolution.ascended': 'Ascended · {count} tok ∞',
 }
 
+/** Simplified Chinese dictionary and key-set source of truth. */
 export const zh = {
   'stats.evolution.1.name': 'Lv.1 嫩芽蛋坨',
   'stats.evolution.2.name': 'Lv.2 摸鱼打工人坨',

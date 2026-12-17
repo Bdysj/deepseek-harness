@@ -7,7 +7,6 @@ export const NS = 'conversation'
 const PLAN_NEXT_ACTION_ZH = '描述你的任务以生成计划'
 const PLAN_NEXT_ACTION_EN = 'describe your task to generate plan'
 
-/** Simplified Chinese dictionary (the key-set source of truth). */
 const contextTankEn = {
   'context.tank.roomy.title': 'Roomy Tank · Breathing Easy',
   'context.tank.roomy.description': '{free}% free headroom — keep chatting.',
@@ -19,6 +18,7 @@ const contextTankEn = {
   'context.tank.overflow.description': 'Mega-poop maxed out! Compact or start a fresh session.',
 }
 
+/** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
   'context.tank.roomy.title': '宽敞压力罐 · 呼吸顺畅',
   'context.tank.roomy.description': '容器还空着 {free}%，放心继续对话。',
