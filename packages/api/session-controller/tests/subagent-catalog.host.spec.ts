@@ -186,6 +186,14 @@ describe('SessionController subagent catalog', () => {
     expect(result).toMatchObject({ kind: 'sequenced', asOfSeq: 0, values: { subagentCatalog: [{ id: CHILD, createdAt: 8, mode: 'one-shot' }] } })
   })
 
+  it('reports every deleted Session as removed, though none was loaded', async () => {
+    const { ctx } = await bench({ stored: false })
+    const removed: SessionId[] = []
+    ctx.on('api-session/removed', (sessionId) => { removed.push(sessionId) })
+    ctx.emit('workspace/session-deleted', { sessionId: PARENT, sessionIds: [PARENT, CHILD] })
+    expect(removed).toEqual([PARENT, CHILD])
+  })
+
   it('does not republish a Session when its Agent outlives the Session registration', async () => {
     const { ctx } = await bench()
     // Entering without announce() is the lifecycle precondition under test: only a published Session can notify the catalog.

@@ -96,6 +96,9 @@ class FakeWorkspaceRemote implements WorkspaceRemote {
     request: WorkspaceArchiveAllSessionsRequest,
   ) => Promise<RemoteResult<WorkspaceArchiveAllSessionsValue>> = () =>
     Promise.resolve(remoteOk({ archivedSessionIds: [], newlyArchivedSessionIds: [] }))
+  onDescribeSessionDeletion = vi.fn<WorkspaceRemote['describeSessionDeletion']>(async () =>
+    remoteOk({ supported: true, descendants: 1, scratchFiles: 2, scratchBytes: 3 }))
+  onDeleteSession = vi.fn<WorkspaceRemote['deleteSession']>(async () => remoteOk({ archivedSessionIds: [], retainedDirectories: [] }))
   onUnarchiveSession: (
     request: WorkspaceUnarchiveSessionRequest,
   ) => Promise<RemoteResult<WorkspaceArchiveValue>> = request =>
@@ -144,6 +147,14 @@ class FakeWorkspaceRemote implements WorkspaceRemote {
   ): Promise<RemoteResult<WorkspaceArchiveAllSessionsValue>> {
     this.record('archiveAllSessions', request)
     return this.onArchiveAllSessions(request)
+  }
+
+  describeSessionDeletion(...args: Parameters<WorkspaceRemote['describeSessionDeletion']>): ReturnType<WorkspaceRemote['describeSessionDeletion']> {
+    return this.onDescribeSessionDeletion(...args)
+  }
+
+  deleteSession(...args: Parameters<WorkspaceRemote['deleteSession']>): ReturnType<WorkspaceRemote['deleteSession']> {
+    return this.onDeleteSession(...args)
   }
 
   unarchiveSession(request: WorkspaceUnarchiveSessionRequest): Promise<RemoteResult<WorkspaceArchiveValue>> {
@@ -527,6 +538,34 @@ describe('ClientWorkspaceModel', () => {
     await expect(model.archiveSession(sid('pinned'))).resolves.toMatchObject({ ok: true })
     expect(model.getSnapshot().archivedSessionIds).toEqual(['pinned'])
     expect(model.getSnapshot().pinnedSessionIds).toEqual(['kept'])
+  })
+
+  it('installs a deletion echo without the pin, keeps the state of a refused or superseded one, and describes without a change', async () => {
+    const remote = new FakeWorkspaceRemote()
+    const model = modelFor(remote)
+    baseline(model, [], [sid('gone'), sid('old')], [sid('gone'), sid('kept')])
+    const before = model.getSnapshot()
+    const { signal } = new AbortController()
+    await expect(model.describeSessionDeletion(sid('gone'), signal)).resolves.toMatchObject({ ok: true, value: { descendants: 1 } })
+    expect(remote.onDescribeSessionDeletion).toHaveBeenCalledWith({ sessionId: 'gone' }, signal)
+    remote.onDeleteSession.mockResolvedValueOnce(workspaceError(
+      new RemoteError('session/not-found', 'gone', { sessionId: sid('gone') }),
+    ))
+    await expect(model.deleteSession(sid('gone'))).resolves.toMatchObject({ ok: false })
+    expect(model.getSnapshot()).toBe(before)
+
+    remote.onDeleteSession.mockResolvedValueOnce(remoteOk({ archivedSessionIds: [sid('old')], retainedDirectories: ['/kept'] }))
+    await expect(model.deleteSession(sid('gone'), { stopActivity: true })).resolves.toMatchObject({ ok: true })
+    expect(remote.onDeleteSession.mock.calls).toEqual([[{ sessionId: 'gone' }], [{ sessionId: 'gone', stopActivity: true }]])
+    expect(model.getSnapshot()).toMatchObject({ archivedSessionIds: ['old'], pinnedSessionIds: ['kept'] })
+
+    const gate = deferred<Awaited<ReturnType<WorkspaceRemote['deleteSession']>>>()
+    remote.onDeleteSession.mockReturnValueOnce(gate.promise)
+    const pending = model.deleteSession(sid('kept'))
+    await model.archiveSession(sid('later'))
+    gate.resolve(remoteOk({ archivedSessionIds: [sid('stale')], retainedDirectories: [] }))
+    await pending
+    expect(model.getSnapshot()).toMatchObject({ archivedSessionIds: ['later'], pinnedSessionIds: ['kept'] })
   })
 
   it('installs a Workspace archive echo, drops the archived pins, and ignores a superseded reply', async () => {

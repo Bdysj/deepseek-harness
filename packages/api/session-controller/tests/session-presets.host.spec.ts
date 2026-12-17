@@ -60,6 +60,8 @@ interface HarnessOptions {
   readonly resolving?: ReadonlyMap<string, Promise<void>>
   /** Workspace placement served to `workspaceId` requests. */
   readonly workspace?: { readonly members: readonly SessionId[]; readonly archived: readonly SessionId[] }
+  /** Session whose deletion is unfinished. */
+  readonly deleting?: SessionId
 }
 
 const WORKSPACE = 'workspace-1' as WorkspaceId
@@ -121,6 +123,7 @@ async function harness(options: HarnessOptions = {}) {
     get: (id: WorkspaceId) => id === WORKSPACE ? workspace : undefined,
     list: () => [workspace],
     archivedSessionIds: archived,
+    isDeletingSession: (sessionId: SessionId) => options.deleting === sessionId,
   } as never)
 
   /** Enter the Session for setup, then announce creation as the Agent factory does; disposal releases its data. */
@@ -231,7 +234,7 @@ describe('session.create Agent preset identity', () => {
     const real = join(cwd, 'real')
     const link = join(cwd, 'link')
     mkdirSync(real)
-    symlinkSync(real, link)
+    symlinkSync(real, link, process.platform === 'win32' ? 'junction' : 'dir')
     await remote.create({ sessionId: brandString<SessionId>('canonical'), cwd: link })
     // The filesystem canonicalizes with native semantics, which also expands Windows short names.
     expect(ctx.agents.get(brandString<SessionId>('canonical'))?.session.header.cwd).toBe(realpathSync.native(real))
@@ -496,7 +499,7 @@ describe('session.create reuse of a stored blank Session', () => {
     const real = join(base, 'real')
     const link = join(base, 'link')
     mkdirSync(real)
-    symlinkSync(real, link)
+    symlinkSync(real, link, process.platform === 'win32' ? 'junction' : 'dir')
     const { ctx, remote, resumed } = await harness({
       presets: ['standard'],
       stored: new Map([[draft, { header: storedHeader(draft, realpathSync.native(real)), events: [modelSelection(0)] }]]),
@@ -732,5 +735,13 @@ describe('session.create Workspace placement', () => {
     expect(created.value.sessionId).not.toBe('placed-draft')
     expect(selections).toEqual([])
     expect(presetOf(draft)).toBe('minimal')
+  })
+
+  it('creates a new Session instead of reusing one whose deletion is unfinished', async () => {
+    const draft = brandString<SessionId>('deleting-draft')
+    const { remote } = await harness({ presets: ['standard'], deleting: draft })
+    const created = await remote.create({ sessionId: draft })
+    if (!created.ok) throw new Error(`create failed: ${created.error.message}`)
+    expect(created.value.sessionId).not.toBe(draft)
   })
 })

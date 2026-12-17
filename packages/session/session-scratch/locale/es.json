@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Directorio temporal de la sesión",
+    "description": "Ofrece a cada sesión un directorio privado para archivos intermedios y lo elimina con la sesión."
+  }
+}

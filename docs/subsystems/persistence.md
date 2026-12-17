@@ -436,9 +436,26 @@ abstract stat(id: SessionId, options?: SessionPersistenceStatOptions): Promise<S
  * @returns one snapshot per stored session.
  */
 abstract list(options?: SessionPersistenceListOptions): Promise<readonly SessionPersistenceSnapshot[]>
+
+/**
+ * Permanently remove one stored Session: its complete log, every retained
+ * format generation, and the storage the backend keeps for it alone. Other
+ * Sessions, including its forks, stay readable. The caller first closes the
+ * Session's write handle; a failed deletion can be repeated. Later reads of
+ * the id find nothing, and `create` may store a new Session under it.
+ *
+ * A provider that supports deletion overrides this method and sets
+ * {@link supportsDelete}.
+ * @param id - the stored Session to remove.
+ * @param _options - work to finish under write ownership before the removal.
+ * @returns whether a stored Session was removed; `false` when none existed.
+ * @throws {SessionAlreadyOwnedError} when a write handle or another process owns the Session.
+ * @throws {SessionDeleteUnsupportedError} when the backend cannot delete.
+ */
+delete(id: SessionId, _options?: SessionPersistenceDeleteOptions): Promise<boolean>
 ```
 
-Types: [SessionId](core.md)
+Types: [SessionId](core.md) · [SessionPersistenceDeleteOptions](session-persistence.md)
 
 Source: [`packages/session/session-persistence/src/index.ts`](../../packages/session/session-persistence/src/index.ts)
 <!-- END GENERATED cordis-surface -->

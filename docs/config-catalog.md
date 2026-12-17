@@ -4570,6 +4570,23 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-session-reference -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-session-scratch -->
+<a id="deepseek-aidsh-session-scratch"></a>
+
+## `@deepseek-ai/dsh-session-scratch`
+
+- `inject`: `fs` · `sandboxPolicy` · `systemPrompt` · `workingDirectory`
+- `source`: [`packages/session/session-scratch/src/index.ts`](../packages/session/session-scratch/src/index.ts)
+
+```ts config-catalog
+/** Plugin configuration. */
+export interface Config {
+  /** Directory that holds one subdirectory per Session; omitted uses `cache/session-scratch` under the Harness home. */
+  root?: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-session-scratch -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-session-telemetry-otel -->
 <a id="deepseek-aidsh-session-telemetry-otel"></a>
 

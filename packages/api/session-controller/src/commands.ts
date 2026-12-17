@@ -308,7 +308,7 @@ export class SessionCommandController {
           ...(composition.agentPreset === undefined ? {} : { agentPreset: composition.agentPreset }),
         },
       })
-      await this.ctx.agents.createFromData(child, {
+      this.agents.own(await this.ctx.agents.createFromData(child, {
         mode: 'create',
         agentOptions: this.agents.agentOptions(),
         setup: async (agentCtx, agent) => {
@@ -316,9 +316,9 @@ export class SessionCommandController {
           await composition.setup(agentCtx, agent)
           await chosen.afterPresetMount?.(agentCtx, agent)
         },
-      })
+      }))
     } catch (error) {
-      // TODO: once Sessions can be deleted, delete `childId` here when `createFromData` failed after `data.fork` stored it.
+      // TODO: Delete the stored `childId` here when `createFromData` failed after `data.fork` stored it.
       throw new RemoteError('gateway/internal', `failed to fork session "${sessionId}": ${String(error)}`, {})
     }
     if (workspace !== undefined) {

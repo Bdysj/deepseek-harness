@@ -32,6 +32,7 @@ import type {
 } from '@deepseek-ai/dsh-session'
 import type { ReadonlySessionData, SessionStoredStateRows } from '@deepseek-ai/dsh-session-data'
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
+import type {} from '@deepseek-ai/dsh-workspace'
 import { projectionCacheDomainSpec } from './spec.ts'
 import type { CheckpointIdentity, CheckpointRecord } from './spec.ts'
 
@@ -275,6 +276,12 @@ export class SessionProjectionCache extends Service {
       void this.flushSoft(session, 'detach')
       this.markClean(session)
       this.dirty.delete(session)
+    })
+
+    // A cached row holds Session content such as the title. The Sessions are
+    // unloaded by now, so their detach writes are already queued ahead of this.
+    this.ctx.on('workspace/session-deleting', async ({ sessionIds }) => {
+      for (const sessionId of sessionIds) await this.requireTable().delete(sessionId)
     })
 
     // With the plugin (their sessions outlive the cache): clear pending

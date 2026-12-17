@@ -59,6 +59,15 @@ export interface SessionActivity {
   readonly items?: readonly SessionActivityItem[]
 }
 
+/** Why a Session cannot be deleted or, while its deletion is unfinished, unarchived. */
+export type SessionDeletionRefusal =
+  /** The configured session storage cannot delete one Session. */
+  | 'unsupported'
+  /** Another process, or an owner that does not release the Session for deletion, still has it open. */
+  | 'in-use'
+  /** The Session's deletion was admitted and has not finished. */
+  | 'deleting'
+
 /**
  * One workspace: a stable id over an existing directory, a display title, and
  * an ordered candidate account of sessions. Membership validates header cwd

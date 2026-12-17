@@ -197,6 +197,8 @@ class FakeWorkspaces implements IWorkspaces {
   }
 
   readonly archiveAllSessions = vi.fn<IWorkspaces['archiveAllSessions']>(async () => [])
+  readonly deleteSession = vi.fn<IWorkspaces['deleteSession']>(async () => [])
+  declare readonly describeSessionDeletion: IWorkspaces['describeSessionDeletion']
   declare readonly create: IWorkspaces['create']
   declare readonly rename: IWorkspaces['rename']
   declare readonly delete: IWorkspaces['delete']
@@ -1768,6 +1770,19 @@ describe('UiWorkspaceService', () => {
     expect(b.sessions.retained[0]!.release).toHaveBeenCalledOnce()
     // With nothing selected the archive leaves the selection alone.
     await b.uiWorkspace.archiveAllSessions(wid('alpha'))
+  })
+
+  it('clears the selection only when the selected Session was deleted', async () => {
+    const b = bench()
+    b.uiWorkspace.openSession(sid('current'))
+    b.workspaces.deleteSession.mockResolvedValueOnce(['/kept'])
+    await expect(b.uiWorkspace.deleteSession(sid('other'), { stopActivity: true })).resolves.toEqual(['/kept'])
+    expect(b.workspaces.deleteSession).toHaveBeenLastCalledWith('other', { stopActivity: true })
+    b.workspaces.deleteSession.mockRejectedValueOnce(new Error('delete rejected'))
+    await expect(b.uiWorkspace.deleteSession(sid('current'))).rejects.toThrow('delete rejected')
+    expect(b.sessions.retained[0]!.release).not.toHaveBeenCalled()
+    await b.uiWorkspace.deleteSession(sid('current'))
+    expect(b.sessions.retained[0]!.release).toHaveBeenCalledOnce()
   })
 
   it('forwards unarchive commands and preserves failures', async () => {

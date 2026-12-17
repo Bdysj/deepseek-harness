@@ -97,6 +97,11 @@
     - id: workspace
       name: '@deepseek-ai/dsh-workspace'
 
+    # A private directory per Session for helper scripts and other intermediate
+    # files, removed when the Workspace registry deletes the Session.
+    - id: session-scratch
+      name: '@deepseek-ai/dsh-session-scratch'
+
     - id: session-reference
       name: '@deepseek-ai/dsh-session-reference'
 

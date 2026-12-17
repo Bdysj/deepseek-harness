@@ -1,7 +1,7 @@
 /** Test-owned workspaces face: the renderer standard-kit observable plus recorded actions. */
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
-  IWorkspaces, WorkspaceId, WorkspaceSnapshot, WorkspaceView,
+  IWorkspaces, WorkspaceId, WorkspaceSessionDeletionDescription, WorkspaceSnapshot, WorkspaceView,
 } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -169,6 +169,38 @@ export class TestWorkspaces implements IWorkspaces {
     await this.update((draft) => {
       draft.archivedSessionIds = draft.archivedSessionIds.filter(id => id !== sessionId)
     })
+  }
+
+  /**
+   * Describe a session deletion (recorded). The default describes a supported
+   * deletion of the conversation alone.
+   * @param sessionId - session the user may delete.
+   * @param signal - caller lifetime.
+   * @returns the stubbed or default description.
+   */
+  async describeSessionDeletion(sessionId: SessionId, signal?: AbortSignal): Promise<WorkspaceSessionDeletionDescription> {
+    this.calls.push({ method: 'describeSessionDeletion', args: [sessionId] })
+    const stub = this.stubs.get('describeSessionDeletion')
+    if (stub !== undefined) return await (stub(sessionId, signal) as Promise<WorkspaceSessionDeletionDescription>)
+    return { supported: true, descendants: 0, scratchFiles: 0, scratchBytes: 0 }
+  }
+
+  /**
+   * Delete a session (recorded). The default mirrors the production face's
+   * observable effect on this list: the id leaves the archive and pin sets.
+   * @param sessionId - session to delete.
+   * @param options - whether its running work is stopped.
+   * @returns the kept directories; none by default.
+   */
+  async deleteSession(sessionId: SessionId, options?: { readonly stopActivity?: boolean }): Promise<readonly string[]> {
+    this.calls.push({ method: 'deleteSession', args: options === undefined ? [sessionId] : [sessionId, options] })
+    const stub = this.stubs.get('deleteSession')
+    if (stub !== undefined) return await (stub(sessionId, options) as Promise<readonly string[]>)
+    await this.update((draft) => {
+      draft.archivedSessionIds = draft.archivedSessionIds.filter(id => id !== sessionId)
+      draft.pinnedSessionIds = draft.pinnedSessionIds.filter(id => id !== sessionId)
+    })
+    return []
   }
 
   /**

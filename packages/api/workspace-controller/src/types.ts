@@ -6,11 +6,11 @@
  */
 
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { SessionActivity, WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
+import type { SessionActivity, SessionDeletionRefusal, WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 
 export type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 export type {
-  SessionActivity, SessionActivityItem, SessionActivityKind, SessionActivityKindMap,
+  SessionActivity, SessionActivityItem, SessionActivityKind, SessionActivityKindMap, SessionDeletionRefusal,
 } from '@deepseek-ai/dsh-workspace/types'
 export type { DirectoryEntry, DirectoryListing } from '@deepseek-ai/dsh-host-directory-picker/types'
 
@@ -55,6 +55,16 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
         readonly sessionId: SessionId
         readonly activity: readonly SessionActivity[]
       }[]
+    }
+    /**
+     * A permanent deletion was refused and changed nothing: the storage cannot
+     * delete Sessions (`unsupported`), or another program or a messaging
+     * channel keeps the Session open (`in-use`). Restoring a Session whose
+     * deletion is unfinished is refused as `deleting`.
+     */
+    'workspace/session-deletion-refused': {
+      readonly sessionId: SessionId
+      readonly reason: SessionDeletionRefusal
     }
     /** The Session or its anchor is not in the Workspace's manual order. */
     'workspace/move-invalid': {
@@ -139,6 +149,36 @@ export interface WorkspaceArchiveSessionRequest {
 /** Session requested for restoration from the archived Session list. */
 export interface WorkspaceUnarchiveSessionRequest {
   readonly sessionId: SessionId
+}
+
+/** Session whose permanent deletion is described before the user confirms it. */
+export interface WorkspaceDescribeSessionDeletionRequest {
+  readonly sessionId: SessionId
+}
+
+/** What a permanent Session deletion would remove, read without changing anything. */
+export interface WorkspaceSessionDeletionDescription {
+  /** Whether the Session storage can delete Sessions; the other fields are zero when it cannot. */
+  readonly supported: boolean
+  /** Subagent and side conversations that are deleted with the Session. */
+  readonly descendants: number
+  /** Number of files in the Sessions' scratch directories. */
+  readonly scratchFiles: number
+  /** Total size of those files in bytes. */
+  readonly scratchBytes: number
+}
+
+/** Session requested for permanent deletion. */
+export interface WorkspaceDeleteSessionRequest {
+  readonly sessionId: SessionId
+  /** Stop the Session's running work instead of refusing the deletion as `workspace/session-active`. */
+  readonly stopActivity?: boolean
+}
+
+/** Result of a permanent Session deletion. */
+export interface WorkspaceDeleteSessionValue extends WorkspaceArchiveValue {
+  /** Host directories the Session created that were kept, such as a worktree with uncommitted changes. */
+  readonly retainedDirectories: readonly string[]
 }
 
 /** Complete archived Session set after a mutation. */

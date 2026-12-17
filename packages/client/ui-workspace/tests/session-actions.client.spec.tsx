@@ -25,11 +25,13 @@ import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type {
   RowToast, RowToastState, SessionArchiveConfirmInjected, SessionArchiveConfirmRequest,
+  SessionDeleteConfirmInjected, SessionDeleteConfirmRequest, SessionDeleteOutcome,
   SessionRenameDialogInjected, SessionRenameTarget,
 } from '../src/client/contract/slots.ts'
 import {
   ArchiveSessionRowButton, SessionArchiveConfirmDialog,
 } from '../src/client/session-actions/ArchiveSession.tsx'
+import { SessionDeleteConfirmDialog } from '../src/client/session-actions/DeleteSession.tsx'
 import { PinSessionRowButton } from '../src/client/session-actions/PinSession.tsx'
 import { SessionRenameDialog } from '../src/client/session-actions/RenameSession.tsx'
 import { RowActionToast } from '../src/client/session-actions/RowActionToast.tsx'
@@ -303,6 +305,113 @@ describe('SessionRenameDialog', () => {
     fireEvent.change(screen.getByLabelText('会话名称'), { target: { value: 'Edited' } })
     ask('two', 'Second')
     expect(screen.getByLabelText<HTMLInputElement>('会话名称').value).toBe('Second')
+  })
+})
+
+describe('SessionDeleteConfirmDialog', () => {
+  const described = { supported: true, descendants: 0, scratchFiles: 0, scratchBytes: 0 }
+  /** The dialog over a test-owned request, opened on one Session. */
+  function deleteDialog(share: Partial<Pick<SessionDeleteConfirmInjected, 'describeSessionDeletion' | 'deleteSession'>> = {}, translate = t) {
+    const request = createSnapshotStore<SessionDeleteConfirmRequest | null>(null)
+    const settleSessionDelete = vi.fn(() => { request.set(null) })
+    const describeSessionDeletion = share.describeSessionDeletion ?? vi.fn(async () => described)
+    const deleteSession = share.deleteSession ?? vi.fn(async (): Promise<SessionDeleteOutcome> => ({ kind: 'deleted' }))
+    render(
+      <SessionDeleteConfirmDialog
+        {...overlay}
+        t={translate}
+        useDeleteRequest={bindSnapshotSelector(request)}
+        settleSessionDelete={settleSessionDelete}
+        describeSessionDeletion={describeSessionDeletion}
+        deleteSession={deleteSession}
+      />,
+    )
+    expect(screen.queryByRole('dialog')).toBeNull()
+    act(() => { request.set({ sessionId: sid('one'), displayTitle: 'Old chat' }) })
+    return { settleSessionDelete, describeSessionDeletion, deleteSession }
+  }
+  const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
+  const contents = (name = '将被删除的内容') =>
+    [...screen.getByRole('list', { name }).querySelectorAll('li')].map(li => li.textContent)
+
+  it('holds the action until the Host describes the deletion, then deletes and closes', async () => {
+    const description = Promise.withResolvers<typeof described>()
+    const deletion = Promise.withResolvers<SessionDeleteOutcome>()
+    const b = deleteDialog({ describeSessionDeletion: vi.fn(() => description.promise), deleteSession: vi.fn(() => deletion.promise) })
+    expect(screen.getByRole('dialog', { name: '永久删除此会话？' }).textContent).toContain('将永久删除“Old chat”，无法撤销')
+    expect(screen.getByRole('status').textContent).toBe('正在查看要删除的内容…')
+    expect(button('删除').disabled).toBe(true)
+    await act(async () => { description.resolve({ supported: true, descendants: 2, scratchFiles: 3, scratchBytes: 2048 }) })
+    expect(contents()).toEqual(['聊天记录', '2 个子智能体或侧边对话', '3 个临时文件（2.0KB）'])
+    expect(screen.queryByRole('status')).toBeNull()
+    fireEvent.click(button('删除'))
+    expect(b.deleteSession).toHaveBeenCalledWith('one', false)
+    expect(screen.getByRole('status').textContent).toBe('正在删除…')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(b.settleSessionDelete).not.toHaveBeenCalled()
+    await act(async () => { deletion.resolve({ kind: 'deleted' }) })
+    expect(b.settleSessionDelete).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('counts one conversation and one file in the singular, and omits what a Session does not have', async () => {
+    deleteDialog({ describeSessionDeletion: async () => ({ supported: true, descendants: 1, scratchFiles: 1, scratchBytes: 5 }) }, tEn)
+    await waitFor(() => {
+      expect(contents('What will be deleted')).toEqual(['Conversation history', '1 subagent or side conversation', '1 temporary file (5B)'])
+    })
+    cleanup()
+    deleteDialog()
+    await waitFor(() => { expect(contents()).toEqual(['聊天记录']) })
+  })
+
+  it('lists running work after a refusal and stops it on the second confirmation', async () => {
+    const b = deleteDialog({ deleteSession: vi.fn<SessionDeleteConfirmInjected['deleteSession']>()
+      .mockResolvedValueOnce({ kind: 'active', activity: [{ kind: 'turn' }] }).mockResolvedValueOnce({ kind: 'deleted' }) })
+    await waitFor(() => { expect(button('删除').disabled).toBe(false) })
+    fireEvent.click(button('删除'))
+    await waitFor(() => { expect(contents('将被停止的工作')).toEqual(['进行中的回合']) })
+    expect(b.settleSessionDelete).not.toHaveBeenCalled()
+    fireEvent.click(button('停止并删除'))
+    expect(b.deleteSession).toHaveBeenLastCalledWith('one', true)
+    await waitFor(() => { expect(b.settleSessionDelete).toHaveBeenCalledOnce() })
+  })
+
+  it('keeps the dialog open with each failure and lets the user retry or cancel', async () => {
+    const b = deleteDialog({ deleteSession: vi.fn<SessionDeleteConfirmInjected['deleteSession']>()
+      .mockResolvedValueOnce({ kind: 'inUse' }).mockResolvedValueOnce({ kind: 'failed' }) })
+    await waitFor(() => { expect(button('删除').disabled).toBe(false) })
+    fireEvent.click(button('删除'))
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('此会话正在其他地方使用，请关闭后重试') })
+    fireEvent.click(button('删除'))
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('删除没有完成，请重试') })
+    fireEvent.click(button('取消'))
+    expect(b.settleSessionDelete).toHaveBeenCalledOnce()
+  })
+
+  it('disables the action when storage cannot delete or the description fails', async () => {
+    deleteDialog({ describeSessionDeletion: async () => ({ ...described, supported: false }) })
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('当前的会话存储不支持删除会话') })
+    expect(button('删除').disabled).toBe(true)
+    cleanup()
+    deleteDialog({ describeSessionDeletion: async () => { throw new Error('offline') } })
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('未能读取要删除的内容，请关闭后重试') })
+    expect(button('删除').disabled).toBe(true)
+  })
+
+  it('cancels the description when the dialog closes and ignores a late answer', async () => {
+    for (const late of ['resolve', 'reject'] as const) {
+      const description = Promise.withResolvers<typeof described>()
+      const signals: AbortSignal[] = []
+      deleteDialog({ describeSessionDeletion: (_id, signal) => { signals.push(signal); return description.promise } })
+      fireEvent.click(button('取消'))
+      expect(signals[0]!.aborted).toBe(true)
+      await act(async () => {
+        if (late === 'resolve') description.resolve(described)
+        else description.reject(new Error('cancelled'))
+      })
+      expect(screen.queryByRole('dialog')).toBeNull()
+      cleanup()
+    }
   })
 })
 
@@ -667,8 +776,11 @@ describe('RowActionToast', () => {
     [{ kind: 'workspaceSessionsArchived', count: 2 } as const, 'Archived 2 sessions. You can filter archived sessions'],
     [{ kind: 'workspaceSessionsActive', count: 1 } as const, '1 session is still running. Stop it and try again.'],
     [{ kind: 'workspaceSessionsActive', count: 2 } as const, '2 sessions are still running. Stop them and try again.'],
+    [{ kind: 'sessionDeleted', retainedDirectories: [] } as const, 'Session deleted'],
+    [{ kind: 'sessionDeleted', retainedDirectories: ['/a'] } as const, 'Session deleted. 1 folder was kept: /a'],
+    [{ kind: 'sessionDeleted', retainedDirectories: ['/a', '/b'] } as const, 'Session deleted. 2 folders were kept: /a, /b'],
     [{ kind: 'workspaceSessionsArchiveFailed' } as const, 'Archive failed. Try again later.'],
-  ])('renders the Workspace archive notice %o in English', async (notice, text) => {
+  ])('renders the Workspace notice %o in English', async (notice, text) => {
     const { notify } = await toastSurface(undefined, tEn)
     notify(notice)
     expect(screen.getByRole('alert').textContent).toBe(text)

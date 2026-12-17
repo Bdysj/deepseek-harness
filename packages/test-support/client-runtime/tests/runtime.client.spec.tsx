@@ -917,6 +917,22 @@ describe('workspaces action face', () => {
     await runtime.dispose()
   })
 
+  it('describes and deletes a Session by default and honors stubs', async () => {
+    const runtime = await SlotTestRuntime.create()
+    const ws = runtime.workspaces
+    const id = 's1' as SessionId
+    await ws.update((draft) => { draft.archivedSessionIds = [id, 'b'] as never; draft.pinnedSessionIds = [id, 'c'] as never })
+    await expect(ws.describeSessionDeletion(id)).resolves.toEqual({ supported: true, descendants: 0, scratchFiles: 0, scratchBytes: 0 })
+    await expect(ws.deleteSession(id)).resolves.toEqual([])
+    expect(ws.list.getSnapshot()).toMatchObject({ archivedSessionIds: ['b'], pinnedSessionIds: ['c'] })
+    ws.stub('describeSessionDeletion', () => Promise.resolve({ supported: false, descendants: 0, scratchFiles: 0, scratchBytes: 0 }))
+    ws.stub('deleteSession', () => Promise.resolve(['/kept']))
+    await expect(ws.describeSessionDeletion(id)).resolves.toMatchObject({ supported: false })
+    await expect(ws.deleteSession(id, { stopActivity: true })).resolves.toEqual(['/kept'])
+    expect(ws.calls.map(c => c.args)).toEqual([[id], [id], [id], [id, { stopActivity: true }]])
+    await runtime.dispose()
+  })
+
   it('archives a Workspace\'s unarchived Sessions by default and honors a stub', async () => {
     const runtime = await SlotTestRuntime.create()
     const ws = runtime.workspaces

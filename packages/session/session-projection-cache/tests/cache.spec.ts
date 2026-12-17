@@ -311,6 +311,21 @@ describe('SessionProjectionCache write policy', () => {
     expect((await storedRows(root, id))?.['cache-test/marks']?.val).toEqual({ marks: ['live'] })
   })
 
+  it('deletes the records of deleted Sessions after their detach writes', async () => {
+    const { ctx, root } = await harness()
+    const id = brandString<SessionId>('deleted')
+    const kept = brandString<SessionId>('kept')
+    const { session, owner } = await ownedSession(ctx, id)
+    await createLiveSession(ctx, { id: kept })
+    session.append('cache-test/mark', { marks: ['a title'] })
+    await owner.dispose()
+    await ctx.parallel('workspace/session-deleting', {
+      sessionId: id, sessionIds: [id, brandString<SessionId>('never-cached')], retain: () => {},
+    })
+    expect(await storedRecord(root, id)).toBeUndefined()
+    await vi.waitFor(async () => { expect(await storedRecord(root, kept)).toBeDefined() })
+  })
+
   it('writes the last state of a unit released before the detach write', async () => {
     const { ctx, root } = await harness()
     const unitOwner = await releasableSecondaryUnit(ctx)

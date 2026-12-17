@@ -25,7 +25,7 @@ import type { WorkspaceNavigationConfig } from '../types.ts'
 import type { RemoteHostFacts } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ISessions, SessionForkError } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {
-  IWorkspaces, SessionActivity, WorkspaceArchiveError, WorkspaceId, WorkspaceSnapshot,
+  IWorkspaces, SessionActivity, WorkspaceArchiveError, WorkspaceDeleteSessionError, WorkspaceId, WorkspaceSnapshot,
 } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { RemoteEndpoint } from '@deepseek-ai/dsh-api-remote-access/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -47,6 +47,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import {
   type ArchiveSessionInjected, type DirectoryFlowSlotName, type ForkSessionInjected, menuOpenStateFactory, type PinSessionInjected,
   type SessionArchiveConfirmInjected, type SessionArchiveConfirmRequest,
+  type DeleteSessionInjected, type SessionDeleteConfirmInjected, type SessionDeleteConfirmRequest, type SessionDeleteOutcome,
   type RenameSessionInjected, type RowToast, type RowToastInjected, type RowToastState, type SessionRenameDialogInjected,
   type WorkspaceActionRequest, type SessionIdInjected, type WorkspaceBrowserInjected, type WorkspacePickerInjected,
 } from './contract/slots.ts'
@@ -55,6 +56,7 @@ import { UiWorkspaceService } from './navigation.ts'
 import { createWorkspaceViewStore } from './stores.ts'
 import { WorkspaceBrowser } from './rows/WorkspaceBrowser.tsx'
 import { ArchiveSessionRowButton, SessionArchiveConfirmDialog } from './session-actions/ArchiveSession.tsx'
+import { SessionDeleteConfirmDialog } from './session-actions/DeleteSession.tsx'
 import { derive } from './session-actions/derived.ts'
 import { registerSessionMenus } from './session-actions/context-menus.tsx'
 import { PinSessionRowButton } from './session-actions/PinSession.tsx'
@@ -294,6 +296,24 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
       await archiveNotice(sessionId, 'stoppedAndArchived')
     },
   })
+  const deleteRequest = createSnapshotStore<SessionDeleteConfirmRequest | null>(null)
+  const deleteInjected = (): DeleteSessionInjected => ({
+    requestSessionDelete: (sessionId, displayTitle) => { deleteRequest.set({ sessionId, displayTitle }) },
+  })
+  const deleteConfirmInjected = (): SessionDeleteConfirmInjected => ({
+    hooks: { deleteRequest },
+    settleSessionDelete: () => { deleteRequest.set(null) },
+    describeSessionDeletion: (sessionId, signal) => workspaces.describeSessionDeletion(sessionId, signal),
+    deleteSession: async (sessionId, stopActivity) => {
+      try {
+        const retainedDirectories = await uiWorkspace.deleteSession(sessionId, stopActivity ? { stopActivity } : {})
+        notify({ kind: 'sessionDeleted', retainedDirectories })
+        return { kind: 'deleted' }
+      } catch (reason) {
+        return deletionFailure(reason)
+      }
+    },
+  })
   const forkInjected = (): ForkSessionInjected => ({
     forkSession: (sessionId) => {
       uiWorkspace.forkSession(sessionId, (childId) => {
@@ -445,7 +465,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     } },
   }, SessionMenu))
   registerSessionMenus(ctx, {
-    ...pinInjected(), ...archiveInjected(), ...renameInjected(), ...forkInjected(), ...sessionIdInjected(),
+    ...pinInjected(), ...archiveInjected(), ...deleteInjected(), ...renameInjected(), ...forkInjected(), ...sessionIdInjected(),
     markSession,
   })
   ctx.slots.inject('sidebar.workspaces.session.row.action', function* () {
@@ -461,6 +481,9 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     yield ctx.slots.register({
       name: 'shell.overlay', id: 'workspace.session-archive', locale: NS, inject: archiveConfirmInjected,
     }, SessionArchiveConfirmDialog)
+    yield ctx.slots.register({
+      name: 'shell.overlay', id: 'workspace.session-delete', locale: NS, inject: deleteConfirmInjected,
+    }, SessionDeleteConfirmDialog)
     yield ctx.slots.register({
       name: 'shell.overlay', id: 'workspace.row-toast', inject: rowToastInjected,
       children: { 'workspace.toast': { kind: 'keyed', scope: 'root' } },
@@ -495,4 +518,16 @@ function activeSessionRefusal(reason: unknown): readonly SessionActivity[] | und
   if (!(reason instanceof Error) || reason.name !== 'WorkspaceArchiveError') return undefined
   const { rpcError } = reason as WorkspaceArchiveError
   return rpcError.code === 'workspace/session-active' ? rpcError.details.activity : undefined
+}
+
+/** The outcome of a rejected deletion; a failure without a user action of its own is also logged. */
+function deletionFailure(reason: unknown): SessionDeleteOutcome {
+  // Client plugin bundles do not share error-class identity, so the check goes by name.
+  const failure = reason instanceof Error && reason.name === 'WorkspaceDeleteSessionError'
+    ? (reason as WorkspaceDeleteSessionError).rpcError
+    : undefined
+  if (failure?.code === 'workspace/session-active') return { kind: 'active', activity: failure.details.activity }
+  if (failure?.code === 'workspace/session-deletion-refused' && failure.details.reason === 'in-use') return { kind: 'inUse' }
+  console.warn('session deletion rejected:', reason)
+  return { kind: 'failed' }
 }

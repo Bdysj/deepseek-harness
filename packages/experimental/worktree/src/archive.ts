@@ -1,5 +1,5 @@
 /**
- * Archive-triggered reclamation of checkouts this service created. Installed by
+ * Archive- and deletion-triggered reclamation of checkouts this service created. Installed by
  * the service constructor, as the job and Agent registries install their own
  * archive-admission families, so it holds for every Session the Workspace archives.
  */
@@ -29,6 +29,8 @@ declare module '@deepseek-ai/cordis' {
 export interface ReclamationHost {
   /** Whether the deployment keeps every checkout on archive; read at each admission. */
   retainOnArchive(): boolean
+  /** Whether a directory entry exists at `path`. */
+  checkoutExists(path: string, signal: AbortSignal): Promise<boolean>
   /** Run `body` after every operation on `path` that was requested earlier, and before any requested later. */
   exclusiveCheckout<T>(path: string, body: () => Promise<T>): Promise<T>
   /**
@@ -97,6 +99,9 @@ export class WorktreeReclamation {
       attempt.cancelled = true
       await attempt.done
       this.attempts.delete(sessionId)
+    })
+    ctx.on('workspace/session-deleting', async (request) => {
+      for (const sessionId of request.sessionIds) await this.reclaimDeleted(sessionId, (directory) => { request.retain(directory) })
     })
     ctx.effect(() => async () => {
       this.lifetime.abort(new Error('worktree reclamation stopped'))
@@ -169,11 +174,39 @@ export class WorktreeReclamation {
   }
 
   /**
+   * Remove the checkouts a Session being deleted created, and report each one
+   * that stays. The archive eligibility rules apply, `retainOnArchive`
+   * included, so a checkout with uncommitted changes is always kept. Neither an
+   * unreadable log nor a failed removal stops the deletion; both are logged.
+   */
+  private async reclaimDeleted(sessionId: SessionId, retain: (directory: string) => void): Promise<void> {
+    await this.attempts.get(sessionId)?.done
+    this.attempts.delete(sessionId)
+    let creations: readonly WorktreeCreation[]
+    try {
+      creations = ownedOf((await this.projected(sessionId)).worktree)
+    } catch (error: unknown) {
+      this.ctx.logger.warn('Session %s is being deleted; its worktrees could not be read and stay on disk: %s', sessionId, error)
+      return
+    }
+    for (const { worktree } of creations) {
+      let removed = false
+      try {
+        if (!await this.host.checkoutExists(worktree.path, this.lifetime.signal)) continue
+        removed = !this.host.retainOnArchive() && await this.remove(worktree, { cancelled: false })
+      } catch (error: unknown) {
+        this.ctx.logger.warn('Session %s is being deleted; removing its worktree %s failed: %s', sessionId, worktree.path, error)
+      }
+      if (!removed) retain(worktree.path)
+    }
+  }
+
+  /**
    * Remove under the path lock; a second use check runs inside it, after
    * competing operations settled. A Session has one attempt and unarchiving
    * awaits it, so removals of one path never overlap.
    */
-  private async remove(worktree: CreatedWorktree, attempt: Attempt): Promise<boolean> {
+  private async remove(worktree: CreatedWorktree, attempt: Pick<Attempt, 'cancelled'>): Promise<boolean> {
     const operation = this.host.exclusiveCheckout(worktree.path, async () => {
       if (attempt.cancelled || !await this.unused(worktree, undefined)) return false
       return await this.host.removeCheckout(worktree, this.lifetime.signal, () => !attempt.cancelled)

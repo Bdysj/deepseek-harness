@@ -4559,6 +4559,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [],
       },
       {
+        signature: 'readonly supportsDelete: boolean = false',
+        description: 'Whether delete removes stored Sessions. A caller checks it before starting work that deletion must finish.',
+        parameters: [],
+      },
+      {
         signature: 'abstract create(header: SessionHeader, options?: SessionPersistenceCreateOptions): Promise<SessionHandle>',
         description: 'Create a new stored session and take its write ownership. With `parentSource`, store the complete fork history before resolving: the parent\'s first `endSeq` stored events, shared or copied, then the continuation. A failed creation releases acquired write ownership; a failure before commit stores no child, while already committed history remains stored.',
         parameters: [{ name: 'header', description: 'the immutable header (id, version, cwd, lineage) to store.' }, { name: 'options', description: 'cancellation, inherited-prefix count, and optional fork source.' }],
@@ -4590,6 +4595,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'List every stored session visible to this process, in no promised order.',
         parameters: [{ name: 'options', description: 'optional cancellation.' }],
         returns: 'one snapshot per stored session.',
+      },
+      {
+        signature: 'delete(id: SessionId, _options?: SessionPersistenceDeleteOptions): Promise<boolean>',
+        description: 'Permanently remove one stored Session: its complete log, every retained format generation, and the storage the backend keeps for it alone. Other Sessions, including its forks, stay readable. The caller first closes the Session\'s write handle; a failed deletion can be repeated. Later reads of the id find nothing, and `create` may store a new Session under it.\n\nA provider that supports deletion overrides this method and sets supportsDelete.',
+        parameters: [{ name: 'id', description: 'the stored Session to remove.' }, { name: '_options', description: 'work to finish under write ownership before the removal.' }],
+        returns: 'whether a stored Session was removed; `false` when none existed.',
+        throws: ['{SessionAlreadyOwnedError} when a write handle or another process owns the Session.', '{SessionDeleteUnsupportedError} when the backend cannot delete.'],
       },
     ],
   },
@@ -4854,6 +4866,25 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'data', description: 'writable data; the caller still owns it when this throws.' }, { name: 'options', description: '.mode - `create` for new data, `restore` for opened stored data.' }],
         returns: 'the store-owned session, not yet entered and read-only until announced.',
         throws: ['if a session with the data\'s id already exists or surface replay fails.'],
+      },
+    ],
+  },
+  {
+    key: 'sessionScratch',
+    summary: 'Creates each Session\'s directory when its Agent is created, makes it writable under the sandbox, names it in the runtime context, and removes it when the Workspace registry deletes the Session.',
+    description: 'Creates each Session\'s directory when its Agent is created, makes it writable under the sandbox, names it in the runtime context, and removes it when the Workspace registry deletes the Session.',
+    methods: [
+      {
+        signature: 'directoryOf(sessionId: SessionId): string',
+        description: 'The directory of one Session, whether or not it exists. It depends only on the configured root and the id.',
+        parameters: [{ name: 'sessionId', description: 'Session that owns the directory.' }],
+        returns: 'the absolute host path.',
+      },
+      {
+        signature: 'async measure(sessionIds: readonly SessionId[], signal: AbortSignal): Promise<ScratchUsage>',
+        description: 'Count what the directories of some Sessions hold, without following symlinks. Entries removed during the count are skipped.',
+        parameters: [{ name: 'sessionIds', description: 'Sessions to count; one without a directory counts as empty.' }, { name: 'signal', description: 'cancellation of the directory walk.' }],
+        returns: 'the number and total size of the files.',
       },
     ],
   },
@@ -6411,6 +6442,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the complete resulting archive set.',
       },
       {
+        signature: '@Remote({ name: \'describeSessionDeletion\', resources: { session: request => request.sessionId } }) describeSessionDeletion( request: WorkspaceDescribeSessionDeletionRequest, signal: AbortSignal, ): Promise<WorkspaceSessionDeletionDescription>',
+        description: 'Describe what permanently deleting one Session would remove, without changing anything.',
+        parameters: [{ name: 'request', description: 'Session identity.' }, { name: 'signal', description: 'caller lifetime.' }],
+        returns: 'whether deletion is supported, and the descendants and scratch files it would remove.',
+      },
+      {
+        signature: '@Remote({ name: \'deleteSession\', resources: { session: request => request.sessionId } }) deleteSession(request: WorkspaceDeleteSessionRequest): Promise<WorkspaceDeleteSessionValue>',
+        description: 'Permanently delete one Session with its subagent and side conversations. Files in Workspace directories are never touched.',
+        parameters: [{ name: 'request', description: 'Session identity and whether to stop its running work.' }],
+        returns: 'the complete resulting archive set and the directories that were kept.',
+      },
+      {
         signature: '@Remote(\'archiveAllSessions\') archiveAllSessions( request: WorkspaceArchiveAllSessionsRequest, ): Promise<WorkspaceArchiveAllSessionsValue>',
         description: 'Hide every unarchived Session of one Workspace from grouping surfaces, keeping the Workspace. Refused as `workspace/sessions-active` without a write while any of them has running work.',
         parameters: [{ name: 'request', description: 'Workspace identity.' }],
@@ -6542,9 +6585,27 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'unarchiveSession(sessionId: SessionId): Promise<void>',
-        description: 'Unarchive one session durably by dropping it from the registry-global archive set; the accounting slot was never touched, so the session returns to its recorded position. Unarchiving runs no session-existence check because removing an id cannot introduce an unknown one, so an entry whose session is gone still resolves. An id that is not archived resolves without writing.',
+        description: 'Unarchive one session durably by dropping it from the registry-global archive set; the accounting slot was never touched, so the session returns to its recorded position. Unarchiving runs no session-existence check because removing an id cannot introduce an unknown one, so an entry whose session is gone still resolves. An id that is not archived resolves without writing. A Session whose deletion is unfinished rejects with WorkspaceSessionDeletionError.',
         parameters: [{ name: 'sessionId', description: 'The session to unarchive.' }],
         returns: 'resolution after durability.',
+      },
+      {
+        signature: 'isDeletingSession(sessionId: SessionId): boolean',
+        description: 'Whether the Session\'s permanent deletion was admitted and has not finished. An Agent owner does not load such a Session.',
+        parameters: [{ name: 'sessionId', description: 'The session to test.' }],
+        returns: 'whether the Session is being deleted.',
+      },
+      {
+        signature: 'deleteSession(sessionId: SessionId, options: DeleteSessionOptions = {}): Promise<SessionDeletion>',
+        description: 'Permanently delete one Session with its subagent and side-conversation descendants: their logs, the resources `workspace/session-deleting` providers own for them, and their registry entries. Workspace directories are never touched, and forks keep their own copy of the history.\n\nWithout `stopActivity`, running work rejects with WorkspaceActiveSessionError before anything is written. Admission then durably marks and archives the Sessions, which blocks new model steps. A failure before cleanup starts withdraws both; a later failure keeps them, and the deletion finishes at the next request or startup. Repeated requests join a running deletion.',
+        parameters: [{ name: 'sessionId', description: 'The session to delete, archived or not.' }, { name: 'options', description: 'Whether running work is stopped instead of refusing.' }],
+        returns: 'the directories that were kept, once the deletion is durable.',
+      },
+      {
+        signature: 'async sessionsToDelete(sessionId: SessionId): Promise<readonly SessionId[] | undefined>',
+        description: 'The Sessions deleteSession would delete, read without changing anything.',
+        parameters: [{ name: 'sessionId', description: 'The session a deletion would start from.' }],
+        returns: 'the Session, then its subagent and side-conversation descendants, or `undefined` when the storage cannot delete Sessions.',
       },
       {
         signature: 'pinSession(sessionId: SessionId): Promise<void>',
@@ -7508,6 +7569,22 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'request', description: 'newly archived Session; repeated archive requests do not dispatch.' }],
   },
   {
+    name: 'workspace/session-deleted',
+    mode: 'emit',
+    signature: '\'workspace/session-deleted\'(request: SessionDeletionRequest): void',
+    summary: 'Sessions were permanently deleted: their logs, accounting, archive and pin entries are gone.',
+    description: 'Sessions were permanently deleted: their logs, accounting, archive and pin entries are gone.',
+    parameters: [{ name: 'request', description: 'the deleted Sessions.' }],
+  },
+  {
+    name: 'workspace/session-deleting',
+    mode: 'parallel',
+    signature: '\'workspace/session-deleting\'(request: SessionCleanupRequest): Promise<void> | void',
+    summary: 'Remove the resources that belong to the deleted Sessions alone, such as a checkout or a temporary directory, while their logs can still be read and none of them is live.',
+    description: 'Remove the resources that belong to the deleted Sessions alone, such as a checkout or a temporary directory, while their logs can still be read and none of them is live. A resource that may hold the user\'s work is kept and reported through `retain`. A rejection stops the deletion before any log is removed; the registry repeats the dispatch on the next attempt, so a listener tolerates resources it already removed.',
+    parameters: [{ name: 'request', description: 'the Sessions being deleted and the report of kept directories.' }],
+  },
+  {
     name: 'workspace/session-stop',
     mode: 'parallel',
     signature: '\'workspace/session-stop\'(request: SessionActivityRequest): Promise<void> | void',
@@ -7522,6 +7599,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'Cancel or settle archive follow-up work before making a Session available again.',
     description: 'Cancel or settle archive follow-up work before making a Session available again. A rejection retains the archived state.',
     parameters: [{ name: 'request', description: 'Session about to leave the archive set.' }],
+  },
+  {
+    name: 'workspace/session-unload',
+    mode: 'parallel',
+    signature: '\'workspace/session-unload\'(request: SessionDeletionRequest): Promise<void> | void',
+    summary: 'Release the live Agents and write handles of Sessions about to be deleted.',
+    description: 'Release the live Agents and write handles of Sessions about to be deleted. An owner resolves once its Agents are disposed and can no longer write. The dispatch can repeat with a larger set when a child appeared meanwhile. A rejection, or a Session that stays live, withdraws the deletion.',
+    parameters: [{ name: 'request', description: 'the Sessions about to be deleted; all are archived.' }],
   },
   {
     name: 'worktree/cleanup',
@@ -8714,6 +8799,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DeepSeekLlmApiJson',
     declaration: 'export type DeepSeekLlmApiJson = null | boolean | number | string | DeepSeekLlmApiJson[] | {\n    [key: string]: DeepSeekLlmApiJson;\n};',
+  },
+  {
+    name: 'DeleteSessionOptions',
+    declaration: 'export interface DeleteSessionOptions {\n    readonly stopActivity?: boolean;\n    readonly authorize?: (sessionIds: readonly SessionId[]) => void;\n}',
   },
   {
     name: 'DeliveryRetentionBounds',
@@ -12004,6 +12093,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ScopeKey = object;',
   },
   {
+    name: 'ScratchUsage',
+    declaration: 'export interface ScratchUsage {\n    readonly files: number;\n    readonly bytes: number;\n}',
+  },
+  {
     name: 'SearchFileMatches',
     declaration: 'export interface SearchFileMatches {\n    path: string;\n    matches: SearchLineMatch[];\n}',
   },
@@ -12148,6 +12241,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SessionChangeRequestsListener = (changeRequests: readonly SessionChangeRequest[]) => void;',
   },
   {
+    name: 'SessionCleanupRequest',
+    declaration: 'export interface SessionCleanupRequest extends SessionDeletionRequest {\n    retain(directory: string): void;\n}',
+  },
+  {
     name: 'SessionConstructionOptions',
     declaration: 'export interface SessionConstructionOptions {\n    readonly mode: \'create\' | \'restore\';\n}',
   },
@@ -12182,6 +12279,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionDataWriteOptions',
     declaration: 'export interface SessionDataWriteOptions {\n    readonly mode: \'write\';\n    readonly signal?: AbortSignal;\n}',
+  },
+  {
+    name: 'SessionDeletion',
+    declaration: 'export interface SessionDeletion {\n    readonly retainedDirectories: readonly string[];\n}',
+  },
+  {
+    name: 'SessionDeletionRequest',
+    declaration: 'export interface SessionDeletionRequest {\n    readonly sessionId: SessionId;\n    readonly sessionIds: readonly SessionId[];\n}',
   },
   {
     name: 'SessionEndInput',
@@ -12454,6 +12559,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionPersistenceCreateOptions',
     declaration: 'export interface SessionPersistenceCreateOptions {\n    readonly signal?: AbortSignal;\n    readonly inheritedEventCount?: SessionLogOffset;\n    readonly parentSource?: {\n        readonly sessionId: SessionId;\n        readonly endSeq: SessionLogOffset;\n        readonly continuation: readonly SessionEvent[];\n    };\n}',
+  },
+  {
+    name: 'SessionPersistenceDeleteOptions',
+    declaration: 'export interface SessionPersistenceDeleteOptions {\n    readonly beforeRemove?: () => Promise<void>;\n}',
   },
   {
     name: 'SessionPersistenceListOptions',
@@ -14376,8 +14485,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface WorkspaceDeleteRequest {\n    readonly workspaceId: WorkspaceId;\n}',
   },
   {
+    name: 'WorkspaceDeleteSessionRequest',
+    declaration: 'export interface WorkspaceDeleteSessionRequest {\n    readonly sessionId: SessionId;\n    readonly stopActivity?: boolean;\n}',
+  },
+  {
+    name: 'WorkspaceDeleteSessionValue',
+    declaration: 'export interface WorkspaceDeleteSessionValue extends WorkspaceArchiveValue {\n    readonly retainedDirectories: readonly string[];\n}',
+  },
+  {
     name: 'WorkspaceDeleteValue',
     declaration: 'export interface WorkspaceDeleteValue {\n    readonly deleted: true;\n}',
+  },
+  {
+    name: 'WorkspaceDescribeSessionDeletionRequest',
+    declaration: 'export interface WorkspaceDescribeSessionDeletionRequest {\n    readonly sessionId: SessionId;\n}',
   },
   {
     name: 'WorkspaceDiffHunk',
@@ -14466,6 +14587,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceRenameRequest',
     declaration: 'export interface WorkspaceRenameRequest {\n    readonly workspaceId: WorkspaceId;\n    readonly title: string;\n}',
+  },
+  {
+    name: 'WorkspaceSessionDeletionDescription',
+    declaration: 'export interface WorkspaceSessionDeletionDescription {\n    readonly supported: boolean;\n    readonly descendants: number;\n    readonly scratchFiles: number;\n    readonly scratchBytes: number;\n}',
   },
   {
     name: 'WorkspaceUnarchiveSessionRequest',

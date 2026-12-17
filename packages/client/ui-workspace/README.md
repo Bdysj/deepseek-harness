@@ -35,6 +35,8 @@ History rows without a stored title use the localized unnamed label (未命名 /
 
 **Mark as read / Mark as unread** in each Session menu saves shared reading state on the Host; archived Sessions read as read and offer neither. Unread reminders survive browser reloads while the Host runs, and reset on Host restart or plugin reload, appear alongside live activity, and do not imply successful completion. Window focus confirms natural unread content. Manual unread stays until the main view switches to the Session or an explicit read mark arrives, and automatic confirmation always waits for the content to arrive. See [Session status](../ui-session-status/README.md) for synchronization and lifetime limits.
 
+**Delete session** in each Session menu opens a confirmation that lists what will be removed: the conversation history, subagent and side conversations, and the number and size of temporary files. Files in the project folder are never changed, and a Git worktree with uncommitted changes is kept. When work is still running, the dialog lists it and asks again before stopping it. A notice reports the deletion and names every kept folder. Deleting the open Session returns the main view to the start page. The action is unavailable when the session storage cannot delete.
+
 Without hover, Workspace actions appear only while expanded, Session More buttons stay visible, and search-result actions remain visible. Toolbar tooltips render outside the sidebar so its drawer animation does not crop them. Search and rename inputs use 16px text with a coarse pointer; a fine pointer keeps their compact sizes.
 
 ### Reordering and view options
@@ -169,7 +171,7 @@ function WorkspaceField({ label, renderFactorySlot }: PropsRenderFactories & { l
 
 ### Session row actions
 
-Built-in Session menu actions register structured contributions through `ctx.contextMenus`: pin (100), rename (200), read/unread (250), fork (300), copy ID (450), and archive (600). Native directory reveal belongs to ui-open-in-app (500). Rename, read/unread, fork, and archive associate existing command IDs for live shortcut display; clicks retain their captured Session and invoke the existing business callback. Pin and archive also retain their hover-button Slot entries.
+Built-in Session menu actions register structured contributions through `ctx.contextMenus`: pin (100), rename (200), read/unread (250), fork (300), copy ID (450), archive (600), and delete (700). Native directory reveal belongs to ui-open-in-app (500). Rename, read/unread, fork, and archive associate existing command IDs for live shortcut display; clicks retain their captured Session and invoke the existing business callback. Pin and archive also retain their hover-button Slot entries.
 
 The legacy `sidebar.workspaces.session.menu.item` Slot remains for external React entries. It receives `sessionId`, `displayTitle`, and `useMenuOpenState` for dismissal. Legacy entries retain their own order and render together before Archive; their priority no longer replaces built-in data actions. New contributions use the [menu service](../ui-context-menu/README.md). Built-in visibility tracks permissions and pin/archive membership while open; the reading action also tracks reminders and synchronization readiness. Dialogs and notices remain frame-wide overlays.
 
@@ -298,7 +300,7 @@ These limits cover search, navigation, archival, fork placement, and folder sele
 
 - **No fuzzy content search or event deep links** — the content backend uses literal token/phrase matching, and selecting a result opens the Session rather than the matching event.
 - **A new Session can appear under Ungrouped briefly** — the Host announces a Session it creates in a Workspace before the Workspace membership change, and the two streams reach the Client in either order, so a fork or new Session can show under Ungrouped until its membership arrives. A fork row can likewise appear at the end of its group before this browser saves its position.
-- **No Session deletion** — sessions can be archived but never deleted; archived rows stay recoverable in place through the archived view filter and the search results' unarchive action, and Workspace registration deletion does not delete Sessions.
+- **Session deletion cannot be undone** — there is no recovery area, and the action has no shortcut or bulk form. Removing a Workspace registration does not delete its Sessions.
 - **Pending user interaction is not aggregated into collapsed groups** — a waiting row inside a collapsed group lights no group-header indicator and becomes visible only after that group is expanded.
 - **Tree keyboard navigation is incomplete** — Workspace and search-result rows do not accept Tab focus, and the browser tree does not implement arrow-key navigation.
 - **Native folder selection depends on the local Host carrier** — under the `-native` composition, in-process or remote browser deployments cannot open a local operating-system dialog; remote-capable picking is the `-browse` composition's in-app flow.

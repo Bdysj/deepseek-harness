@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/session/session-scratch/README.md
+/:
+  en: 88b233ed131bb0c6
+  zh: 64b3f196fc08fedd
+/deepseek-ai-dsh-session-scratch:
+  en: 332403c59de14c10
+  zh: 835f2a3da88db925
+/deepseek-ai-dsh-session-scratch/summary:
+  en: d6a0025f8c170de7
+  zh: 196509c092bdf5cb
+/deepseek-ai-dsh-session-scratch/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-session-scratch/use-this-package:
+  en: 2c60b20507b6f512
+  zh: a9c947a7bf6a8d4f
+/deepseek-ai-dsh-session-scratch/understand-the-implementation:
+  en: 2d21fa2aad5a729d
+  zh: cfbfada0eb647435
+/deepseek-ai-dsh-session-scratch/understand-the-implementation/design-concept:
+  en: c43672c116057e32
+  zh: 26f1b60d1ba9352b
+/deepseek-ai-dsh-session-scratch/understand-the-implementation/source-map:
+  en: a113f0852ce92cec
+  zh: a85d4b245931d6db
+/deepseek-ai-dsh-session-scratch/further-exploration:
+  en: e8834878335454f1
+  zh: 9c50d58c66084e6d
+/deepseek-ai-dsh-session-scratch/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-session-scratch/model-experience/scratch-directory-context:
+  en: f3be72a02b89c2c4
+  zh: 63bc8ad77b62256f
+/deepseek-ai-dsh-session-scratch/model-experience/scratch-directory-context/what-the-model-sees:
+  en: 94750122609624e5
+  zh: d6bb1e71a8909017
+/deepseek-ai-dsh-session-scratch/model-experience/scratch-directory-context/what-the-model-sees/runtime-context-text:
+  en: ea9defb20541f6c0
+  zh: 64bcbaa502e335e4
+/deepseek-ai-dsh-session-scratch/model-experience/scratch-directory-context/token-effect:
+  en: 51fd11f836fe08e9
+  zh: eb1f9933dc8e6781
+/deepseek-ai-dsh-session-scratch/model-experience/scratch-directory-context/kv-cache-effect:
+  en: 1239aa158c98490e
+  zh: 836891f06dd10063
+/deepseek-ai-dsh-session-scratch/known-limitations-and-deferred-work:
+  en: 91bc52a57550c9d6
+  zh: 359fda9cfb965a47
+/deepseek-ai-dsh-session-scratch/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

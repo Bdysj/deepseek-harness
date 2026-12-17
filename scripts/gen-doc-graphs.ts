@@ -762,6 +762,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Records one Session-level remark with its category as a log-only feedback/record event on a live Session through the Host unary Remote contract; the /feedback command shares the same producer.',
   },
   {
+    key: 'sessionScratch',
+    pkg: 'session-scratch',
+    title: 'Session scratch directories',
+    mode: 'core',
+    consumers: ['api-workspace-controller'],
+    note: 'Owns intermediate files in private Session directories and removes them during Session deletion.',
+  },
+  {
     key: 'workspaceRegistry',
     pkg: 'workspace',
     title: 'Workspace entity registry',

@@ -53,6 +53,8 @@ const workspacePendingMutation = z.discriminatedUnion('operation', [
  * (most recently pinned first); pinning and archival are mutually
  * exclusive, so archiving drops the session's pin. Both session sets are
  * defaulted so records written before the fields parse unchanged.
+ * `deletingSessionIds` names the Sessions whose permanent deletion was
+ * admitted and has not finished, so startup can complete it; absent when none.
  */
 export const workspaceDomainState = z.object({
   initialized: z.boolean(),
@@ -61,6 +63,7 @@ export const workspaceDomainState = z.object({
   workspaceIds: z.array(workspaceId),
   archivedSessionIds: z.array(sessionId).default([]),
   pinnedSessionIds: z.array(sessionId).default([]),
+  deletingSessionIds: z.array(sessionId).optional(),
   pendingMutation: workspacePendingMutation.optional(),
 })
 

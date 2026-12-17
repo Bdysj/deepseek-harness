@@ -153,6 +153,7 @@ export class WorktreeService extends Service {
     this.ctx.inject(['workspaceRegistry', 'sessionQuery', 'sessions', 'workingDirectory'], (scope) => {
       const reclamation = new WorktreeReclamation(scope, {
         retainOnArchive: () => this.config.retainOnArchive.get(),
+        checkoutExists: async (path, signal) => await this.ctx.fs.lstat(path, undefined, signal) !== undefined,
         exclusiveCheckout: (path, body) => this.exclusiveCheckout(path, body),
         removeCheckout: (request, signal, admit) => this.removeCheckout(request, signal, admit),
       }, this.projection)
