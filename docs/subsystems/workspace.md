@@ -2,7 +2,7 @@
 
 English | [中文](workspace.zh.md)
 
-A workspace is the persistent record of a directory the user works in: a stable id over a canonical path, a display title, and the ordered account of sessions that belong to it. The subsystem is one package ([dsh-workspace](../../packages/workspace/workspace), `ctx.workspaceRegistry`) — an optional host-side capability, not part of the agent-loop spine, and adds no model-visible surface of its own (no tools, no prompt text, no session events); the optional [listing tools](../../packages/session-query/tool-session-list) expose Workspace IDs, titles, and paths to models that are granted them. It stores its records through the [storage domain form](storage.md) and validates session membership against [`SessionHeader.cwd`](persistence.md#sessionheader--metadata-beside-the-log), so `storageDomain` and `sessionPersistence` are mandatory startup dependencies: an unavailable persistence peer leaves the plugin pending rather than being mistaken for an empty history. Design record: [domain KV storage Agent Note](../../.agents/notes/proposed/architecture/2026-07-24-domain-kv-storage-and-workspace.md); bootstrap and GUI ordering: [Workspace UI product-flow Agent Note](../../.agents/notes/archived/feature/2026-07-25-workspace-ui-product-flow.md).
+A workspace is the persistent record of a directory the user works in: a stable id over a canonical path, a display title, and the ordered account of sessions that belong to it. The subsystem is one package ([dsh-workspace](../../packages/workspace/workspace), `ctx.workspaceRegistry`) — an optional host-side capability, not part of the agent-loop spine, and adds no model-visible surface of its own (no tools, no prompt text, no session events); the optional [listing tools](../../packages/session-query/tool-session-list) expose Workspace IDs, titles, and paths to models that are granted them. It stores its records through the [storage domain form](storage.md) and validates session membership against [`SessionHeader.cwd`](persistence.md#sessionheader--metadata-beside-the-log), so `storageDomain` and `sessionPersistence` are mandatory startup dependencies: an unavailable persistence peer leaves the plugin pending rather than being mistaken for an empty history. Design record: [domain KV storage Agent Note](../../.agents/notes/implemented/architecture/2026-07-24-domain-kv-storage-and-workspace.md); bootstrap and GUI ordering: [Workspace UI product-flow Agent Note](../../.agents/notes/archived/feature/2026-07-25-workspace-ui-product-flow.md).
 
 Source: [`packages/workspace/workspace/src/types.ts`](../../packages/workspace/workspace/src/types.ts)
 
@@ -170,9 +170,11 @@ interface SessionActivity {
 }
 ```
 
-`SessionActivityItem` carries the family-specific `id` (a session, job, or schedule id) and an optional display `label`. `archiveSession(sessionId)` asks the waterfall once, after the existence check, and rejects a non-empty answer with `WorkspaceActiveSessionError` (`sessionId`, `activity`) without writing; the controller maps it to the `workspace/session-active` error, whose details carry the same two fields. `archiveSession(sessionId, { stopActivity: true })` — the `ArchiveSessionOptions` field the transport request exposes as `stopActivity` — skips the check, writes the archive, then dispatches `workspace/session-stop`; a rejecting provider is logged and the archive stays, and the stopped work is never awaited to settlement. An already archived id neither asks nor stops. The shipped providers, what they stop, and the `agent/pre-step` gate that keeps an archived Session from running a model step are documented with the [registry package](../../packages/workspace/workspace/README.md#api-behavior); the decision record is the [archive-stops-running-work Agent Note](../../.agents/notes/implemented/feature/2026-09-21-archive-stops-running-session-work.md).
+`SessionActivityItem` carries the family-specific `id` (a session, job, or schedule id) and an optional display `label`. `archiveSession(sessionId)` asks the waterfall once, after the existence check, and rejects a non-empty answer with `WorkspaceActiveSessionError` (`sessionId`, `activity`) without writing; the controller maps it to the `workspace/session-active` error, whose details carry the same two fields. `archiveSession(sessionId, { stopActivity: true })` — the `ArchiveSessionOptions` field the transport request exposes as `stopActivity` — skips the check, writes the archive, then dispatches `workspace/session-stop`; a rejecting provider is logged and the archive stays, and the stopped work is never awaited to settlement. An already archived id neither asks nor stops. The shipped providers, what they stop, and the `agent/pre-step` gate that keeps an archived Session from running a model step are documented with the [registry package](../../packages/workspace/workspace/README.md#api-behavior).
 
 `archiveAllSessions(workspaceId)` archives every unarchived Session a Workspace accounts in one durable write and drops their pins; the Workspace, its accounting slots, and already archived members stay unchanged, so each Session can be restored individually. It asks the waterfall once per candidate and, when any candidate is active, rejects with `WorkspaceActiveSessionsError` (`workspaceId`, `sessions`, each entry carrying `sessionId` and `activity`) without writing; the controller maps it to `workspace/sessions-active`. It never stops work. It resolves the newly archived ids in Workspace order, an empty list when none remained, or `undefined` for an unknown Workspace, which the controller reports as `workspace/not-found`. Deleting the Workspace afterwards leaves the archive set unchanged, so those Sessions stay hidden from the default list under Ungrouped.
+
+The permanent Session deletion events carry a `SessionDeletionRequest` with the requested Session and the full affected set. The `SessionCleanupRequest` also lets cleanup providers report paths they retained. See the [registry behavior](../../packages/workspace/workspace/README.md#api-behavior) for the order of unloading, cleanup, and log removal.
 
 ## Consumers
 
@@ -279,6 +281,33 @@ Host service backing the generated `ctx.remote.directoryPicker` namespace. The s
 ```
 
 Source: [`packages/api/workspace-controller/src/directory-picker.ts`](../../packages/api/workspace-controller/src/directory-picker.ts)
+
+<a id="ctxsessionscratch--sessionscratchservice"></a>
+
+### `ctx.sessionScratch` — `SessionScratchService`
+
+Creates each Session's directory when its Agent is created, makes it writable under the sandbox, names it in the runtime context, and removes it when the Workspace registry deletes the Session.
+
+```ts cordis-catalog
+/**
+ * The directory of one Session, whether or not it exists. It depends only on the configured root and the id.
+ * @param sessionId - Session that owns the directory.
+ * @returns the absolute host path.
+ */
+directoryOf(sessionId: SessionId): string
+
+/**
+ * Count what the directories of some Sessions hold, without following symlinks. Entries removed during the count are skipped.
+ * @param sessionIds - Sessions to count; one without a directory counts as empty.
+ * @param signal - cancellation of the directory walk.
+ * @returns the number and total size of the files.
+ */
+async measure(sessionIds: readonly SessionId[], signal: AbortSignal): Promise<ScratchUsage>
+```
+
+Types: [SessionId](core.md)
+
+Source: [`packages/session/session-scratch/src/index.ts`](../../packages/session/session-scratch/src/index.ts)
 
 <a id="ctxterminalcontroller--terminalcontroller"></a>
 
@@ -474,6 +503,22 @@ Host service backing the generated `ctx.remote.workspace` namespace.
  * @returns the complete resulting archive set.
  */
 @Remote('unarchiveSession') unarchiveSession(request: WorkspaceUnarchiveSessionRequest): Promise<WorkspaceArchiveValue>
+
+/**
+ * Describe what permanently deleting one Session would remove, without changing anything.
+ * @param request - Session identity.
+ * @param signal - caller lifetime.
+ * @returns whether deletion is supported, and the descendants and scratch files it would remove.
+ */
+@Remote({ name: 'describeSessionDeletion', resources: { session: request => request.sessionId } }) describeSessionDeletion( request: WorkspaceDescribeSessionDeletionRequest, signal: AbortSignal, ): Promise<WorkspaceSessionDeletionDescription>
+
+/**
+ * Permanently delete one Session with its subagent and side conversations.
+ * Files in Workspace directories are never touched.
+ * @param request - Session identity and whether to stop its running work.
+ * @returns the complete resulting archive set and the directories that were kept.
+ */
+@Remote({ name: 'deleteSession', resources: { session: request => request.sessionId } }) deleteSession(request: WorkspaceDeleteSessionRequest): Promise<WorkspaceDeleteSessionValue>
 
 /**
  * Hide every unarchived Session of one Workspace from grouping surfaces,
@@ -712,11 +757,46 @@ archiveAllSessions(workspaceId: WorkspaceId): Promise<readonly SessionId[] | und
  * returns to its recorded position. Unarchiving runs no session-existence
  * check because removing an id cannot introduce an unknown one, so an
  * entry whose session is gone still resolves. An id that is not archived
- * resolves without writing.
+ * resolves without writing. A Session whose deletion is unfinished rejects
+ * with {@link WorkspaceSessionDeletionError}.
  * @param sessionId - The session to unarchive.
  * @returns resolution after durability.
  */
 unarchiveSession(sessionId: SessionId): Promise<void>
+
+/**
+ * Whether the Session's permanent deletion was admitted and has not finished.
+ * An Agent owner does not load such a Session.
+ * @param sessionId - The session to test.
+ * @returns whether the Session is being deleted.
+ */
+isDeletingSession(sessionId: SessionId): boolean
+
+/**
+ * Permanently delete one Session with its subagent and side-conversation
+ * descendants: their logs, the resources `workspace/session-deleting`
+ * providers own for them, and their registry entries. Workspace directories
+ * are never touched, and forks keep their own copy of the history.
+ *
+ * Without `stopActivity`, running work rejects with
+ * {@link WorkspaceActiveSessionError} before anything is written. Admission
+ * then durably marks and archives the Sessions, which blocks new model steps.
+ * A failure before cleanup starts withdraws both; a later failure keeps them,
+ * and the deletion finishes at the next request or startup. Repeated requests
+ * join a running deletion.
+ * @param sessionId - The session to delete, archived or not.
+ * @param options - Whether running work is stopped instead of refusing.
+ * @returns the directories that were kept, once the deletion is durable.
+ */
+deleteSession(sessionId: SessionId, options: DeleteSessionOptions = {}): Promise<SessionDeletion>
+
+/**
+ * The Sessions {@link deleteSession} would delete, read without changing anything.
+ * @param sessionId - The session a deletion would start from.
+ * @returns the Session, then its subagent and side-conversation descendants, or
+ *   `undefined` when the storage cannot delete Sessions.
+ */
+async sessionsToDelete(sessionId: SessionId): Promise<readonly SessionId[] | undefined>
 
 /**
  * Pin one session durably, prepending it to the registry-global pin set.
@@ -797,6 +877,45 @@ Admit optional follow-up work after durable archival and any stop requests. Disp
 
 Source: [`packages/workspace/workspace/src/index.ts`](../../packages/workspace/workspace/src/index.ts)
 
+<a id="workspacesession-deleted--emit"></a>
+
+#### `workspace/session-deleted` — emit
+
+Sessions were permanently deleted: their logs, accounting, archive and pin entries are gone.
+
+```ts cordis-catalog
+/**
+ * Sessions were permanently deleted: their logs, accounting, archive and pin entries are gone.
+ * @param request - the deleted Sessions.
+ * @mode emit
+ */
+'workspace/session-deleted'(request: SessionDeletionRequest): void
+```
+
+Source: [`packages/workspace/workspace/src/index.ts`](../../packages/workspace/workspace/src/index.ts)
+
+<a id="workspacesession-deleting--parallel"></a>
+
+#### `workspace/session-deleting` — parallel
+
+Remove the resources that belong to the deleted Sessions alone, such as a checkout or a temporary directory, while their logs can still be read and none of them is live. A resource that may hold the user's work is kept and reported through `retain`. A rejection stops the deletion before any log is removed; the registry repeats the dispatch on the next attempt, so a listener tolerates resources it already removed.
+
+```ts cordis-catalog
+/**
+ * Remove the resources that belong to the deleted Sessions alone, such as a
+ * checkout or a temporary directory, while their logs can still be read and
+ * none of them is live. A resource that may hold the user's work is kept and
+ * reported through `retain`. A rejection stops the deletion before any log
+ * is removed; the registry repeats the dispatch on the next attempt, so a
+ * listener tolerates resources it already removed.
+ * @param request - the Sessions being deleted and the report of kept directories.
+ * @mode parallel
+ */
+'workspace/session-deleting'(request: SessionCleanupRequest): Promise<void> | void
+```
+
+Source: [`packages/workspace/workspace/src/index.ts`](../../packages/workspace/workspace/src/index.ts)
+
 <a id="workspacesession-stop--parallel"></a>
 
 #### `workspace/session-stop` — parallel
@@ -837,6 +956,26 @@ Cancel or settle archive follow-up work before making a Session available again.
  * @mode parallel
  */
 'workspace/session-unarchiving'(request: SessionActivityRequest): Promise<void> | void
+```
+
+Source: [`packages/workspace/workspace/src/index.ts`](../../packages/workspace/workspace/src/index.ts)
+
+<a id="workspacesession-unload--parallel"></a>
+
+#### `workspace/session-unload` — parallel
+
+Release the live Agents and write handles of Sessions about to be deleted. An owner resolves once its Agents are disposed and can no longer write. The dispatch can repeat with a larger set when a child appeared meanwhile. A rejection, or a Session that stays live, withdraws the deletion.
+
+```ts cordis-catalog
+/**
+ * Release the live Agents and write handles of Sessions about to be
+ * deleted. An owner resolves once its Agents are disposed and can no longer
+ * write. The dispatch can repeat with a larger set when a child appeared
+ * meanwhile. A rejection, or a Session that stays live, withdraws the deletion.
+ * @param request - the Sessions about to be deleted; all are archived.
+ * @mode parallel
+ */
+'workspace/session-unload'(request: SessionDeletionRequest): Promise<void> | void
 ```
 
 Source: [`packages/workspace/workspace/src/index.ts`](../../packages/workspace/workspace/src/index.ts)

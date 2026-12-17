@@ -7,8 +7,27 @@ export const NS = 'conversation'
 const PLAN_NEXT_ACTION_ZH = '描述你的任务以生成计划'
 const PLAN_NEXT_ACTION_EN = 'describe your task to generate plan'
 
+const contextTankEn = {
+  'context.tank.roomy.title': 'Roomy Tank · Breathing Easy',
+  'context.tank.roomy.description': '{free}% free headroom — keep chatting.',
+  'context.tank.swelling.title': 'Swelling Up · Getting Cozy',
+  'context.tank.swelling.description': 'Context is puffing up nicely inside the tank.',
+  'context.tank.tight.title': 'Tight Squeeze · Pressure Rising',
+  'context.tank.tight.description': 'Nearly hitting the lid — consider compacting soon.',
+  'context.tank.overflow.title': '90%+ MAX OVERFLOW!',
+  'context.tank.overflow.description': 'Mega-poop maxed out! Compact or start a fresh session.',
+}
+
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
+  'context.tank.roomy.title': '宽敞压力罐 · 呼吸顺畅',
+  'context.tank.roomy.description': '容器还空着 {free}%，放心继续对话。',
+  'context.tank.swelling.title': '逐渐膨胀 · 开始占地方了',
+  'context.tank.swelling.description': '便便明显发福，已经占去大半个上下文罐。',
+  'context.tank.tight.title': '贴壁挤压 · 压力飙升预警',
+  'context.tank.tight.description': '快顶到罐盖了，建议压缩或准备开新会话。',
+  'context.tank.overflow.title': '90%+ 爆仓 MAX · 撑爆马桶！',
+  'context.tank.overflow.description': '巨无霸屎山已封顶！建议立刻压缩或新开会话。',
   'quote.remove': '移除引用',
   'shortcut.newline': '换行',
   'shortcut.complementary': '使用互补的 Queue／Steer 方式',
@@ -434,6 +453,7 @@ export type ConversationKey = keyof typeof zh
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
+  ...contextTankEn,
   'quote.remove': 'Remove quote',
   'shortcut.newline': 'New line',
   'shortcut.complementary': 'Use the complementary Queue / Steer action',
@@ -858,6 +878,7 @@ export const en = {
 
 /** Japanese copy, checked against the English keys. */
 export const ja = {
+  ...contextTankEn,
   'quote.remove': '引用を削除',
   'shortcut.newline': '改行',
   'shortcut.complementary': '補助のキュー / 実行中の指示変更を使用',
@@ -1280,6 +1301,7 @@ export const ja = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
+  ...contextTankEn,
   'quote.remove': 'Eliminar cotización',
   'shortcut.newline': 'Nueva linea',
   'shortcut.complementary': 'Usar la acción alternativa de poner en cola o redirigir',
@@ -1704,6 +1726,7 @@ export const es = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
+  ...contextTankEn,
   'quote.remove': 'Supprimer le devis',
   'shortcut.newline': 'Nouvelle ligne',
   'shortcut.complementary': 'Utiliser l’action alternative de mise en attente ou de guidage',
@@ -2128,6 +2151,7 @@ export const fr = {
 
 /** German dictionary, checked against the English keys. */
 export const de = {
+  ...contextTankEn,
   'quote.remove': 'Zitat entfernen',
   'shortcut.newline': 'Neue Zeile',
   'shortcut.complementary': 'Die alternative Aktion zum Vormerken oder Lenken verwenden',
@@ -2552,6 +2576,7 @@ export const de = {
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
+  ...contextTankEn,
   'quote.remove': 'Удалить цитату',
   'shortcut.newline': 'Новая линия',
   'shortcut.complementary': 'Использовать альтернативное действие: поставить в очередь или направить',
@@ -2976,6 +3001,7 @@ export const ru = {
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
+  ...contextTankEn,
   'quote.remove': 'Remover cotação',
   'shortcut.newline': 'Nova linha',
   'shortcut.complementary': 'Usar a ação alternativa de enfileirar ou orientar',

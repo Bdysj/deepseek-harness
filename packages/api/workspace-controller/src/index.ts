@@ -183,7 +183,7 @@ export class WorkspaceController extends TypertRemoteService {
    * @param signal - caller lifetime.
    * @returns whether deletion is supported, and the descendants and scratch files it would remove.
    */
-  @Remote('describeSessionDeletion')
+  @Remote({ name: 'describeSessionDeletion', resources: { session: request => request.sessionId } })
   describeSessionDeletion(
     request: WorkspaceDescribeSessionDeletionRequest, signal: AbortSignal,
   ): Promise<WorkspaceSessionDeletionDescription> {
@@ -196,7 +196,7 @@ export class WorkspaceController extends TypertRemoteService {
    * @param request - Session identity and whether to stop its running work.
    * @returns the complete resulting archive set and the directories that were kept.
    */
-  @Remote('deleteSession')
+  @Remote({ name: 'deleteSession', resources: { session: request => request.sessionId } })
   deleteSession(request: WorkspaceDeleteSessionRequest): Promise<WorkspaceDeleteSessionValue> {
     return this.commands.deleteSession(request)
   }

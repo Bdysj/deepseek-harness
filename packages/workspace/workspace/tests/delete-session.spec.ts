@@ -143,6 +143,7 @@ describe('WorkspaceRegistry.deleteSession', () => {
     const held = header('held')
     const { registry, logs, live, owned, order, state } = await harness([held, header('old')], { live: [held] })
     await registry.archiveSession(id('old'))
+    await registry.pinSession(id('held'))
     await expect(registry.deleteSession(id('held'))).rejects.toMatchObject({ reason: 'in-use' })
     live.clear()
     owned.add(id('held'))
@@ -151,7 +152,19 @@ describe('WorkspaceRegistry.deleteSession', () => {
     expect(failure).toMatchObject({ reason: 'in-use', cause: { name: 'SessionAlreadyOwnedError' } })
     expect(order.some(entry => entry.startsWith('clean:'))).toBe(false)
     expect(logs.size).toBe(2)
-    expect(state()).toMatchObject({ archivedSessionIds: ['old'], deletingSessionIds: undefined })
+    expect(state()).toMatchObject({ archivedSessionIds: ['old'], pinnedSessionIds: ['held'], deletingSessionIds: undefined })
+  })
+
+  it('checks access to descendants before changing anything', async () => {
+    const { registry, logs, order, state } = await harness([header('root'), child('private', 'root')])
+    const authorize = vi.fn((ids: readonly SessionId[]) => {
+      if (ids.includes(id('private'))) throw new Error('descendant unavailable')
+    })
+    await expect(registry.deleteSession(id('root'), { authorize })).rejects.toThrow('descendant unavailable')
+    expect(authorize).toHaveBeenCalledWith([id('root'), id('private')])
+    expect(logs.size).toBe(2)
+    expect(order).toEqual([])
+    expect(state().archivedSessionIds).toEqual([])
   })
 
   it('unloads a descendant that appeared while its parent was stopping', async () => {

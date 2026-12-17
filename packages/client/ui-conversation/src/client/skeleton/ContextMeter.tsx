@@ -76,7 +76,6 @@ export function ContextMeter({ useProjection, t, Portal }: ContextMeterProps) {
   const percent = context.percent
   const reading = `${percent}%`
   const ariaLabel = t('context.aria', { percent: reading })
-  const isZh = /[\u4e00-\u9fff]/.test(ariaLabel)
   const [headBefore = '', headAfter = ''] = t('context.aria', { percent: READING_SLOT })
     .split(READING_SLOT)
     .map(part => part.trim())
@@ -132,7 +131,7 @@ export function ContextMeter({ useProjection, t, Portal }: ContextMeterProps) {
           </div>
           <DeepshitContextTankStage
             percent={percent}
-            isZh={isZh}
+            t={t}
             bar={(
               <div className={css.bar}>
                 {segments.map(segment => (

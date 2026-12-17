@@ -4,20 +4,17 @@
  * - Click-open popover stage featuring 5 distinct cartoon characters with entrance gags and progress roadmap.
  */
 import { memo, useEffect, useRef } from 'react'
+import type { ChatViewSlotProps } from '../contract/slots.ts'
+import { formatTokens } from './token-format.ts'
 import css from './DeepshitTokenMeter.module.css'
 
 type PoopTone = 'baby' | 'brown' | 'gold' | 'flame' | 'cosmic'
 
-export interface TokenEvolutionTier {
+/** Display state for the cumulative usage character and progress meter. */
+interface TokenEvolutionTier {
   readonly lv: 1 | 2 | 3 | 4 | 5
   readonly tone: PoopTone
-  readonly nameZh: string
-  readonly nameEn: string
-  readonly descZh: string
-  readonly descEn: string
   readonly nextM: number | null
-  readonly nextNameZh: string | null
-  readonly nextNameEn: string | null
   readonly color: string
   readonly bg: string
   readonly barBackground: string
@@ -109,29 +106,18 @@ function prefersReducedMotion(): boolean {
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-function formatCompactMillions(tokens: number): string {
-  if (tokens >= 1_000_000) {
-    const val = tokens / 1_000_000
-    return `${val.toFixed(val >= 100 ? 0 : 1).replace(/\.0$/, '')}M`
-  }
-  if (tokens >= 1_000) return `${(tokens / 1_000).toFixed(1).replace(/\.0$/, '')}K`
-  return String(Math.round(tokens))
-}
-
-/** Map cumulative session tokens (0 -> 100M+) to one of 5 expressive evolution tiers. */
+/**
+ * Select the evolution stage and progress to its next milestone.
+ * @param totalTokens - cumulative billed input and output tokens.
+ * @returns the active stage and its display values.
+ */
 export function tokenEvolutionTier(totalTokens: number): TokenEvolutionTier {
   const m = Math.max(0, totalTokens) / 1_000_000
   if (m < 1) {
     return {
       lv: 1,
       tone: 'baby',
-      nameZh: 'Lv.1 嫩芽蛋坨',
-      nameEn: 'Lv.1 Sprout Baby',
-      descZh: '刚破壳蹦跶的小萌坨，随便挥霍！',
-      descEn: 'Freshly hatched baby poop — spend freely!',
       nextM: 1,
-      nextNameZh: '打工人坨 1M',
-      nextNameEn: 'Worker 1M',
       color: '#4ADE80',
       bg: 'rgba(74, 222, 128, 0.16)',
       barBackground: '#4ADE80',
@@ -143,13 +129,7 @@ export function tokenEvolutionTier(totalTokens: number): TokenEvolutionTier {
     return {
       lv: 2,
       tone: 'brown',
-      nameZh: 'Lv.2 摸鱼打工人坨',
-      nameEn: 'Lv.2 Coffee Grinder',
-      descZh: '绑头带端咖啡，百万 Token 肝起来了！',
-      descEn: 'Headband on, coffee ready — million-token grind!',
       nextM: 10,
-      nextNameZh: '暴发户金坨 10M',
-      nextNameEn: 'Bling Gold 10M',
       color: '#C07436',
       bg: 'rgba(192, 116, 54, 0.20)',
       barBackground: '#C07436',
@@ -161,13 +141,7 @@ export function tokenEvolutionTier(totalTokens: number): TokenEvolutionTier {
     return {
       lv: 3,
       tone: 'gold',
-      nameZh: 'Lv.3 暴发户金坨',
-      nameEn: 'Lv.3 Bling Gold',
-      descZh: '戴墨镜挂金链，千万大户含金量拉满！',
-      descEn: 'Shades on, gold chain dripping — 10M+ VIP!',
       nextM: 50,
-      nextNameZh: '超赛雷电坨 50M',
-      nextNameEn: 'Super Saiyan 50M',
       color: '#E0A128',
       bg: 'rgba(224, 161, 40, 0.20)',
       barBackground: '#E0A128',
@@ -179,13 +153,7 @@ export function tokenEvolutionTier(totalTokens: number): TokenEvolutionTier {
     return {
       lv: 4,
       tone: 'flame',
-      nameZh: 'Lv.4 超赛雷电坨',
-      nameEn: 'Lv.4 Super Saiyan',
-      descZh: '半亿算力燃烧！金焰暴走、闪电缠身！',
-      descEn: '50M+ power surge — golden aura & lightning!',
       nextM: 100,
-      nextNameZh: '宇宙屎神 100M',
-      nextNameEn: 'Cosmic God 100M',
       color: '#F97316',
       bg: 'rgba(249, 115, 22, 0.22)',
       barBackground: '#F97316',
@@ -196,13 +164,7 @@ export function tokenEvolutionTier(totalTokens: number): TokenEvolutionTier {
   return {
     lv: 5,
     tone: 'cosmic',
-    nameZh: 'Lv.5 亿级宇宙屎神',
-    nameEn: 'Lv.5 Cosmic Emperor',
-    descZh: '突破 100M 登基封神！披风环绕宇宙！',
-    descEn: '100M+ ascended emperor of the cosmos!',
     nextM: null,
-    nextNameZh: null,
-    nextNameEn: null,
     color: '#A855F7',
     bg: 'rgba(168, 85, 247, 0.22)',
     barBackground: 'linear-gradient(90deg, #A855F7, #EC4899, #F59E0B)',
@@ -894,10 +856,10 @@ const ROADMAP_ICONS = ['🌱', '☕', '💰', '⚡', '👑'] as const
 /** Compact 5-stage evolution character stage rendered at the top of the Token Usage dialog. */
 export const DeepshitTokenStage = memo(function DeepshitTokenStage({
   totalTokens,
-  isZh,
+  t,
 }: {
   readonly totalTokens: number
-  readonly isZh: boolean
+  readonly t: ChatViewSlotProps['t']
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const openAtRef = useRef(performance.now())
@@ -929,20 +891,21 @@ export const DeepshitTokenStage = memo(function DeepshitTokenStage({
     return () => { window.cancelAnimationFrame(rafId) }
   }, [tier.lv])
 
-  const nextLabel = tier.nextM === null
-    ? (isZh ? `宇宙封神 · 累计 ${(totalTokens / 1_000_000).toFixed(1)}M tok ∞` : `Ascended · ${(totalTokens / 1_000_000).toFixed(1)}M tok ∞`)
-    : (isZh
-      ? `距「${tier.nextNameZh}」还差 ${formatCompactMillions(Math.max(0, tier.nextM * 1_000_000 - totalTokens))}`
-      : `${formatCompactMillions(Math.max(0, tier.nextM * 1_000_000 - totalTokens))} to ${tier.nextNameEn}`)
+  const nextLabel = tier.lv === 5 || tier.nextM === null
+    ? t('stats.evolution.ascended', { count: t('number.million', { value: (totalTokens / 1_000_000).toFixed(1) }) })
+    : t('stats.evolution.remaining', {
+      count: formatTokens(Math.max(0, tier.nextM * 1_000_000 - totalTokens), t),
+      name: t(`stats.evolution.${tier.lv}.next`),
+    })
 
   return (
     <div className={css.stageCard} data-deepshit-token-stage={tier.lv}>
       <canvas ref={canvasRef} width={264} height={184} className={css.stageCanvas} aria-hidden="true" />
       <div className={css.stageMeta}>
         <span className={css.rankBadge} style={{ background: tier.bg, color: tier.color }}>
-          {isZh ? tier.nameZh : tier.nameEn}
+          {t(`stats.evolution.${tier.lv}.name`)}
         </span>
-        <span className={css.flavor}>{isZh ? tier.descZh : tier.descEn}</span>
+        <span className={css.flavor}>{t(`stats.evolution.${tier.lv}.description`)}</span>
         <div className={css.roadmap} aria-hidden="true">
           {ROADMAP_ICONS.map((glyph, idx) => (
             <span key={glyph} className={css.stepDot} data-current={idx + 1 === tier.lv ? 'true' : undefined}>

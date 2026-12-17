@@ -4,6 +4,7 @@
  * - Popover stage: glass pressure tank with 90% danger line, elastic inflation entrance, lid pop & cracks at >= 90%.
  */
 import { memo, useEffect, useRef, type ReactNode } from 'react'
+import type { ComposerBarProps } from '../contract/slots.ts'
 import css from './DeepshitContextTank.module.css'
 
 const C = {
@@ -82,10 +83,7 @@ interface TankMood {
   readonly face: 'cute' | 'squish' | 'panic'
   readonly hot: boolean
   readonly max: boolean
-  readonly titleZh: string
-  readonly titleEn: string
-  readonly descZh: string
-  readonly descEn: string
+  readonly state: 'roomy' | 'swelling' | 'tight' | 'overflow'
 }
 
 function contextMood(percent: number): TankMood {
@@ -94,10 +92,7 @@ function contextMood(percent: number): TankMood {
       face: 'cute',
       hot: false,
       max: false,
-      titleZh: '宽敞压力罐 · 呼吸顺畅',
-      titleEn: 'Roomy Tank · Breathing Easy',
-      descZh: `容器还空着 ${Math.max(0, 100 - percent)}%，放心继续对话。`,
-      descEn: `${Math.max(0, 100 - percent)}% free headroom — keep chatting.`,
+      state: 'roomy',
     }
   }
   if (percent < 70) {
@@ -105,10 +100,7 @@ function contextMood(percent: number): TankMood {
       face: 'squish',
       hot: false,
       max: false,
-      titleZh: '逐渐膨胀 · 开始占地方了',
-      titleEn: 'Swelling Up · Getting Cozy',
-      descZh: '便便明显发福，已经占去大半个上下文罐。',
-      descEn: 'Context is puffing up nicely inside the tank.',
+      state: 'swelling',
     }
   }
   if (percent < 90) {
@@ -116,20 +108,14 @@ function contextMood(percent: number): TankMood {
       face: 'panic',
       hot: true,
       max: false,
-      titleZh: '贴壁挤压 · 压力飙升预警',
-      titleEn: 'Tight Squeeze · Pressure Rising',
-      descZh: '快顶到罐盖了，建议压缩或准备开新会话。',
-      descEn: 'Nearly hitting the lid — consider compacting soon.',
+      state: 'tight',
     }
   }
   return {
     face: 'panic',
     hot: true,
     max: true,
-    titleZh: '90%+ 爆仓 MAX · 撑爆马桶！',
-    titleEn: '90%+ MAX OVERFLOW!',
-    descZh: '巨无霸屎山已封顶！建议立刻压缩或新开会话。',
-    descEn: 'Mega-poop maxed out! Compact or start a fresh session.',
+    state: 'overflow',
   }
 }
 
@@ -470,11 +456,11 @@ export const DeepshitContextDockIcon = memo(function DeepshitContextDockIcon({ p
 /** Compact glass pressure tank stage embedded inside the ContextMeter dialog, housing the segmented bar. */
 export const DeepshitContextTankStage = memo(function DeepshitContextTankStage({
   percent,
-  isZh,
+  t,
   bar,
 }: {
   readonly percent: number
-  readonly isZh: boolean
+  readonly t: ComposerBarProps['t']
   readonly bar: ReactNode
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -505,9 +491,9 @@ export const DeepshitContextTankStage = memo(function DeepshitContextTankStage({
       <canvas ref={canvasRef} width={184} height={168} className={css.stageCanvas} aria-hidden="true" />
       <div className={css.stageMeta}>
         <span className={css.statusTitle} data-danger={mood.max ? 'true' : undefined}>
-          {isZh ? mood.titleZh : mood.titleEn}
+          {t(`context.tank.${mood.state}.title`)}
         </span>
-        <span className={css.statusDesc}>{isZh ? mood.descZh : mood.descEn}</span>
+        <span className={css.statusDesc}>{t(`context.tank.${mood.state}.description`, { free: Math.max(0, 100 - percent) })}</span>
         <div className={css.barSlot}>
           {bar}
           <div className={css.scaleRow} aria-hidden="true">

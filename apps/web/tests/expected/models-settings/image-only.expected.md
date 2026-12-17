@@ -53,7 +53,6 @@
             - option "不提供等级"
             - option "自定义" [selected]
           - combobox "档位 1":
-            - option "off"
             - option "minimal"
             - option "low" [selected]
             - option "medium"
@@ -64,7 +63,6 @@
             - text: low
           - button "删除档位 low"
           - combobox "档位 2":
-            - option "off"
             - option "minimal"
             - option "medium"
             - option "high" [selected]
@@ -74,6 +72,16 @@
             - /placeholder: high
             - text: deep
           - button "删除档位 high"
+          - combobox "档位 3":
+            - option "off" [selected]
+            - option "minimal"
+            - option "medium"
+            - option "xhigh"
+            - option "max"
+          - textbox "off API 参数值":
+            - /placeholder: 可选
+            - text: none
+          - button "删除档位 off"
           - button "添加档位"
         - button "添加模型"
       - region "高级设置":

@@ -9,7 +9,7 @@ import AgentRegistry from '@deepseek-ai/dsh-agent'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Agent, AgentFactory } from '@deepseek-ai/dsh-agent'
-import { createLiveSession, prepareStoredSession } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createLiveSession, prepareStoredSession, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { agentPresetProjectionDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
 import { buildSessionHeader, SESSION_FORMAT_VERSION, type SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
 import SessionStore from '@deepseek-ai/dsh-session-store'
@@ -139,7 +139,7 @@ async function harness(options: HarnessOptions = {}) {
       ctx.sessions.announce(session)
       const commit = await setup?.(ctx, agent)
       commit?.commit()
-      const unregister = await ctx.agents.register(agent)
+      const unregister = await registerTestAgent(ctx, agent)
       return { agent, dispose: async () => { await unregister(); await detach(); await data.close() } }
     } catch (error) {
       await detach()
@@ -234,7 +234,7 @@ describe('session.create Agent preset identity', () => {
     const real = join(cwd, 'real')
     const link = join(cwd, 'link')
     mkdirSync(real)
-    symlinkSync(real, link)
+    symlinkSync(real, link, process.platform === 'win32' ? 'junction' : 'dir')
     await remote.create({ sessionId: brandString<SessionId>('canonical'), cwd: link })
     // The filesystem canonicalizes with native semantics, which also expands Windows short names.
     expect(ctx.agents.get(brandString<SessionId>('canonical'))?.session.header.cwd).toBe(realpathSync.native(real))
@@ -499,7 +499,7 @@ describe('session.create reuse of a stored blank Session', () => {
     const real = join(base, 'real')
     const link = join(base, 'link')
     mkdirSync(real)
-    symlinkSync(real, link)
+    symlinkSync(real, link, process.platform === 'win32' ? 'junction' : 'dir')
     const { ctx, remote, resumed } = await harness({
       presets: ['standard'],
       stored: new Map([[draft, { header: storedHeader(draft, realpathSync.native(real)), events: [modelSelection(0)] }]]),

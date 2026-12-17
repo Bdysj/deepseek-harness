@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { createLiveSession, unsupportedInbox, unsupportedModel } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createLiveSession, registerTestAgent, unsupportedInbox, unsupportedModel } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import { DSH_HOME_ENV } from '@deepseek-ai/dsh-home-paths'
@@ -53,7 +53,7 @@ async function harness(defaultRoot = false) {
       send() {}, followup() {}, steer() {}, inject() {}, cancel() {},
       whenIdle: async () => {}, runMaintenance: task => task(new AbortController().signal),
     }
-    const registration = ctx.agents.register(live)
+    const registration = registerTestAgent(ctx, live)
     await registration
     return { agent: live, dispose: async () => { await registration() } }
   }
@@ -140,7 +140,7 @@ describe('measuring and deleting', () => {
     await writeFile(join(directory, 'fix.py'), '12345')
     await writeFile(join(directory, 'nested', 'out.png'), '123')
     await writeFile(join(base, 'outside.bin'), 'x'.repeat(10_000))
-    await symlink(base, join(directory, 'link'))
+    await symlink(base, join(directory, 'link'), process.platform === 'win32' ? 'junction' : 'dir')
     const { signal } = new AbortController()
     const usage = await scratch.measure([id('measured'), id('never-used')], signal)
     expect(usage.files).toBe(3)
@@ -156,7 +156,7 @@ describe('measuring and deleting', () => {
     await writeFile(join(project, 'main.ts'), 'keep')
     for (const name of ['root', 'child', 'other']) {
       await mkdir(scratch.directoryOf(id(name)), { recursive: true })
-      await symlink(project, join(scratch.directoryOf(id(name)), 'project'))
+      await symlink(project, join(scratch.directoryOf(id(name)), 'project'), process.platform === 'win32' ? 'junction' : 'dir')
     }
     expect(await deleteSessions(id('root'), id('child'), id('never-used'))).toEqual([])
     await expect(access(scratch.directoryOf(id('root')))).rejects.toMatchObject({ code: 'ENOENT' })

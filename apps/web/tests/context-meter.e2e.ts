@@ -41,6 +41,8 @@ describe.skipIf(webSnapshotMode() === 'record').each([
         await settled
         const trigger = page.getByRole('button', { name: /% of context used$/ })
         await trigger.waitFor()
+        const contextIcon = trigger.locator('canvas[data-deepshit-context-icon]')
+        await contextIcon.waitFor()
         expect(await trigger.textContent()).toMatch(/^\d+%$/)
         expect(await page.getByRole('button', { name: /tok · Cache hit/ }).count()).toBe(withStats ? 1 : 0)
         expect(await card.evaluate((element) => {
@@ -53,6 +55,11 @@ describe.skipIf(webSnapshotMode() === 'record').each([
         await trigger.click()
         const panel = page.getByRole('dialog', { name: 'of context used', exact: true })
         await panel.waitFor()
+        const tank = panel.locator('[data-deepshit-context-stage] canvas')
+        await tank.waitFor()
+        const firstTankFrame = await tank.evaluate(element => (element as HTMLCanvasElement).toDataURL())
+        await expect.poll(() => tank.evaluate(element => (element as HTMLCanvasElement).toDataURL()))
+          .not.toBe(firstTankFrame)
         for (const width of [390, 800, 1280]) {
           await page.setViewportSize({ width, height: 900 })
           await page.locator('[data-sidebar-collapsed="true"]').waitFor({

@@ -161,6 +161,14 @@ export interface ArchiveSessionOptions {
 export interface DeleteSessionOptions {
   /** Stop the Session's running work instead of refusing the deletion because of it. */
   readonly stopActivity?: boolean
+  /** Verify access to the full affected Session set before the registry changes it. */
+  readonly authorize?: (sessionIds: readonly SessionId[]) => void
+}
+
+/** Archive and pin changes needed to undo a deletion refused before cleanup. */
+interface DeletionAdmission {
+  readonly archived: readonly SessionId[]
+  readonly pinned: readonly SessionId[]
 }
 
 /** Outcome of one finished Session deletion. */
@@ -681,16 +689,18 @@ export class WorkspaceRegistry extends Service {
    */
   async sessionsToDelete(sessionId: SessionId): Promise<readonly SessionId[] | undefined> {
     if (!this.ctx.sessionPersistence.supportsDelete) return undefined
-    if (!(await this.sessionKnown(sessionId))) throw new WorkspaceUnknownSessionError(sessionId, 'delete')
+    if (!this.isDeletingSession(sessionId) && !(await this.sessionKnown(sessionId))) {
+      throw new WorkspaceUnknownSessionError(sessionId, 'delete')
+    }
     return (await this.sessionTree(sessionId)).map(({ id }) => id)
   }
 
   private async runDeletion(sessionId: SessionId, options: DeleteSessionOptions): Promise<SessionDeletion> {
-    const newlyArchived = await this.admitDeletion(sessionId, options)
+    const admission = await this.admitDeletion(sessionId, options)
     const retainedDirectories: string[] = []
     let cleaning = false
     try {
-      const sessionIds = await this.unloadSessions(sessionId)
+      const sessionIds = await this.unloadSessions(sessionId, options.authorize)
       // Each deletion runs inside its parent's: every log is owned before cleanup starts, and the
       // root log goes last, so a repeated deletion still finds the remaining descendants.
       const remove = async (index: number): Promise<void> => {
@@ -711,7 +721,7 @@ export class WorkspaceRegistry extends Service {
       return { retainedDirectories }
     } catch (error) {
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- `remove` sets it inside the awaited callbacks.
-      if (!cleaning) await this.withdrawDeletion(sessionId, newlyArchived)
+      if (!cleaning) await this.withdrawDeletion(sessionId, admission)
       if (error instanceof Error && error.name === 'SessionAlreadyOwnedError') {
         throw new WorkspaceSessionDeletionError(sessionId, 'in-use', { cause: error })
       }
@@ -719,13 +729,14 @@ export class WorkspaceRegistry extends Service {
     }
   }
 
-  /** Mark and archive the Sessions in one durable write; returns the ones this call archived. */
-  private admitDeletion(sessionId: SessionId, options: DeleteSessionOptions): Promise<readonly SessionId[]> {
+  /** Mark and archive the Sessions in one durable write; returns the archive and pin changes. */
+  private admitDeletion(sessionId: SessionId, options: DeleteSessionOptions): Promise<DeletionAdmission> {
     return this.enqueueOperation(async () => {
       if (!this.ctx.sessionPersistence.supportsDelete) throw new WorkspaceSessionDeletionError(sessionId, 'unsupported')
       const resumed = this.isDeletingSession(sessionId)
       if (!resumed && !(await this.sessionKnown(sessionId))) throw new WorkspaceUnknownSessionError(sessionId, 'delete')
       const headers = await this.sessionTree(sessionId)
+      options.authorize?.(headers.map(header => header.id))
       // A Session's own providers already answer for its subagent descendants.
       const asked = headers.filter(({ id, origin }) => id === sessionId || origin !== 'subagent').map(({ id }) => id)
       if (!resumed && options.stopActivity !== true) {
@@ -740,6 +751,7 @@ export class WorkspaceRegistry extends Service {
       const archived = new Set(state.archivedSessionIds)
       const tree = new Set(headers.map(({ id }) => id))
       const newlyArchived = [...tree].filter(id => !archived.has(id))
+      const droppedPins = state.pinnedSessionIds.filter(id => tree.has(id))
       await this.setState({
         ...state,
         archivedSessionIds: [...state.archivedSessionIds, ...newlyArchived],
@@ -747,15 +759,16 @@ export class WorkspaceRegistry extends Service {
         deletingSessionIds: [...new Set([...state.deletingSessionIds ?? [], sessionId])],
       })
       for (const id of asked) await this.stopSessionActivity(id)
-      return newlyArchived
+      return { archived: newlyArchived, pinned: droppedPins }
     })
   }
 
   /** Release every live Agent of the Session tree; repeats while new descendants appear. */
-  private async unloadSessions(sessionId: SessionId): Promise<readonly SessionId[]> {
+  private async unloadSessions(sessionId: SessionId, authorize: DeleteSessionOptions['authorize']): Promise<readonly SessionId[]> {
     let sessionIds = (await this.sessionTree(sessionId)).map(({ id }) => id)
     for (;;) {
       this.assertOpen()
+      authorize?.(sessionIds)
       await this.ctx.parallel('workspace/session-unload', { sessionId, sessionIds })
       if (sessionIds.some(id => this.ctx.get('sessions')?.get(id) !== undefined)) {
         throw new WorkspaceSessionDeletionError(sessionId, 'in-use')
@@ -787,14 +800,17 @@ export class WorkspaceRegistry extends Service {
   }
 
   /** Return the Sessions to their state before the request; cleanup has not started. */
-  private withdrawDeletion(sessionId: SessionId, newlyArchived: readonly SessionId[]): Promise<void> {
+  private withdrawDeletion(sessionId: SessionId, admission: DeletionAdmission): Promise<void> {
     // A stopping registry keeps the marker, so the next startup finishes the deletion.
     if (this.closing) return Promise.resolve()
     return this.enqueueOperation(async () => {
       const state = this.requireState()
+      const archivedSessionIds = state.archivedSessionIds.filter(id => !admission.archived.includes(id))
+      const restoredPins = admission.pinned.filter(id => !archivedSessionIds.includes(id))
       await this.setState({
         ...withoutDeletion(state, sessionId),
-        archivedSessionIds: state.archivedSessionIds.filter(id => !newlyArchived.includes(id)),
+        archivedSessionIds,
+        pinnedSessionIds: [...new Set([...state.pinnedSessionIds, ...restoredPins])],
       })
     })
   }

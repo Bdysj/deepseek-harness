@@ -199,6 +199,7 @@ export class WorkspaceCommands {
       throw sessionFailure(request.sessionId, error)
     }
     if (sessionIds === undefined) return { supported: false, descendants: 0, scratchFiles: 0, scratchBytes: 0 }
+    this.assertSessionDeletionAccess(request.sessionId, sessionIds)
     const usage = await this.ctx.get('sessionScratch')?.measure(sessionIds, signal)
     return {
       supported: true,
@@ -218,13 +219,23 @@ export class WorkspaceCommands {
    */
   async deleteSession(request: WorkspaceDeleteSessionRequest): Promise<WorkspaceDeleteSessionValue> {
     try {
-      const { retainedDirectories } = await this.ctx.workspaceRegistry.deleteSession(
-        request.sessionId,
-        request.stopActivity === true ? { stopActivity: true } : {},
-      )
+      const registry = this.ctx.workspaceRegistry
+      const authorize = (sessionIds: readonly SessionId[]): void => { this.assertSessionDeletionAccess(request.sessionId, sessionIds) }
+      authorize(await registry.sessionsToDelete(request.sessionId) ?? [request.sessionId])
+      const { retainedDirectories } = await registry.deleteSession(request.sessionId, {
+        authorize,
+        ...request.stopActivity === true ? { stopActivity: true } : {},
+      })
       return { archivedSessionIds: [...this.ctx.workspaceRegistry.archivedSessionIds], retainedDirectories }
     } catch (error) {
       throw sessionFailure(request.sessionId, error)
+    }
+  }
+
+  /** Refuse the entire operation if the caller lacks access to any affected Session. */
+  private assertSessionDeletionAccess(sessionId: SessionId, sessionIds: readonly SessionId[]): void {
+    if (sessionIds.some(id => !this.ctx.remoteAccess.allows({ kind: 'session', id }))) {
+      throw new RemoteError('session/not-found', `session "${sessionId}" is not available for deletion`, { sessionId })
     }
   }
 

@@ -1,7 +1,7 @@
 // The composer remains in ConversationRoot so switching out of the blank-draft
 // phase does not remount its textarea.
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { ReactNode, Ref } from 'react'
 import {
   FISH_LOGO_PATH, FISH_LOGO_VIEWBOX, IconChevronDownOutlineRegular, IconFolderCloseRegular, IconFolderOpenRegular,
@@ -29,29 +29,40 @@ export function workspaceLabel(cwd: string): string {
  * the first message the workspace stays switchable — picking another one
  * moves the New Session flow to that workspace's blank session. Without a
  * label the chip renders its placeholder state: closed folder + the
- * "Choose workspace" call to action.
+ * "Choose workspace" call to action. Marks sit before the folder, inside the
+ * same button, and their text starts the button's accessible name; without
+ * marks the button is the same element it is without them.
  * @param props.label - chip label (see {@link workspaceLabel}); omitted → placeholder.
+ * @param props.renderSlot - authorized renderer, which renders the marks inside the button.
+ * @param props.marked - true while a mark is registered, which the caller derives; the button renders the list then.
  * @param props.menuOpen - menu expansion echo.
  * @param props.onClick - menu toggle.
  * @returns the chip button element.
  */
-export function WorkspaceChip({ buttonRef, label, menuOpen = false, onClick, t }: {
+export function WorkspaceChip({ buttonRef, label, renderSlot, marked = false, menuOpen = false, onClick, t }: {
   buttonRef?: Ref<HTMLButtonElement>
   label?: string | undefined
+  renderSlot: ConversationContentProps['renderSlot']
+  marked?: boolean
   menuOpen?: boolean
   onClick?: () => void
   t: HeroTranslate
 }) {
+  const id = useId()
+  const markId = `${id}-mark`
   return (
     <button
       ref={buttonRef}
       type="button"
       className={css.workspace}
       aria-label={t('hero.chooseWorkspace')}
+      // The name reads the marks and then the button's own label; a list whose marks render nothing adds nothing.
+      {...marked ? { id, 'aria-labelledby': `${markId} ${id}` } : {}}
       aria-haspopup="menu"
       aria-expanded={menuOpen}
       onClick={onClick}
     >
+      {marked && <span id={markId} className={css.workspaceMarks}>{renderSlot('conversation.hero.workspace.mark', {})}</span>}
       {label === undefined
         ? <IconFolderCloseRegular className={css.folder} size={16} />
         : <IconFolderOpenRegular className={css.folder} size={16} />}
@@ -65,10 +76,15 @@ export function WorkspaceChip({ buttonRef, label, menuOpen = false, onClick, t }
 export interface HeroShellProps {
   /** The owner's locale seat, passed down as a plain prop. */
   t: HeroTranslate
-  /** Authorized renderer for the hero brand-mark slot. */
+  /** Authorized renderer for the hero brand-mark and headline slots. */
   renderSlot: ConversationContentProps['renderSlot']
   /** Text shown instead of the default headline and preview badge. */
   headline?: string | undefined
+  /**
+   * True for the standalone, non-embedded home, whose default headline text passes through the headline slot while
+   * the preview badge stays outside it; omitted, the text renders directly.
+   */
+  standalone?: boolean
   /** Overlay content after the stack (modals). */
   children?: ReactNode
 }
@@ -99,12 +115,12 @@ const HERO_SWIM_DOWN_PATH =
  * @param props.hovering - driven by the hitbox parent's pointer state.
  * @returns the fish svg element.
  */
-function HeroFish({ hovering }: { hovering: boolean }) {
+function HeroFish({ hovering, size }: { hovering: boolean; size: number }) {
   return (
     <svg
       className={css.fish}
-      width={34}
-      height={(34 * FISH_LOGO_VIEWBOX.height) / FISH_LOGO_VIEWBOX.width}
+      width={size}
+      height={(size * FISH_LOGO_VIEWBOX.height) / FISH_LOGO_VIEWBOX.width}
       viewBox={`0 0 ${FISH_LOGO_VIEWBOX.width} ${FISH_LOGO_VIEWBOX.height}`}
       fill="none"
       aria-hidden="true"
@@ -131,15 +147,24 @@ function HeroFish({ hovering }: { hovering: boolean }) {
  * @param props - see {@link HeroShellProps}.
  * @returns the centered hero element tree.
  */
-export function HeroShell({ renderSlot, headline, children }: HeroShellProps) {
+export function HeroShell({ t, renderSlot, headline, standalone = false, children }: HeroShellProps) {
   const [hovering, setHovering] = useState(false)
-  const logoOnly = headline === undefined
+  const brandedHome = headline === undefined
+  const size = brandedHome ? 116 : 34
+  let title: ReactNode
+  if (headline !== undefined) {
+    title = <span>{headline}</span>
+  } else {
+    // Own element: keeps the headline text addressable apart from the badge.
+    const defaultHeadline = <span>{t('hero.headline')}</span>
+    title = standalone ? renderSlot('conversation.hero.headline', {}, { children: defaultHeadline }) : defaultHeadline
+  }
   return (
     <div className={css.root}>
       <div className={css.stack}>
-        <div className={logoOnly ? `${css.headline} ${css.logoOnly}` : css.headline} data-hero-brand="">
+        <div className={brandedHome ? `${css.headline} ${css.brandedHome}` : css.headline} data-hero-brand="">
           <span
-            className={logoOnly ? `${css.fishHitbox} ${css.heroMarkFloat}` : css.fishHitbox}
+            className={brandedHome ? `${css.fishHitbox} ${css.heroMarkFloat}` : css.fishHitbox}
             onPointerEnter={(event) => {
               if (event.pointerType !== 'touch'
                 && window.matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) {
@@ -148,15 +173,14 @@ export function HeroShell({ renderSlot, headline, children }: HeroShellProps) {
             }}
             onPointerLeave={() => { setHovering(false) }}
           >
-            {renderSlot('conversation.hero.brand.mark', { size: logoOnly ? 116 : 34 }, {
-              fallback: <HeroFish hovering={hovering} />,
+            {renderSlot('conversation.hero.brand.mark', { size }, {
+              fallback: <HeroFish hovering={hovering} size={size} />,
             })}
           </span>
-          {headline !== undefined && (
-            <span className={css.titleGroup}>
-              <span>{headline}</span>
-            </span>
-          )}
+          <span className={css.titleGroup}>
+            {title}
+            {headline === undefined && <span className={css.previewBadge}>{t('hero.preview')}</span>}
+          </span>
         </div>
         <div className={css.body}>
           {/* The composer remains mounted outside this component. */}

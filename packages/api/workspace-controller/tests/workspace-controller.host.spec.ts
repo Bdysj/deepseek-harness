@@ -326,7 +326,10 @@ describe('WorkspaceController commands', () => {
     const remove = vi.spyOn(registry, 'deleteSession').mockResolvedValue({ retainedDirectories: ['/kept'] })
     await expect(controller.deleteSession({ sessionId: session.id })).resolves.toEqual({ archivedSessionIds: [], retainedDirectories: ['/kept'] })
     await controller.deleteSession({ sessionId: session.id, stopActivity: true })
-    expect(remove.mock.calls).toEqual([[session.id, {}], [session.id, { stopActivity: true }]])
+    expect(remove.mock.calls).toEqual([
+      [session.id, { authorize: expect.any(Function) }],
+      [session.id, { authorize: expect.any(Function), stopActivity: true }],
+    ])
     remove.mockRejectedValueOnce(new WorkspaceSessionDeletionError(session.id, 'in-use'))
     await expect(controller.deleteSession({ sessionId: session.id })).rejects.toMatchObject({
       code: 'workspace/session-deletion-refused', details: { sessionId: session.id, reason: 'in-use' },

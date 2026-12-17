@@ -119,6 +119,8 @@ export class SessionScratchService extends Service {
     const pending = sessionIds.map(sessionId => this.directoryOf(sessionId))
     for (let directory = pending.pop(); directory !== undefined; directory = pending.pop()) {
       try {
+        signal.throwIfAborted()
+        if (!(await lstat(directory)).isDirectory()) continue
         for await (const entry of await opendir(directory)) {
           signal.throwIfAborted()
           const path = join(directory, entry.name)
