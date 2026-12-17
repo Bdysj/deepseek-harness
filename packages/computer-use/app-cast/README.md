@@ -71,7 +71,7 @@ The Client registers one `shell.overlay` entry that renders the previews in a la
 
 While a preview is being moved or resized, the pressed handle covers embedded pages with a transparent layer. The preview can then receive the release over a browser tab or HTML preview even if pointer capture ends early. The layer disappears when the gesture ends or the preview closes.
 
-On an interactive Windows D3D11 desktop, run `node --test packages/computer-use/app-cast/native/tests/windows-capture.test.mjs` from the repository root in an MSVC developer shell after building the helper and Desktop’s native modules. On macOS, run `node --test packages/computer-use/app-cast/native/tests/macos-capture.test.mjs` the same way from a terminal with screen-recording permission; it skips when the permission is missing.
+The Windows capture helper builds with MSVC in C++20 mode for C++/WinRT. On an interactive Windows D3D11 desktop, run `node --test packages/computer-use/app-cast/native/tests/windows-capture.test.mjs` from the repository root in an MSVC developer shell after building the helper and Desktop’s native modules. On macOS, run `node --test packages/computer-use/app-cast/native/tests/macos-capture.test.mjs` the same way from a terminal with screen-recording permission; it skips when the permission is missing.
 
 </details>
 

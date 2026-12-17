@@ -71,7 +71,7 @@ Client 注册一个 `shell.overlay` 条目，在 portal 到文档 body 的图层
 
 移动或缩放投屏预览时，按下的画面或角柄用透明层盖住嵌入页面。即使提前失去指针捕获，在浏览器标签页或 HTML 预览上松手也能完成操作。手势结束或投屏预览关闭时，透明层随之移除。
 
-在具有 D3D11 的 Windows 交互式桌面上构建 helper 和 Desktop 原生模块后，可从 MSVC 开发者终端在仓库根目录运行 `node --test packages/computer-use/app-cast/native/tests/windows-capture.test.mjs`。在 macOS 上，从具有屏幕录制权限的终端以同样方式运行 `node --test packages/computer-use/app-cast/native/tests/macos-capture.test.mjs`；缺少该权限时测试会跳过。
+Windows 采集 helper 使用 MSVC 的 C++20 模式编译，以支持 C++/WinRT。在具有 D3D11 的 Windows 交互式桌面上构建 helper 和 Desktop 原生模块后，可从 MSVC 开发者终端在仓库根目录运行 `node --test packages/computer-use/app-cast/native/tests/windows-capture.test.mjs`。在 macOS 上，从具有屏幕录制权限的终端以同样方式运行 `node --test packages/computer-use/app-cast/native/tests/macos-capture.test.mjs`；缺少该权限时测试会跳过。
 
 </details>
 
