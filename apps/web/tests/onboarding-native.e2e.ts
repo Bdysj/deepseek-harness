@@ -76,7 +76,7 @@ describe.skipIf(MODE === 'record').each([false, true])('web e2e: native credenti
       }
       const menuBox = (await menu.boundingBox())!
       expect(Math.abs(menuBox.width - 124)).toBeLessThan(1)
-      expect(Math.abs(menuBox.height - 128)).toBeLessThan(1)
+      expect(Math.abs(menuBox.height - 88)).toBeLessThan(1)
       expect(Math.abs(triggerBox.y - (menuBox.y + menuBox.height) - 4)).toBeLessThan(1)
       for (const row of await menu.getByRole('menuitem').all()) {
         const rowBox = (await row.boundingBox())!

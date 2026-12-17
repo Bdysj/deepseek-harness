@@ -10,6 +10,7 @@
   - paragraph: 填入各提供商的 API 密钥即可使用其模型。
   - list:
     - listitem:
+      - button "删除 DeepSeek API (deepseek-official)": 删除
       - text: DeepSeek API deepseek-official API 密钥
       - button "认证说明": "?"
       - textbox "API 密钥":
