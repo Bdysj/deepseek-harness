@@ -5,6 +5,8 @@ export type DesktopUpdateFailureKind =
   | 'configuration'
   | 'check'
   | 'check-network'
+  | 'check-missing-version'
+  | 'check-invalid-version'
   | 'download'
   | 'download-network'
   | 'download-space'
@@ -17,6 +19,13 @@ export type DesktopUpdateFailureKind =
   | 'tasks-unavailable'
   | 'fullscreen-timeout'
 
+/** GitHub Releases metadata shown with the last published check result. */
+export interface DesktopGithubUpdateInfo {
+  readonly repository: string
+  readonly installedVersion: string
+  readonly checkedAt?: number
+}
+
 /** Public semantic preload fields consumed by the settings row. */
 export interface DesktopUpdatePresentation {
   readonly phase: 'idle' | 'checking' | 'available' | 'downloading' | 'verifying' | 'installing' | 'ready' | 'error'
@@ -24,6 +33,7 @@ export interface DesktopUpdatePresentation {
   readonly percent?: number
   readonly failure?: DesktopUpdateFailureKind
   readonly configurationError?: DesktopChannelState['error']
+  readonly github?: DesktopGithubUpdateInfo
 }
 
 /** Optional carrier API; it cannot select artifacts or authorize installation. */
@@ -47,6 +57,7 @@ export type DesktopUpdateChannel = 'nightly' | 'stable' | 'develop'
 /** Current runtime selection and application status; failure never implies a successful switch. */
 export interface DesktopChannelState {
   readonly channel: DesktopUpdateChannel | null
+  readonly source?: 'github'
   readonly unlocked: boolean
   readonly changing: boolean
   readonly error?: 'read' | 'format' | 'channel' | 'cleanup'

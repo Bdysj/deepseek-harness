@@ -33,7 +33,7 @@ function derivedDocumentStore(remote: object) {
 }
 import { en, zh } from '../src/client/locales.ts'
 import { CurrentVersionRow } from '../src/client/CurrentVersionRow.tsx'
-import { DesktopUpdateBadge } from '../src/client/DesktopUpdateIndicator.tsx'
+import { DesktopGithubUpdateRow, DesktopUpdateBadge } from '../src/client/DesktopUpdateIndicator.tsx'
 import { HostReleasePrompt, type HostReleasePromptProps } from '../src/client/HostReleasePrompt.tsx'
 import type { DesktopUpdateView } from '../src/types.ts'
 
@@ -438,6 +438,34 @@ describe('Host release change confirmation', () => {
   })
 })
 
+
+it('uses the GitHub source and installed package version for fork updates', () => {
+  const openDesktopUpdate = vi.fn()
+  const store = createSnapshotStore<DesktopUpdateView>({
+    opening: false, failed: false,
+    presentation: {
+      phase: 'idle',
+      github: { repository: 'example/app', installedVersion: '1.0.0-rc.2.123', checkedAt: 123 },
+    },
+  })
+  const useDesktopUpdate = bindSnapshotSelector(store)
+  const messages: Readonly<Record<string, string>> = zh
+  const translate: TriggerContentProps['t'] = (key, params) => Object.entries(params ?? {})
+    .reduce((message, [name, value]) => message.replaceAll('{' + name + '}', String(value)), messages[key] ?? key)
+  render(<DesktopGithubUpdateRow {...kit} t={translate} useDesktopUpdate={useDesktopUpdate} openDesktopUpdate={openDesktopUpdate} />)
+  expect(screen.getByText('GitHub Releases · example/app')).toBeTruthy()
+  expect(screen.getByText('当前版本：1.0.0-rc.2.123')).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toBe('已是最新版本')
+  fireEvent.click(screen.getByRole('button', { name: '检查更新' }))
+  expect(openDesktopUpdate).toHaveBeenCalledOnce()
+  act(() => {
+    const state = store.getSnapshot()
+    store.set({ ...state, presentation: { ...state.presentation, phase: 'error', failure: 'check-missing-version' } })
+  })
+  expect(screen.getByRole('status').textContent).toBe('GitHub 发布缺少此平台的版本文件')
+  fireEvent.click(screen.getByRole('button', { name: '重试更新' }))
+  expect(openDesktopUpdate).toHaveBeenCalledTimes(2)
+})
 
 it('shows the channel row while locked, shows load errors, and waits for an explicit selection to settle', async () => {
   let state: { state?: DesktopChannelState; failed: boolean; pending?: 'stable' } = { failed: false }

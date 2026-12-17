@@ -1,8 +1,10 @@
 /** Version checks for installers published by the DeepShit fork. */
 import { gt, valid } from 'semver'
+import type { DesktopGithubUpdateInfo } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import type { DesktopUpdateState } from './ipc.ts'
 
-const RELEASES = 'https://github.com/Bdysj/deepseek-harness/releases'
+const REPOSITORY = 'Bdysj/deepseek-harness'
+const RELEASES = `https://github.com/${REPOSITORY}/releases`
 const ASSETS = {
   'win-x64': 'Deepshit-Harness-win-x64.exe',
   'mac-arm64': 'Deepshit-Harness-mac-arm64.dmg',
@@ -23,6 +25,7 @@ export function forkReleaseAsset(platform: keyof typeof ASSETS) {
 /** Read the latest fork version and publish it through the existing Desktop update indicator. */
 export class GithubReleaseCheck {
   private pending: Promise<DesktopUpdateState> | undefined
+  private checkedAt: number | undefined
   private readonly lifetime = new AbortController()
   state: DesktopUpdateState = { phase: 'idle' }
 
@@ -39,6 +42,15 @@ export class GithubReleaseCheck {
     private readonly request: typeof fetch = fetch,
   ) {}
 
+  /** Installed version and time of the last result published to the UI. */
+  get info(): DesktopGithubUpdateInfo {
+    return {
+      repository: REPOSITORY,
+      installedVersion: this.installed,
+      ...(this.checkedAt === undefined ? {} : { checkedAt: this.checkedAt }),
+    }
+  }
+
   /**
    * Join concurrent checks. Failed background requests preserve the last published state.
    * @param manual - whether a failed check should be shown.
@@ -49,6 +61,7 @@ export class GithubReleaseCheck {
     const result = await this.pending
     if (!this.lifetime.signal.aborted && (manual || result.phase !== 'error')) {
       this.state = result
+      this.checkedAt = Date.now()
       this.publish(result)
     }
     return result
@@ -60,16 +73,30 @@ export class GithubReleaseCheck {
   private async read(): Promise<DesktopUpdateState> {
     try {
       const signal = AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(15_000)])
-      const response = await this.request(this.versionUrl, { signal })
+      const response = await this.request(this.versionUrl, { signal, cache: 'no-store' })
       if (!response.ok) {
         await response.body?.cancel()
-        throw new Error(`GitHub release version returned HTTP ${response.status}`)
+        const message = response.status === 404
+          ? 'GitHub Latest Release does not include the Desktop version file for this platform'
+          : `GitHub release version returned HTTP ${response.status}`
+        return {
+          phase: 'error', failedOperation: 'check', message,
+          ...(response.status === 404 ? { checkFailure: 'missing-version' as const } : {}),
+        }
       }
       const version = (await response.text()).trim()
-      if (version !== valid(version)) throw new Error('GitHub release has an invalid Desktop version')
+      if (version !== valid(version)) {
+        return {
+          phase: 'error', failedOperation: 'check', checkFailure: 'invalid-version',
+          message: 'GitHub release has an invalid Desktop version',
+        }
+      }
       return gt(version, this.installed) ? { phase: 'available', version } : { phase: 'idle' }
     } catch (error) {
-      return { phase: 'error', failedOperation: 'check', message: error instanceof Error ? error.message : String(error) }
+      return {
+        phase: 'error', failedOperation: 'check', checkFailure: 'network',
+        message: error instanceof Error ? error.message : String(error),
+      }
     }
   }
 }

@@ -488,8 +488,12 @@ async function main(): Promise<void> {
   let appImagePathLocked = false
   canMoveImage = () => !quitting && !shellInstallerOwnsQuit && !appImagePathLocked
   let channelState: DesktopChannelState | undefined
-  const updatePresentation = (state: DesktopUpdateState) => ({ ...presentDesktopUpdate(state),
-    ...(channelState?.error === undefined ? {} : { configurationError: channelState.error }) })
+  let forkUpdates: GithubReleaseCheck | undefined
+  const updatePresentation = (state: DesktopUpdateState) => {
+    const presentation = presentDesktopUpdate(state)
+    if (forkUpdates !== undefined) return { ...presentation, github: forkUpdates.info }
+    return { ...presentation, ...(channelState?.error === undefined ? {} : { configurationError: channelState.error }) }
+  }
   const systemLanguages = app.getPreferredSystemLanguages()
   let locale = windowsLanguage === undefined
     ? resolveDesktopStartupLocale(null, systemLanguages) : resolveDesktopLocale(windowsLanguage)
@@ -778,19 +782,20 @@ async function main(): Promise<void> {
     && 'dshGithubRelease' in manifest && manifest.dshGithubRelease === true
     ? forkReleaseAsset(process.platform === 'darwin' ? 'mac-arm64' : 'win-x64')
     : undefined
-  const forkUpdates = forkAsset === undefined ? undefined : new GithubReleaseCheck(app.getVersion(), forkAsset.versionUrl, publishUpdate)
+  if (forkAsset !== undefined) forkUpdates = new GithubReleaseCheck(app.getVersion(), forkAsset.versionUrl, publishUpdate)
   const defaultChannel = typeof manifest === 'object' && manifest !== null
     && 'dshDesktopUpdateChannel' in manifest && manifest.dshDesktopUpdateChannel === 'develop' ? 'develop' : 'stable'
   const channelSettings = new DesktopUpdateSettings(app.getPath('userData'), defaultChannel)
-  const initialChannel = await channelSettings.load()
-  let configVersion: DesktopUpdateConfigVersion = initialChannel.kind === 'ready' ? initialChannel.configVersion : '0'
+  const initialChannel = forkUpdates === undefined ? await channelSettings.load() : undefined
+  let configVersion: DesktopUpdateConfigVersion = initialChannel?.kind === 'ready' ? initialChannel.configVersion : '0'
   channelState = {
-    channel: initialChannel.kind === 'ready' ? initialChannel.channel : null,
-    unlocked: initialChannel.kind === 'ready' ? initialChannel.unlocked : false,
+    channel: initialChannel?.kind === 'ready' ? initialChannel.channel : null,
+    ...(forkUpdates === undefined ? {} : { source: 'github' as const }),
+    unlocked: initialChannel?.kind === 'ready' ? initialChannel.unlocked : false,
     changing: false,
-    ...(initialChannel.kind === 'error' ? { error: configurationFailure(initialChannel.error) } : {}),
+    ...(initialChannel?.kind === 'error' ? { error: configurationFailure(initialChannel.error) } : {}),
   }
-  const updateChannel = initialChannel.kind === 'ready' ? initialChannel.channel : 'stable'
+  const updateChannel = initialChannel?.kind === 'ready' ? initialChannel.channel : 'stable'
   let cachedBundledDshVersion: string | undefined
   const readBundledDshVersion = (): string =>
     cachedBundledDshVersion ??= app.isPackaged ? readDesktopRuntime(resources.dsh).release.version : app.getVersion()
@@ -860,7 +865,7 @@ async function main(): Promise<void> {
     () => ({ configVersion, unlocked: channelState?.unlocked ?? false, bundledDshVersion: readBundledDshVersion() }),
   )
 
-  if (initialChannel.kind === 'error') updates.suspendConfiguration(initialChannel.error.path)
+  if (initialChannel?.kind === 'error') updates.suspendConfiguration(initialChannel.error.path)
   const publishChannel = (state: DesktopChannelState): DesktopChannelState => {
     channelState = state
     for (const window of BrowserWindow.getAllWindows()) {
@@ -1011,6 +1016,7 @@ async function main(): Promise<void> {
   })
   let channelRequests = 0
   const changeChannel = async (channel: unknown, unlock: boolean): Promise<DesktopChannelChangeResult> => {
+    if (forkUpdates !== undefined) throw new Error('desktop update: GitHub Releases provides a single update source')
     if (!isDesktopUpdateChannel(channel)) throw new Error('desktop update: unsupported channel')
     if (channelState === undefined) throw new Error('desktop update: settings are not initialized')
     if (channel === 'nightly' && !channelState.unlocked && !unlock) {
@@ -1093,7 +1099,7 @@ async function main(): Promise<void> {
   })
   ipcMain.handle(DESKTOP_IPC.updatesOpen, async (event) => {
     assertProductSender(event)
-    await openUpdatePrompt()
+    await openUpdatePrompt(forkUpdates !== undefined || updates.state.failedOperation === 'check')
   })
 
   let configurationPrompt: Promise<void> | undefined

@@ -36,7 +36,7 @@ export function CurrentVersionRow({ t, useChannel, unlock }: CurrentVersionRowPr
     void unlock()
   }, [unlock])
   const version = process.env.DSH_CLIENT_VERSION
-  if (version === undefined) return null
+  if (version === undefined || snapshot.state?.source === 'github') return null
   const state = snapshot.state
   const canUnlock = unlock !== undefined
     && state !== undefined

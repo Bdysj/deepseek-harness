@@ -38,13 +38,9 @@ import css from './SidebarRoot.module.css'
 /** Wide-content unmount delay; matches the 150ms wide-content fade-out. */
 const COLLAPSE_SETTLE_MS = 150
 
-/** Format complete-build metadata for the local brand badge. */
+/** Show the three numeric version components in the brand badge. */
 function localBuildVersion(): string | undefined {
-  const version = process.env.DSH_CLIENT_VERSION
-  if (version === undefined) return undefined
-  const commit = process.env.DSH_CLIENT_COMMIT_HASH
-  return version
-    + (commit === undefined ? '' : `-${commit}`)
+  return process.env.DSH_CLIENT_VERSION?.match(/^\d+\.\d+\.\d+(?=$|[-+])/u)?.[0]
 }
 
 type PanelRowProps =

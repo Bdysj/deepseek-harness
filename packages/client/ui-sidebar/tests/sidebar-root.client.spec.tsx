@@ -291,14 +291,14 @@ describe('SidebarRoot shell', () => {
     />)
 
     expect(screen.getByText('DeepShit Harness')).toBeTruthy()
-    expect(screen.getByText('1.2.3-rc.4-0123456')).toBeTruthy()
+    expect(screen.getByText('1.2.3')).toBeTruthy()
     expect(container.querySelector('svg')).not.toBeNull()
   })
 
   it.each([
     [{ DSH_CLIENT_VERSION: '1.2.3' }, '1.2.3'],
-    [{ DSH_CLIENT_COMMIT_HASH: 'abcdef0', DSH_CLIENT_VERSION: '1.2.3' }, '1.2.3-abcdef0'],
-  ])('omits unavailable build-version suffixes from %j', (environment, expected) => {
+    [{ DSH_CLIENT_COMMIT_HASH: 'abcdef0', DSH_CLIENT_VERSION: '1.2.3-rc.4.20261217.3.1' }, '1.2.3'],
+  ])('omits prerelease and Git metadata from %j', (environment, expected) => {
     for (const [name, value] of Object.entries(environment)) vi.stubEnv(name, value)
     render(<SidebarRoot
       drawer={false} animating={false}
@@ -347,16 +347,16 @@ describe('SidebarRoot shell', () => {
 
     const copiedToasts = () => screen.queryAllByRole('alert').map(toast => toast.textContent)
     await act(async () => { fireEvent.click(screen.getByText('DeepShit Harness')) })
-    expect(writeText).toHaveBeenLastCalledWith('1.2.3-abcdef0')
+    expect(writeText).toHaveBeenLastCalledWith('1.2.3')
     expect(copiedToasts()).toEqual(['Version copied'])
     // The brand itself keeps its title and version.
     expect(screen.getByText('DeepShit Harness')).toBeTruthy()
-    expect(screen.getByText('1.2.3-abcdef0')).toBeTruthy()
+    expect(screen.getByText('1.2.3')).toBeTruthy()
     act(() => { vi.advanceTimersByTime(4000) })
     expect(copiedToasts()).toEqual([])
 
     // A refused write claims no success.
-    await act(async () => { fireEvent.click(screen.getByText('1.2.3-abcdef0')) })
+    await act(async () => { fireEvent.click(screen.getByText('1.2.3')) })
     expect(copiedToasts()).toEqual([])
 
     // The fallback mark copies too, and its click still reaches document.
@@ -408,7 +408,7 @@ describe('SidebarRoot shell', () => {
 
     await act(async () => { fireEvent.click(screen.getByTestId('animated-brand-mark')) })
     await act(async () => { fireEvent.click(screen.getByText('DeepShit Harness')) })
-    await act(async () => { fireEvent.click(screen.getByText('1.2.3-abcdef0')) })
+    await act(async () => { fireEvent.click(screen.getByText('1.2.3')) })
     expect(playAnimation).toHaveBeenCalledTimes(3)
     expect(writeText).not.toHaveBeenCalled()
     expect(screen.queryAllByRole('alert')).toEqual([])

@@ -5547,6 +5547,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     declaredBy: 'an entry in \'settings.general.group\' (client-ui-settings-general), so it exists while that entry is mounted',
     occupants: [
       'client-ui-settings-general CurrentVersionRow id \'current-version\'',
+      'client-ui-settings-general DesktopGithubUpdateRow id \'desktop-github-update\'',
       'client-ui-settings-general DesktopChannelRow id \'desktop-update-channel\'',
     ],
     replaceRisk: 'none',

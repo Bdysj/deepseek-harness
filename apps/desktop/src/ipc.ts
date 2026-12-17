@@ -1,8 +1,8 @@
 import type { DesktopFileActions } from '@deepseek-ai/dsh-client-ui-file-actions/types'
 /** Typed preload operations exposed only by the Electron shell. */
 
-export type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
-import type { DesktopChannelBridge, DesktopChannelState } from '@deepseek-ai/dsh-client-ui-settings-general/types'
+export type { DesktopChannelState, DesktopChannelChangeResult, DesktopUpdateFailureKind, DesktopUpdatePresentation } from '@deepseek-ai/dsh-client-ui-settings-general/types'
+import type { DesktopChannelBridge, DesktopUpdatePresentation } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import type { DesktopKeyboardApi, DesktopShortcutsApi } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { DesktopBrowserBridge } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
@@ -64,36 +64,12 @@ export interface DesktopUpdateState {
   readonly technicalDetails?: string
   readonly percent?: number
   readonly failedOperation?: 'check' | 'download' | 'install' | 'configuration'
+  /** A GitHub version check failure with a distinct recovery message. */
+  readonly checkFailure?: 'network' | 'missing-version' | 'invalid-version'
   /** Main-owned preparation cause; UI wording is selected by the active locale. */
   readonly preparationFailure?: DesktopUpdatePreparationFailureKind
   /** Current filesystem failure, independent of previous cache cleanup attempts. */
   readonly downloadFailure?: 'space' | 'permission' | 'busy'
-}
-
-/** Classified failure copy selected by the Web locale without exposing raw updater diagnostics. */
-export type DesktopUpdateFailureKind =
-  | 'configuration'
-  | 'check'
-  | 'check-network'
-  | 'download'
-  | 'download-network'
-  | 'download-space'
-  | 'download-permission'
-  | 'download-busy'
-  | 'install'
-  | 'install-network'
-  | 'stop-failed'
-  | 'tasks-changed'
-  | 'tasks-unavailable'
-  | 'fullscreen-timeout'
-
-/** Semantic status content; actions open main-process confirmation dialogs only. */
-export interface DesktopUpdatePresentation {
-  readonly phase: DesktopUpdateState['phase']
-  readonly version?: string
-  readonly percent?: number
-  readonly failure?: DesktopUpdateFailureKind
-  readonly configurationError?: DesktopChannelState['error']
 }
 
 /** Product documents cannot supply update versions, package URLs, or installation authorization. */

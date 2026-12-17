@@ -74,9 +74,8 @@ it('boots the built plugin graph and renders a fixture session end to end', asyn
   if (clientBuildValue('DSH_CLIENT_BUILD_PROFILE') !== 'official') {
     const version = clientBuildValue('DSH_CLIENT_VERSION')
     if (version === undefined) throw new Error('default client build record must carry DSH_CLIENT_VERSION')
-    const commit = clientBuildValue('DSH_CLIENT_COMMIT_HASH')
-    const buildVersion = version
-      + (commit === undefined ? '' : `-${commit}`)
+    const buildVersion = version.match(/^\d+\.\d+\.\d+(?=$|[-+])/u)?.[0]
+    if (buildVersion === undefined) throw new Error('client build version must be semantic')
     expect(screen.getByText(buildVersion).closest('[data-copy-version]')).not.toBeNull()
   } else {
     expect(document.querySelector('[data-copy-version]')).toBeNull()

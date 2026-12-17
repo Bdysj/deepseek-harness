@@ -1,7 +1,8 @@
 /** Optional Electron status presentation; the native shell owns actions and Web owns visible copy. */
-import { IconDownloadOutlineRegular, IconLoadingOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, IconDownloadOutlineRegular, IconLoadingOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import css from './DesktopUpdateIndicator.module.css'
+import rowCss from './DesktopChannelRow.module.css'
 import type { DesktopUpdateFailureKind, DesktopUpdatePresentation, DesktopUpdateView } from '../types.ts'
 import type { SettingsRootInjected } from './shell-contract.ts'
 
@@ -32,6 +33,8 @@ function updateCopy(state: DesktopUpdatePresentation, t: SettingsTranslate): { l
       configuration: t('desktop.update.configurationFailed'),
       check: t('desktop.update.checkFailed'),
       'check-network': t('desktop.update.checkNetworkFailed'),
+      'check-missing-version': t('desktop.update.checkMissingVersion'),
+      'check-invalid-version': t('desktop.update.checkInvalidVersion'),
       download: t('desktop.update.downloadFailed'),
       'download-space': t('desktop.update.downloadSpaceFailed'),
       'download-permission': t('desktop.update.downloadPermissionFailed'),
@@ -84,6 +87,48 @@ export function DesktopUpdateIndicator({ wide, hidden, t, view, onOpen }: {
       <span className={!error && state?.phase === 'downloading' ? css.progress : undefined}>{label}</span>
     </button>
   </Tooltip>
+}
+
+type GithubUpdateRowProps = PropsRuntime<'settings.general.group.updates.item'> & PropsLocale<'settings'>
+  & Pick<InjectFace<SettingsRootInjected>, 'useDesktopUpdate' | 'openDesktopUpdate'>
+
+/**
+ * Display the fork's published update source and its most recent visible result.
+ * @param props - Localized copy, Desktop update observation and explicit check action.
+ * @returns The GitHub source row, or nothing when the Desktop uses a different feed.
+ */
+export function DesktopGithubUpdateRow({ useDesktopUpdate, openDesktopUpdate, t }: GithubUpdateRowProps) {
+  const { presentation, opening, failed } = useDesktopUpdate(value => value)
+  if (presentation?.github === undefined) return null
+  const { repository, installedVersion, checkedAt } = presentation.github
+  let status = t('desktop.update.automatic')
+  let action = t('desktop.update.checkNow')
+  if (opening || presentation.phase === 'checking') {
+    status = t('desktop.update.checking')
+  } else if (failed) {
+    status = t('desktop.update.checkFailed')
+    action = t('desktop.update.retry')
+  } else if (presentation.phase === 'error') {
+    status = updateCopy(presentation, t).detail
+    action = t('desktop.update.retry')
+  } else if (presentation.phase === 'available') {
+    status = updateCopy(presentation, t).detail
+    action = t('desktop.update.viewUpdate')
+  } else if (checkedAt !== undefined) {
+    status = t('desktop.update.upToDate')
+  }
+
+  return <div className={rowCss.row} role="group" aria-label={t('desktop.update.source')}>
+    <div className={rowCss.rowText}>
+      <div className={rowCss.title}>{t('desktop.update.githubSource', { repository })}</div>
+      <div className={rowCss.description}>{t('general.currentVersion', { version: installedVersion })}</div>
+      <div className={rowCss.description} role="status">{status}</div>
+      {checkedAt !== undefined && <div className={rowCss.description}>
+        {t('desktop.update.lastCheck', { time: new Date(checkedAt).toLocaleString() })}
+      </div>}
+    </div>
+    <Button variant="outline" disabled={opening || presentation.phase === 'checking'} onClick={openDesktopUpdate}>{action}</Button>
+  </div>
 }
 
 type BadgeProps = PropsRuntime<'sidebar.toggle.badge'> & PropsLocale<'settings'>
