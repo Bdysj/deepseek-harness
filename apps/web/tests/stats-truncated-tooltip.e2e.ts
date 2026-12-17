@@ -89,7 +89,7 @@ describe('web e2e: truncated composer statistics', () => {
     await usagePill.waitFor({ timeout: 15_000 })
     expect(await usagePill.locator('canvas[data-deepshit-token-icon="2"]').count()).toBe(1)
     const tooltip = page.getByRole('tooltip')
-    const label = usagePill.locator(':scope > span')
+    const label = usagePill.locator(':scope > span:not([aria-hidden])')
     const cut = () => label.evaluate(element => element.scrollWidth > element.clientWidth)
     expect(await cut()).toBe(false)
 
