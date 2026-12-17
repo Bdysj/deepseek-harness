@@ -13,6 +13,7 @@
     - listitem:
       - text: DeepSeek API deepseek-official
       - img "API 密钥已配置"
+      - button "删除 DeepSeek API (deepseek-official)": 删除
       - text: API 密钥
       - button "认证说明": "?"
       - text: sk-messa••••••••••ding

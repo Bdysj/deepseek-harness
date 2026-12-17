@@ -70,8 +70,8 @@ describe.skipIf(MODE === 'record').each([false, true])('web e2e: native credenti
       await accountMenu.click()
       const menu = page.getByRole('menu')
       await menu.waitFor()
-      expect(await menu.getByRole('menuitem').count()).toBe(3)
-      for (const name of ['设置', '意见反馈', '登录']) {
+      expect(await menu.getByRole('menuitem').count()).toBe(2)
+      for (const name of ['设置', '登录']) {
         expect(await menu.getByRole('menuitem', { name, exact: true }).count()).toBe(1)
       }
       const menuBox = (await menu.boundingBox())!

@@ -44,7 +44,7 @@ export function TokenGoalRow({ useSettings, setGoal, t }:
   }
 
   return (
-    <form className={css.tokenGoalRow} onSubmit={(event) => { void submit(event) }}>
+    <form className={`${css.row} ${css.tokenGoalRow}`} onSubmit={(event) => { void submit(event) }}>
       <div className={css.rowText}>
         <label className={css.title} htmlFor={id}>{t('settings.tokenGoal.title')}</label>
         <div id={`${id}-hint`} className={css.desc}>{t('settings.tokenGoal.description')}</div>

@@ -21,6 +21,9 @@
     - button "Decrease font size"
     - text: px
     - button "More font settings"
+    - text: Full-level token goal Session tokens needed for level 5. This also scales each earlier level.
+    - spinbutton "Full-level token goal": "100000000"
+    - button "Save" [disabled]
   - region "Chat experience":
     - heading "Chat experience" [level=3]
     - text: Default session permission Choose the default permission mode for new sessions

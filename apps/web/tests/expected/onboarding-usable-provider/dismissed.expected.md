@@ -13,6 +13,7 @@
     - listitem:
       - text: DeepSeek API 未配置 API 密钥
       - button "编辑 DeepSeek API (deepseek-official)": 编辑
+      - button "删除 DeepSeek API (deepseek-official)": 删除
   - tablist "添加方式":
     - tab "第三方模型提供商" [selected]
     - tab "自定义模型 API"

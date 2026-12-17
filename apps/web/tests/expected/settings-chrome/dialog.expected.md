@@ -21,6 +21,9 @@
     - button "减小字号"
     - text: px
     - button "更多字体设置"
+    - text: 满级 Token 目标 当前会话达到 5 级所需的 Token 数。其他等级的门槛也会按比例调整。
+    - spinbutton "满级 Token 目标": "100000000"
+    - button "保存" [disabled]
   - region "会话偏好":
     - heading "会话偏好" [level=3]
     - text: 会话默认权限 选择新会话的默认权限模式
