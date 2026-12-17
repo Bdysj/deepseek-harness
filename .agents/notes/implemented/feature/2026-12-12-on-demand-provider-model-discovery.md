@@ -24,7 +24,7 @@ The Host owns the destination check for [listing credentials and deployment head
 
 ## Consequences
 
-Users can discover new IDs without an adapter release. A listing does not establish successful inference or which reasoning effort to send. The adapter bounds each GET and the full query separately because authentication, pagination, and retry delays all contribute to the wait. A failed or incomplete query does not return candidates. The [DeepSeek API-key route](../architecture/2026-10-22-deepseek-official-model-listing.md) retains its separate automatic catalog policy.
+Users can discover new IDs without an adapter release. A listing does not establish successful inference or which reasoning effort to send. The adapter bounds each GET and the full query separately because authentication, pagination, and retry delays all contribute to the wait. A failed or incomplete query does not return candidates. The [DeepSeek API-key route](../../../../packages/llm/llm-deepseek-api-key/README.md) retains its separate automatic catalog policy.
 
 ## Verification
 
