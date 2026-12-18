@@ -2,7 +2,7 @@
 import type {} from '@deepseek-ai/dsh-settings'
 
 import type { Volatile, Context } from '@deepseek-ai/cordis'
-import type { ChatSettings, CollapseTiming, FoldedReplies, LinkOpening, PerformanceUsageMode } from './chat-settings.ts'
+import type { ChatSettings, CollapseTiming, DeleteEffect, FoldedReplies, LinkOpening, PerformanceUsageMode } from './chat-settings.ts'
 import z from '@deepseek-ai/schemastery'
 import { TRANSCRIPT_VIEW_FIELD } from './chat-settings.ts'
 
@@ -30,6 +30,10 @@ export interface Config {
   turnTokenGoal: Volatile<number>
   /** Default destination for Chat HTTP(S) links. */
   linkOpening: Volatile<LinkOpening>
+  /** Animation played over the window while a Session is deleted. */
+  deleteEffect: Volatile<DeleteEffect>
+  /** Whether the deletion effect plays its sound. */
+  deleteEffectSound: Volatile<boolean>
 }
 
 /** Live preferences projected to the browser. */
@@ -41,6 +45,8 @@ export const Config = z.object({
   tokenGoal: ChatSettingsFields.tokenGoal.volatile(),
   turnTokenGoal: ChatSettingsFields.turnTokenGoal.volatile(),
   linkOpening: ChatSettingsFields.linkOpening.volatile(),
+  deleteEffect: ChatSettingsFields.deleteEffect.volatile(),
+  deleteEffectSound: ChatSettingsFields.deleteEffectSound.volatile(),
 })
 
 /** Host preferences are consumed through the configuration form projection.

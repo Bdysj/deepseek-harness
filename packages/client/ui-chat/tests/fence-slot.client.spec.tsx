@@ -97,6 +97,7 @@ async function renderChat(events: readonly SessionEventLikeEntry[]) {
     mainReference = next
   }
   runtime.ctx.provide('uiWorkspace', {
+    provideDeleteEffect: () => () => {},
     openWorkspace: vi.fn(async (_workspaceId: WorkspaceId, beforeOpen: (id: SessionId) => void) => {
       beforeOpen(SID)
       openSession(SID)

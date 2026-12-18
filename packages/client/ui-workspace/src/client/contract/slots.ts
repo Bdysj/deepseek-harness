@@ -37,6 +37,7 @@
  * the row's Session identity; a Session binding would activate and retain
  * every listed Session.
  */
+import type { SessionDeleteEffectPreference } from '../navigation.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {
   FactoryComponentPropsOf, HostObservable, InjectFace, PropsHooks, PropsLocale, PropsRenderFactories, PropsRenderSlots,
@@ -558,6 +559,8 @@ export interface SessionDeleteConfirmInjected {
   describeSessionDeletion: (sessionId: SessionId, signal: AbortSignal) => Promise<WorkspaceSessionDeletionDescription>
   /** Delete the Session, optionally stopping its work, and raise the deleted notice; never rejects. */
   deleteSession: (sessionId: SessionId, stopActivity: boolean) => Promise<SessionDeleteOutcome>
+  /** Effect to play over the window while deleting; undefined deletes without one. */
+  deleteEffect: () => SessionDeleteEffectPreference | undefined
 }
 
 /** Fork action share. */

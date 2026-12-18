@@ -324,6 +324,7 @@ describe('SessionDeleteConfirmDialog', () => {
         settleSessionDelete={settleSessionDelete}
         describeSessionDeletion={describeSessionDeletion}
         deleteSession={deleteSession}
+        deleteEffect={() => undefined}
       />,
     )
     expect(screen.queryByRole('dialog')).toBeNull()

@@ -1,9 +1,9 @@
-/** General Settings editors for the session and single-turn token intensity thresholds. */
+/** Effects Settings editors for the session and single-turn token intensity thresholds. */
 import { useCallback, useId, useState, type ChangeEvent, type SyntheticEvent } from 'react'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   DEFAULT_TOKEN_GOAL,
   DEFAULT_TURN_TOKEN_GOAL,
@@ -116,7 +116,7 @@ function TokenGoalField({
  * @returns session and single-turn token goal editors in millions (M).
  */
 export function TokenGoalRow({ useSettings, setGoal, setTurnGoal, t }:
-  PropsRuntime<'settings.general.item'> & PropsLocale<'chat'> & InjectFace<TokenGoalRowInjected>) {
+  PropsLocale<'chat'> & InjectFace<TokenGoalRowInjected>) {
   const { value, status, writable } = useSettings(snapshot => snapshot)
   const ready = status === 'ready'
   const unit = t('settings.tokenGoal.unit')

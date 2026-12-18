@@ -63,6 +63,7 @@ async function bench() {
   } as never)
   runtime.ctx.provide('resources', { register: () => () => {} } as never)
   runtime.ctx.provide('uiWorkspace', {
+    provideDeleteEffect: () => () => {},
     openWorkspace: async (_workspaceId: WorkspaceId, beforeOpen: (id: SessionId) => void) => { beforeOpen(SID) },
     openSession: () => {},
   } as never)

@@ -109,6 +109,18 @@ export function parseTokenGoalMillions(raw: string, minTokens: number, maxTokens
   return tokens
 }
 
+/** Session deletion effects, in settings order: toilet flush, black hole, screen wash. */
+export const DELETE_EFFECTS = ['flush', 'blackhole', 'wash'] as const
+
+/** One Session deletion effect. */
+export type DeleteEffect = typeof DELETE_EFFECTS[number]
+
+/** Effect played when no choice has been saved. */
+export const DEFAULT_DELETE_EFFECT: DeleteEffect = 'flush'
+
+/** Deletion effects play their sound when no choice has been saved. */
+export const DEFAULT_DELETE_EFFECT_SOUND = true
+
 /** Destinations for ordinary clicks on Chat HTTP(S) links. */
 export type LinkOpening = 'sidebar' | 'new-tab'
 
@@ -131,6 +143,10 @@ export interface ChatSettings {
   turnTokenGoal?: number
   /** Default destination for Chat HTTP(S) links. */
   linkOpening: LinkOpening
+  /** Animation played over the window while a Session is deleted. */
+  deleteEffect?: DeleteEffect
+  /** Whether the deletion effect plays its sound. */
+  deleteEffectSound?: boolean
 }
 
 /** Durable Chat schema; also the wire envelope the browser scope validates against. */
@@ -138,6 +154,8 @@ export const ChatSettingsFields = {
   [COLLAPSE_TIMING_FIELD]: z.union([...COLLAPSE_TIMINGS]).default(DEFAULT_COLLAPSE_TIMING),
   [FOLDED_REPLIES_FIELD]: z.union([...FOLDED_REPLIES]).default(DEFAULT_FOLDED_REPLIES),
   linkOpening: z.union(['sidebar', 'new-tab']).default(DEFAULT_LINK_OPENING),
+  deleteEffect: z.union([...DELETE_EFFECTS]).default(DEFAULT_DELETE_EFFECT),
+  deleteEffectSound: z.boolean().default(DEFAULT_DELETE_EFFECT_SOUND),
   performanceUsage: z.union([...PERFORMANCE_USAGE_MODES]).default(DEFAULT_PERFORMANCE_USAGE),
   tokenGoal: z.number().step(1).min(TOKEN_GOAL_MIN).max(TOKEN_GOAL_MAX).default(DEFAULT_TOKEN_GOAL),
   turnTokenGoal: z.number().step(1).min(TURN_TOKEN_GOAL_MIN).max(TOKEN_GOAL_MAX).default(DEFAULT_TURN_TOKEN_GOAL),

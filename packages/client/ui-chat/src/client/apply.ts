@@ -47,12 +47,13 @@ import { createChatStore } from './stores.ts'
 import { TranscriptViewPolicy } from './transcript-view.ts'
 import { derivePresentationPolicy } from './presentation-policy.ts'
 import {
-  CHAT_SETTINGS_NAMESPACE, DEFAULT_LINK_OPENING, DEFAULT_TOKEN_GOAL, DEFAULT_TRANSCRIPT_VIEW_MODE,
-  DEFAULT_TURN_TOKEN_GOAL, type ChatSettings,
+  CHAT_SETTINGS_NAMESPACE, DEFAULT_DELETE_EFFECT, DEFAULT_DELETE_EFFECT_SOUND, DEFAULT_LINK_OPENING, DEFAULT_TOKEN_GOAL,
+  DEFAULT_TRANSCRIPT_VIEW_MODE, DEFAULT_TURN_TOKEN_GOAL, type ChatSettings,
 } from '../chat-settings.ts'
 import { LinkOpeningRow, type LinkOpeningRowInjected } from './settings/LinkOpeningRow.tsx'
 import { PerformanceUsageRow, type PerformanceUsageRowInjected } from './settings/PerformanceUsageRow.tsx'
-import { TokenGoalRow, type TokenGoalRowInjected } from './settings/TokenGoalRow.tsx'
+import { EffectsSection, type EffectsSectionInjected } from './settings/EffectsSection.tsx'
+import { EffectsNavIcon } from './settings/EffectsNavIcon.tsx'
 import { PerformanceUsagePolicy } from './performance-usage.ts'
 import { useTurnDataValue } from './chat/use-turn-data.ts'
 import { bindDisclosure } from './chat/use-disclosure.ts'
@@ -173,14 +174,32 @@ export function apply(ctx: Context): void {
     getSnapshot: () => chatSettings.getSnapshot().value?.turnTokenGoal ?? DEFAULT_TURN_TOKEN_GOAL,
     subscribe: listener => chatSettings.subscribe(listener),
   }
-  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
-    name: 'settings.general.item', id: 'token-goal', order: 12, locale: NS,
-    inject: (): TokenGoalRowInjected => ({
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section', id: 'effects', order: 5, label: () => t('settings.effects.nav'), locale: NS,
+    inject: (): EffectsSectionInjected => ({
       hooks: { settings: chatSettings },
       setGoal: tokens => chatSettings.set('tokenGoal', tokens),
       setTurnGoal: tokens => chatSettings.set('turnTokenGoal', tokens),
+      setDeleteEffect: effect => chatSettings.set('deleteEffect', effect),
+      setDeleteEffectSound: enabled => chatSettings.set('deleteEffectSound', enabled),
+      previewDeleteEffect: (effect, sound) => {
+        ctx.uiWorkspace.playDeleteEffect({
+          effect, sound, statusText: t('settings.effects.preview.status'),
+          subject: { title: t('settings.effects.preview.subject'), descendants: 2, scratchFiles: 14, scratchSize: '28.4 MB' },
+        })
+      },
     }),
-  }, TokenGoalRow))
+  }, EffectsSection))
+  ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
+    name: 'settings.section.icon', id: 'effects',
+  }, EffectsNavIcon))
+  ctx.effect(() => ctx.uiWorkspace.provideDeleteEffect(() => {
+    const accepted = chatSettings.getSnapshot().value
+    return {
+      effect: accepted?.deleteEffect ?? DEFAULT_DELETE_EFFECT,
+      sound: accepted?.deleteEffectSound ?? DEFAULT_DELETE_EFFECT_SOUND,
+    }
+  }), 'ui-chat: Session deletion effect choice')
   const linkOpening = createSnapshotStore(chatSettings.getSnapshot().value?.linkOpening ?? DEFAULT_LINK_OPENING)
   ctx.effect(() => chatSettings.subscribe(() => {
     const accepted = chatSettings.getSnapshot().value?.linkOpening

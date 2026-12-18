@@ -1,5 +1,9 @@
 /** Workspace archive and directory UI capability. */
 
+import {
+  playSessionDeleteEffect,
+  type SessionDeleteEffect, type SessionDeleteEffectOptions, type SessionDeleteEffectRun,
+} from './delete-effects/player.ts'
 import { Service, type Context } from '@deepseek-ai/cordis'
 import type { AccessEffect, RemoteEndpoint } from '@deepseek-ai/dsh-api-remote-access/client'
 import type { ClientRemote, DirectoryListing, RemoteFailure } from '@deepseek-ai/dsh-api-remotes/client'
@@ -105,6 +109,24 @@ export interface UiWorkspace {
    */
   deleteSession(sessionId: SessionId, options?: { readonly stopActivity?: boolean }): Promise<readonly string[]>
   /**
+   * Supply the deletion effect choice read each time a deletion is confirmed. The latest supplier wins until its
+   * disposer runs; with no supplier, deletion plays no effect.
+   * @param read - current effect and sound choice.
+   * @returns the disposer that withdraws this supplier.
+   */
+  provideDeleteEffect(read: () => SessionDeleteEffectPreference): () => void
+  /**
+   * Read the current deletion effect choice.
+   * @returns the choice of the latest supplier, or undefined when none is registered.
+   */
+  deleteEffect(): SessionDeleteEffectPreference | undefined
+  /**
+   * Cover the window with a deletion effect without deleting anything, as a preview.
+   * @param options - effect, sound switch, drawn sample details, and the progress text.
+   * @returns the run handle.
+   */
+  playDeleteEffect(options: SessionDeleteEffectOptions): SessionDeleteEffectRun
+  /**
    * Unarchive a Session, restoring it to its recorded Workspace position.
    * @param sessionId - Session to unarchive.
    */
@@ -179,6 +201,14 @@ export class DirectoryBrowseError extends Error {
 }
 
 /** Implements Workspace archive and directory UI operations. */
+/** Which deletion effect plays and whether its sound is on. */
+export interface SessionDeleteEffectPreference {
+  /** Animation drawn over the window while the Session is deleted. */
+  readonly effect: SessionDeleteEffect
+  /** Whether the effect's recorded sound plays. */
+  readonly sound: boolean
+}
+
 class UiWorkspaceService extends Service implements UiWorkspace {
   /** The latest in-flight connection per Workspace; a request joins it only when both name the same preset. */
   private readonly connecting = new Map<WorkspaceId, {
@@ -192,6 +222,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   private mainReference: SessionReference | undefined
   private readonly recentViews: RecentSessionViews
   private restorationNavigation: AbortSignal | undefined
+  private deleteEffectSuppliers: readonly (() => SessionDeleteEffectPreference)[] = []
 
   /**
    * @param ctx - Client root Context.
@@ -226,6 +257,19 @@ class UiWorkspaceService extends Service implements UiWorkspace {
         stopRecentViews()
       }
     }, 'ui-workspace: Workspace navigation policy')
+  }
+
+  provideDeleteEffect(read: () => SessionDeleteEffectPreference): () => void {
+    this.deleteEffectSuppliers = [...this.deleteEffectSuppliers, read]
+    return () => { this.deleteEffectSuppliers = this.deleteEffectSuppliers.filter(entry => entry !== read) }
+  }
+
+  deleteEffect(): SessionDeleteEffectPreference | undefined {
+    return this.deleteEffectSuppliers.at(-1)?.()
+  }
+
+  playDeleteEffect(options: SessionDeleteEffectOptions): SessionDeleteEffectRun {
+    return playSessionDeleteEffect(options)
   }
 
   connectWorkspace(workspaceId: WorkspaceId, options: Pick<StartSessionOptions, 'agentPreset'> = {}): Promise<SessionId> {

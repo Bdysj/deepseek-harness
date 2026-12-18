@@ -6,6 +6,7 @@ import type {
   SessionDeleteConfirmInjected, SessionDeleteConfirmProps, SessionDeleteConfirmRequest,
 } from '../contract/slots.ts'
 import { SessionActivityList } from './SessionActivityList.tsx'
+import { playSessionDeleteEffect, type SessionDeleteEffectRun } from '../delete-effects/player.ts'
 import browserCss from '../rows/WorkspaceBrowser.module.css'
 
 /**
@@ -15,7 +16,7 @@ import browserCss from '../rows/WorkspaceBrowser.module.css'
  * @returns the open dialog, or null.
  */
 export function SessionDeleteConfirmDialog({
-  useDeleteRequest, settleSessionDelete, describeSessionDeletion, deleteSession, t,
+  useDeleteRequest, settleSessionDelete, describeSessionDeletion, deleteSession, deleteEffect, t,
 }: SessionDeleteConfirmProps) {
   const request = useDeleteRequest(pending => pending)
   if (request === null) return null
@@ -25,6 +26,7 @@ export function SessionDeleteConfirmDialog({
       request={request}
       describeSessionDeletion={describeSessionDeletion}
       deleteSession={deleteSession}
+      deleteEffect={deleteEffect}
       onSettle={settleSessionDelete}
       t={t}
     />
@@ -35,16 +37,17 @@ export function SessionDeleteConfirmDialog({
 type Failure = 'describeFailed' | 'inUse' | 'failed'
 
 /** One request's dialog: the description, in-flight state, and failure die with it. */
-function DeleteConfirmForm({ request, describeSessionDeletion, deleteSession, onSettle, t }: {
+function DeleteConfirmForm({ request, describeSessionDeletion, deleteSession, deleteEffect, onSettle, t }: {
   request: SessionDeleteConfirmRequest
   onSettle: () => void
   t: SessionDeleteConfirmProps['t']
-} & Pick<SessionDeleteConfirmInjected, 'describeSessionDeletion' | 'deleteSession'>) {
+} & Pick<SessionDeleteConfirmInjected, 'describeSessionDeletion' | 'deleteSession' | 'deleteEffect'>) {
   const { sessionId, displayTitle } = request
   const [description, setDescription] = useState<WorkspaceSessionDeletionDescription | null>(null)
   const [activity, setActivity] = useState<readonly SessionActivity[] | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [failure, setFailure] = useState<Failure | null>(null)
+  const [playing, setPlaying] = useState(false)
   useEffect(() => {
     const lifetime = new AbortController()
     describeSessionDeletion(sessionId, lifetime.signal).then((value) => {
@@ -60,16 +63,30 @@ function DeleteConfirmForm({ request, describeSessionDeletion, deleteSession, on
   const confirm = useCallback((): void => {
     setDeleting(true)
     setFailure(null)
-    void deleteSession(sessionId, activity !== null).then((outcome) => {
-      setDeleting(false)
-      if (outcome.kind === 'deleted') onSettle()
-      else if (outcome.kind === 'active') setActivity(outcome.activity)
-      else setFailure(outcome.kind)
-    })
-  }, [activity, deleteSession, onSettle, sessionId])
+    const run = startEffect(deleteEffect(), displayTitle, description, t('deleteSession.pending'))
+    if (run !== undefined) {
+      setPlaying(true)
+      void run.finished.then(() => { setPlaying(false) })
+    }
+    const remove = (): void => {
+      void deleteSession(sessionId, activity !== null).then((outcome) => {
+        setDeleting(false)
+        if (outcome.kind === 'deleted') {
+          onSettle()
+          return
+        }
+        run?.cancel()
+        if (outcome.kind === 'active') setActivity(outcome.activity)
+        else setFailure(outcome.kind)
+      })
+    }
+    // With an effect, the Session is removed once the effect hides the window, so the list changes behind it.
+    if (run === undefined) remove()
+    else void run.covered.then(remove)
+  }, [activity, deleteEffect, deleteSession, description, displayTitle, onSettle, sessionId, t])
   return (
     <Modal
-      open
+      open={!playing}
       onClose={close}
       closeLabel={t('close')}
       title={t('deleteSession.title')}
@@ -118,4 +135,33 @@ function DeleteConfirmForm({ request, describeSessionDeletion, deleteSession, on
       {failure !== null && <div className={browserCss.renameError} role="alert">{t(`deleteSession.${failure}`)}</div>}
     </Modal>
   )
+}
+
+/**
+ * Start the chosen deletion effect, if any.
+ * @param choice - effect and sound choice; undefined plays nothing.
+ * @param title - Session title drawn into the animation.
+ * @param description - what the deletion removes, drawn as counts; null before it loads.
+ * @param statusText - progress line shown at the bottom of the cover.
+ * @returns the running effect, or undefined when none plays.
+ */
+function startEffect(
+  choice: ReturnType<SessionDeleteConfirmInjected['deleteEffect']>,
+  title: string,
+  description: WorkspaceSessionDeletionDescription | null,
+  statusText: string,
+): SessionDeleteEffectRun | undefined {
+  if (choice === undefined) return undefined
+  const supported = description?.supported === true ? description : undefined
+  return playSessionDeleteEffect({
+    effect: choice.effect,
+    sound: choice.sound,
+    statusText,
+    subject: {
+      title,
+      descendants: supported?.descendants ?? 0,
+      scratchFiles: supported?.scratchFiles ?? 0,
+      scratchSize: supported !== undefined && supported.scratchBytes > 0 ? fileSizeText(supported.scratchBytes) : '',
+    },
+  })
 }
