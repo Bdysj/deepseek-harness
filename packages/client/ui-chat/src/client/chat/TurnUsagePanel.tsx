@@ -2,8 +2,10 @@
 
 import { createPortal } from 'react-dom'
 import { IconDatabaseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { DEFAULT_TURN_TOKEN_GOAL } from '../../chat-settings.ts'
 import type { TurnTokenUsage } from '../contract/chat-nodes.ts'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
+import { DeepshitTurnPowerStage, DeepshitTurnWaveIcon, turnPowerReading } from './DeepshitTurnPowerMeter.tsx'
 import { formatCacheHitPercent, formatExactTokens, formatTokens } from './token-format.ts'
 import { useStatDialog } from './stat-dialog.ts'
 import css from './TurnUsagePanel.module.css'
@@ -11,6 +13,8 @@ import dialogCss from './stat-dialog.module.css'
 
 export interface TurnUsagePanelProps {
   usage: TurnTokenUsage
+  /** Single-turn token maximum mapped to the full 5.0 intensity meter. */
+  goal?: number
   /** The owning view's locale seat, passed down as a plain prop. */
   t: ChatViewSlotProps['t']
 }
@@ -24,17 +28,19 @@ function formatExactCount(value: number, t: ChatViewSlotProps['t']): string {
 }
 
 /**
- * Turn-usage IconActions pill with a click-open Turn-usage details dialog.
- * @param props - Turn usage buckets and locale seat.
+ * Turn-usage IconActions pill with a live heartbeat wave and click-open power-plant details dialog.
+ * @param props - Turn usage buckets, configured single-turn token maximum, and locale seat.
  * @returns The trigger and, while open, its portaled dialog anchored above the trigger.
  */
-export function TurnUsagePanel({ usage, t }: TurnUsagePanelProps) {
+export function TurnUsagePanel({ usage, goal = DEFAULT_TURN_TOKEN_GOAL, t }: TurnUsagePanelProps) {
   const { open, setOpen, rootRef, panelRef, anchorName } = useStatDialog()
 
   const cacheHit = usage.cacheReadTokens === undefined
     ? null
     : formatCacheHitPercent(usage.cacheReadTokens, usage.totalTokens - usage.outputTokens, 1)
   const total = formatCompactCount(usage.totalTokens, t)
+  const consumed = t('message.turnUsage.consumed', { total })
+  const reading = turnPowerReading(usage.totalTokens, goal)
   const routes = usage.routes?.map(route => `${route.provider}/${route.model}`).join(', ') ?? ''
 
   return (
@@ -42,12 +48,29 @@ export function TurnUsagePanel({ usage, t }: TurnUsagePanelProps) {
       <button
         type="button"
         className={css.trigger}
+        aria-label={consumed}
         aria-haspopup="dialog"
         aria-expanded={open}
+        data-turn-tier={reading.lv}
+        data-turn-tremble={reading.tremble}
         onClick={() => { setOpen(!open) }}
       >
-        <IconDatabaseOutlineRegular />
-        <span className={css.label}>{t('message.turnUsage.consumed', { total })}</span>
+        <span className={css.content} data-turn-tremble={reading.tremble}>
+          <DeepshitTurnWaveIcon reading={reading} />
+          <span className={css.label}>{consumed}</span>
+          <span
+            className={css.quip}
+            style={{ background: reading.bg, color: reading.textFg }}
+            aria-hidden="true"
+          >
+            {t(`message.turnUsage.power.${reading.lv}.quip`)}
+          </span>
+        </span>
+        <span
+          className={css.meterLine}
+          style={{ width: `${(reading.score / 5) * 100}%`, background: reading.bar }}
+          aria-hidden="true"
+        />
       </button>
       {open && createPortal(
         <div
@@ -65,6 +88,7 @@ export function TurnUsagePanel({ usage, t }: TurnUsagePanelProps) {
             <span className={dialogCss.titleValue}>{formatExactCount(usage.totalTokens, t)}</span>
           </div>
           <div className={dialogCss.titleRule} aria-hidden />
+          <DeepshitTurnPowerStage usage={usage} reading={reading} cacheHit={cacheHit} t={t} />
           <dl className={dialogCss.details} data-turn-usage-details>
             {routes !== '' && (
               <>

@@ -6,6 +6,19 @@
 import { memo, useEffect, useRef } from 'react'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
 import { formatExactTokens } from './token-format.ts'
+import {
+  BURST_CORAL,
+  BURST_YELLOW,
+  CARTOON_INK,
+  POOP_INK,
+  clamp,
+  drawComicBurst,
+  drawPoopShape,
+  easeOutBack,
+  easeOutCubic,
+  lerp,
+  prefersReducedMotion,
+} from './deepshit-poop-canvas.ts'
 import css from './DeepshitTokenMeter.module.css'
 
 type PoopTone = 'baby' | 'brown' | 'gold' | 'flame' | 'cosmic'
@@ -28,7 +41,7 @@ interface TokenEvolutionTier extends TokenEvolutionStyle {
 }
 
 const C = {
-  ink: '#15234A',
+  ink: CARTOON_INK,
   spout: '#74C5FF',
   cheek: '#FF8DA3',
   poopMain: '#995A2A',
@@ -41,75 +54,14 @@ const C = {
   poopFlameShade: '#9B2711',
   poopCosmic: '#7C4DFF',
   poopCosmicShade: '#4F28C9',
-  poopInk: '#261307',
+  poopInk: POOP_INK,
   stink: '#8CC447',
   leaf: '#4ADE80',
-  burstYellow: '#FFE14A',
-  burstCoral: '#FF6363',
+  burstYellow: BURST_YELLOW,
+  burstCoral: BURST_CORAL,
   gold: '#FFD43B',
   cape: '#E11D48',
 } as const
-
-const POOP_B_F = 'M -31.5 -20 C -37.5 -13, -34.5 -1, -22.5 0 L 22.5 0 C 34.5 -1, 37.5 -13, 31.5 -20 '
-  + 'C 27.5 -25, 18.5 -26, 0.5 -26 C -17.5 -26, -27.5 -25, -31.5 -20 Z'
-const POOP_B_S = 'M -31.5 -9 C -29.5 -3, -24.5 0, -19.5 0 L 20.5 0 C 26.5 0, 31.5 -3, 33.5 -9 '
-  + 'C 20.5 -6, -17.5 -6, -31.5 -9 Z'
-const POOP_B_L = 'M -31.5 -20 C -37.5 -13, -34.5 -1, -22.5 0 L 22.5 0 C 34.5 -1, 37.5 -13, 31.5 -20'
-const POOP_M_F = 'M -24.5 -41 C -31.5 -36, -30.5 -22, -18.5 -21 L 19.5 -21 C 31.5 -22, 32.5 -36, 25.5 -41 '
-  + 'C 20.5 -45, 10.5 -46, 0.5 -46 C -9.5 -46, -19.5 -45, -24.5 -41 Z'
-const POOP_M_S = 'M -27.5 -29 C -25.5 -24, -21.5 -22, -15.5 -22 L 17.5 -22 C 23.5 -22, 27.5 -24, 29.5 -29 '
-  + 'C 15.5 -26, -13.5 -26, -27.5 -29 Z'
-const POOP_M_L = 'M -24.5 -41 C -32.5 -35, -30.5 -22, -19.5 -21 C -6.5 -19, 7.5 -19, 20.5 -21 '
-  + 'C 31.5 -22, 33.5 -35, 25.5 -41'
-const POOP_T_F = 'M -18.5 -43 C -23.5 -53, -14.5 -61, -3.5 -62 C -4.5 -72, 1.5 -79, 11.5 -79 '
-  + 'C 6.5 -73, 7.5 -66, 12.5 -61 C 21.5 -58, 25.5 -51, 19.5 -43 Z'
-const POOP_T_S = 'M -17.5 -47 C -7.5 -44, 8.5 -44, 18.5 -47 L 17.5 -43 L -16.5 -43 Z'
-const POOP_T_L = 'M -18.5 -43 C -23.5 -53, -14.5 -61, -3.5 -62 C -4.5 -72, 1.5 -79, 11.5 -79 '
-  + 'C 6.5 -73, 7.5 -66, 12.5 -61 C 21.5 -58, 25.5 -51, 19.5 -43 C 9.5 -40, -8.5 -40, -18.5 -43 Z'
-
-interface CachedPaths {
-  bf: Path2D
-  bs: Path2D
-  bl: Path2D
-  mf: Path2D
-  ms: Path2D
-  ml: Path2D
-  tf: Path2D
-  ts: Path2D
-  tl: Path2D
-}
-
-let cachedPaths: CachedPaths | null = null
-
-function getPoopPaths(): CachedPaths | null {
-  if (typeof Path2D === 'undefined') return null
-  cachedPaths ??= {
-    bf: new Path2D(POOP_B_F),
-    bs: new Path2D(POOP_B_S),
-    bl: new Path2D(POOP_B_L),
-    mf: new Path2D(POOP_M_F),
-    ms: new Path2D(POOP_M_S),
-    ml: new Path2D(POOP_M_L),
-    tf: new Path2D(POOP_T_F),
-    ts: new Path2D(POOP_T_S),
-    tl: new Path2D(POOP_T_L),
-  }
-  return cachedPaths
-}
-
-const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v))
-const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
-const easeOutBack = (t: number, s = 1.65): number => {
-  const x = clamp(t, 0, 1) - 1
-  return 1 + x * x * ((s + 1) * x + s)
-}
-const easeOutCubic = (t: number): number => 1 - Math.pow(1 - clamp(t, 0, 1), 3)
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined'
-    && typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
 
 const EVOLUTION_STYLES = [
   { lv: 1, tone: 'baby', color: '#4ADE80', bg: 'rgba(74, 222, 128, 0.16)', barBackground: '#4ADE80', fx: '♪' },
@@ -160,28 +112,8 @@ function paletteForTone(tone: PoopTone): readonly [string, string] {
 }
 
 function drawPoopBase(ctx: CanvasRenderingContext2D, tone: PoopTone): void {
-  const paths = getPoopPaths()
-  if (paths === null) return
-  const [m, s] = paletteForTone(tone)
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  ctx.fillStyle = m
-  ctx.fill(paths.bf)
-  ctx.fillStyle = s
-  ctx.fill(paths.bs)
-  ctx.fillStyle = m
-  ctx.fill(paths.mf)
-  ctx.fillStyle = s
-  ctx.fill(paths.ms)
-  ctx.fillStyle = m
-  ctx.fill(paths.tf)
-  ctx.fillStyle = s
-  ctx.fill(paths.ts)
-  ctx.strokeStyle = C.poopInk
-  ctx.lineWidth = 7
-  ctx.stroke(paths.bl)
-  ctx.stroke(paths.ml)
-  ctx.stroke(paths.tl)
+  const [mainColor, shadeColor] = paletteForTone(tone)
+  drawPoopShape(ctx, mainColor, shadeColor)
 }
 
 function drawBurst(
@@ -194,30 +126,7 @@ function drawBurst(
   col1: string = C.burstYellow,
   col2: string = C.burstCoral,
 ): void {
-  ctx.save()
-  ctx.translate(cx, cy)
-  ctx.rotate(rot)
-  const poly = (n: number, r1: number, r2: number, fill: string, stroke: string | null): void => {
-    ctx.beginPath()
-    for (let i = 0; i < n * 2; i++) {
-      const a = (i / (n * 2)) * Math.PI * 2
-      const r = i % 2 === 0 ? r1 : r2
-      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r)
-      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r)
-    }
-    ctx.closePath()
-    ctx.fillStyle = fill
-    ctx.fill()
-    if (stroke !== null) {
-      ctx.strokeStyle = stroke
-      ctx.lineWidth = 4
-      ctx.lineJoin = 'round'
-      ctx.stroke()
-    }
-  }
-  poly(12, ro, ri, col1, C.ink)
-  poly(10, ro * 0.65, ri * 0.58, col2, null)
-  ctx.restore()
+  drawComicBurst(ctx, cx, cy, ro, ri, rot, col1, col2)
 }
 
 function drawCrown(ctx: CanvasRenderingContext2D, x: number, y: number, rot: number): void {

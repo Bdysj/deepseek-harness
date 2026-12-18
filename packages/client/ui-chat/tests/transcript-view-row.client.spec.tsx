@@ -8,10 +8,19 @@ import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-s
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { TranscriptViewRow, type TranscriptViewRowProps } from '../src/client/settings/TranscriptViewRow.tsx'
 import { PerformanceUsageRow } from '../src/client/settings/PerformanceUsageRow.tsx'
-import type { LinkOpening, PerformanceUsageMode, TranscriptViewMode } from '../src/chat-settings.ts'
+import {
+  DEFAULT_TOKEN_GOAL,
+  DEFAULT_TURN_TOKEN_GOAL,
+  type ChatSettings,
+  type LinkOpening,
+  type PerformanceUsageMode,
+  type TranscriptViewMode,
+} from '../src/chat-settings.ts'
 import { LinkOpeningRow } from '../src/client/settings/LinkOpeningRow.tsx'
+import { TokenGoalRow } from '../src/client/settings/TokenGoalRow.tsx'
 import { en, zh } from '../src/client/locale.ts'
 import type { CollapseTiming, FoldedReplies } from '../src/client/presentation-policy.ts'
 
@@ -284,5 +293,71 @@ describe('PerformanceUsageRow', () => {
     expect(setPerformanceUsage).toHaveBeenCalledWith('compact')
     expect(screen.getAllByRole('button', { name: 'Compact' })).toHaveLength(1)
     expect(b.setTranscriptView).not.toHaveBeenCalled()
+  })
+})
+
+describe('TokenGoalRow', () => {
+  it('edits both session full-level goal and single-turn maximum in millions (M)', async () => {
+    const b = mount()
+    const settings = createSnapshotStore<ConfigFormSnapshot<ChatSettings>>({
+      status: 'ready',
+      writable: true,
+      base: undefined,
+      user: undefined,
+      revision: 1,
+      value: {
+        performanceUsage: 'detailed',
+        linkOpening: 'sidebar',
+        tokenGoal: DEFAULT_TOKEN_GOAL,
+        turnTokenGoal: DEFAULT_TURN_TOKEN_GOAL,
+      },
+    })
+    const setGoal = vi.fn(async (tokens: number) => {
+      const current = settings.getSnapshot()
+      if (current.value !== undefined) settings.set({ ...current, value: { ...current.value, tokenGoal: tokens } })
+      return true
+    })
+    const setTurnGoal = vi.fn(async (tokens: number) => {
+      const current = settings.getSnapshot()
+      if (current.value !== undefined) settings.set({ ...current, value: { ...current.value, turnTokenGoal: tokens } })
+      return true
+    })
+
+    render(<TokenGoalRow
+      {...b.props}
+      useSettings={bindSnapshotSelector(settings)}
+      setGoal={setGoal}
+      setTurnGoal={setTurnGoal}
+    />)
+
+    const sessionInput = screen.getByRole('spinbutton', { name: 'Full-level token goal' }) as HTMLInputElement
+    const turnInput = screen.getByRole('spinbutton', { name: 'Single-turn token maximum' }) as HTMLInputElement
+    const [sessionSave, turnSave] = screen.getAllByRole('button', { name: 'Save' }) as HTMLButtonElement[]
+    expect(sessionSave).toBeDefined()
+    expect(turnSave).toBeDefined()
+    if (sessionSave === undefined || turnSave === undefined) return
+    expect(sessionInput.value).toBe('100')
+    expect(turnInput.value).toBe('10')
+    expect(screen.getAllByText('M')).toHaveLength(2)
+    expect(sessionSave.disabled).toBe(true)
+    expect(turnSave.disabled).toBe(true)
+
+    fireEvent.change(sessionInput, { target: { value: '15' } })
+    expect(sessionSave.disabled).toBe(false)
+    expect(turnSave.disabled).toBe(true)
+    await act(async () => { fireEvent.click(sessionSave) })
+    expect(setGoal).toHaveBeenCalledWith(15_000_000)
+    expect(sessionInput.value).toBe('15')
+    expect(sessionSave.disabled).toBe(true)
+
+    fireEvent.change(turnInput, { target: { value: '0.5' } })
+    expect(turnSave.disabled).toBe(false)
+    await act(async () => { fireEvent.click(turnSave) })
+    expect(setTurnGoal).toHaveBeenCalledWith(500_000)
+    expect(turnInput.value).toBe('0.5')
+    expect(turnSave.disabled).toBe(true)
+
+    fireEvent.change(turnInput, { target: { value: '0' } })
+    expect(turnSave.disabled).toBe(true)
   })
 })

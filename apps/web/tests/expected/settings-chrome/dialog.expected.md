@@ -21,8 +21,13 @@
     - button "减小字号"
     - text: px
     - button "更多字体设置"
-    - text: 满级 Token 目标 当前会话达到 5 级所需的 Token 数。其他等级的门槛也会按比例调整。
-    - spinbutton "满级 Token 目标": "100000000"
+    - text: 满级 Token 目标 当前会话达到 5 级所需的 Token 数（单位 M）。其他等级的门槛也会按比例调整。
+    - spinbutton "满级 Token 目标": "100"
+    - text: M
+    - button "保存" [disabled]
+    - text: 单轮 Token 最大值 单轮用量达到满格（5.0）所需的 Token 数（单位 M）。其他档位的门槛也会按比例调整。
+    - spinbutton "单轮 Token 最大值": "10"
+    - text: M
     - button "保存" [disabled]
   - region "会话偏好":
     - heading "会话偏好" [level=3]

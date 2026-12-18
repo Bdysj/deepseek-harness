@@ -26,6 +26,8 @@ export interface Config {
   performanceUsage: Volatile<PerformanceUsageMode>
   /** Cumulative Session tokens required to reach the final mascot level. */
   tokenGoal: Volatile<number>
+  /** Single-turn tokens required to reach the full 5.0 intensity meter. */
+  turnTokenGoal: Volatile<number>
   /** Default destination for Chat HTTP(S) links. */
   linkOpening: Volatile<LinkOpening>
 }
@@ -37,6 +39,7 @@ export const Config = z.object({
   foldedReplies: ChatSettingsFields.foldedReplies.volatile(),
   performanceUsage: ChatSettingsFields['performanceUsage'].volatile(),
   tokenGoal: ChatSettingsFields.tokenGoal.volatile(),
+  turnTokenGoal: ChatSettingsFields.turnTokenGoal.volatile(),
   linkOpening: ChatSettingsFields.linkOpening.volatile(),
 })
 

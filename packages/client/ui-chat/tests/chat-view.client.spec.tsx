@@ -50,6 +50,7 @@ import {
   CompactionNodeView, ContextMessageNodeView, InheritedHistoryNodeView, RetryNodeView, TurnErrorNodeView,
   TurnMaxTokensNodeView, UnknownNodeView, UserMessageNodeView,
 } from '../src/client/chat/MessageItem.tsx'
+import { DEFAULT_TURN_TOKEN_GOAL } from '../src/chat-settings.ts'
 import { TurnTailNodeView } from '../src/client/chat/TurnTailNodeView.tsx'
 import { TurnProcessNodeView } from '../src/client/chat/TurnProcessNodeView.tsx'
 import { SystemPromptNodeView } from '../src/client/chat/SystemPromptRow.tsx'
@@ -314,13 +315,14 @@ function HarnessUserOrigin({ useRenderer, owner, options }: {
 }
 
 function HarnessChatNode({
-  standard, owner, hookContext, compaction, usePerformanceUsage, toolOwners, fallback, renderAssistantSlot, renderUserChain,
-  renderUserActions,
+  standard, owner, hookContext, compaction, usePerformanceUsage, useTurnTokenGoal, toolOwners,
+  fallback, renderAssistantSlot, renderUserChain, renderUserActions,
 }: {
   readonly standard: HarnessStandardProps
   readonly owner: RoutedChatNodeOwner
   readonly hookContext: ChatNodeHookContext
   readonly usePerformanceUsage: React.ComponentProps<typeof TurnTailNodeView>['usePerformanceUsage']
+  readonly useTurnTokenGoal: React.ComponentProps<typeof TurnTailNodeView>['useTurnTokenGoal']
   readonly compaction: Pick<React.ComponentProps<typeof CompactionNodeView>, 'openCompaction' | 'useCompactionPreview'>
   readonly toolOwners: ToolOwner[]
   readonly fallback: React.ReactNode
@@ -364,7 +366,7 @@ function HarnessChatNode({
       return <SystemPromptNodeView {...nodeProps} node={owner.node} />
     case 'turn-tail':
       return <TurnTailNodeView {...nodeProps} node={owner.node}
-        usePerformanceUsage={usePerformanceUsage} renderSlot={renderTurnTailSlot} />
+        usePerformanceUsage={usePerformanceUsage} useTurnTokenGoal={useTurnTokenGoal} renderSlot={renderTurnTailSlot} />
     case 'unknown':
       return <UnknownNodeView {...nodeProps} node={owner.node} />
     case 'tool-call': {
@@ -465,10 +467,12 @@ function makeHarness(
   const collapseTiming = createSnapshotStore<CollapseTiming>('completion')
   const foldedReplies = createSnapshotStore<FoldedReplies>('all')
   const performanceUsage = createSnapshotStore<'compact' | 'detailed'>('detailed')
+  const turnTokenGoal = createSnapshotStore<number>(DEFAULT_TURN_TOKEN_GOAL)
   const originRenderer = createSnapshotStore<UserChainState>({ renderer: undefined })
   const t = makeTranslate(zh, commonZh)
   const toolOwners: ToolOwner[] = []
   const usePerformanceUsage = bindSnapshotSelector(performanceUsage)
+  const useTurnTokenGoal = bindSnapshotSelector(turnTokenGoal)
   const useOriginRenderer = bindSnapshotSelector(originRenderer)
   let nodeSlotOverride: NodeRenderer | undefined
   let imageSlotOverride: ImageRenderer | undefined
@@ -483,7 +487,7 @@ function makeHarness(
   const renderNodeSlot: NodeRenderer = (key, owner, opts) => {
     if (nodeSlotOverride !== undefined) return nodeSlotOverride(key, owner, opts)
     return <HarnessChatNode compaction={compaction} standard={props} owner={owner}
-      hookContext={opts.hookContext} usePerformanceUsage={usePerformanceUsage}
+      hookContext={opts.hookContext} usePerformanceUsage={usePerformanceUsage} useTurnTokenGoal={useTurnTokenGoal}
       toolOwners={toolOwners} fallback={opts.fallback} renderAssistantSlot={renderAssistantSlot}
       renderUserChain={renderUserChain} renderUserActions={renderUserActions} />
   }
@@ -2200,7 +2204,7 @@ describe('ChatView', () => {
     expect(writeText).toHaveBeenCalledWith('interrupt now')
     expect(within(pendingBubble as HTMLElement).queryByRole('button', { name: '在新对话中分支' })).toBeNull()
     expect(turnProcessControl(view.container)).toBeNull()
-    expect(runningContent(view.container)?.textContent).toMatch(/^Finding your shit, 用时 \d+秒 ···$/)
+    expect(runningContent(view.container)?.textContent).toMatch(/^finding your shit💩，用时 \d+秒$/)
     // The status stays on the running Turn's tail; the steering waiting for the next Step follows it.
     expect(view.getByRole('status').compareDocumentPosition(view.getByText('interrupt now'))
       & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
@@ -3047,7 +3051,7 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     expect(renderedFlowKinds(view.container)).toEqual(['user', 'turn-process', 'context'])
     expect(turnProcessControl(view.container)).toBeNull()
-    expect(runningContent(view.container)?.textContent).toMatch(/^Finding your shit, 用时 \d+秒 ···$/)
+    expect(runningContent(view.container)?.textContent).toMatch(/^finding your shit💩，用时 \d+秒$/)
     expect(view.container.querySelector('[data-chat-flow-kind="system-prompt"]')).toBeNull()
 
     act(() => {
@@ -3194,7 +3198,7 @@ describe('ChatView', () => {
     })
     const view = render(<h.ChatView {...h.props} />)
     expect(turnProcessControl(view.container)).toBeNull()
-    expect(runningContent(view.container)?.textContent).toMatch(/^Finding your shit, 用时 \d+秒 ···$/)
+    expect(runningContent(view.container)?.textContent).toMatch(/^finding your shit💩，用时 \d+秒$/)
     const processRow = view.getByText('inspect').closest('[data-chat-flow-kind="assistant-step"]') as HTMLElement
     expect(processRow.getAttribute('hidden')).toBeNull()
 
@@ -3734,7 +3738,8 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     // The usage pill carries the compact total; cache hit stays dialog-only.
     const trigger = view.getByRole('button', { name: /用量 10\.1K tok/ })
-    expect(trigger.textContent).toBe('用量 10.1K tok')
+    expect(trigger.getAttribute('aria-label')).toBe('用量 10.1K tok')
+    expect(trigger.querySelector('canvas[data-deepshit-turn-icon="1"]')).not.toBeNull()
     expect(view.queryByRole('dialog')).toBeNull()
     fireEvent.click(trigger)
     const dialog = view.getByRole('dialog')
@@ -4092,9 +4097,9 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     expect(view.getByTestId('tool-seat-r1')).toBeTruthy()
     expect(h.toolOwners[0]?.block).toMatchObject({ callId: 'r1', argsRaw: '{"command":"cmd-r1"}' })
-    expect(view.getByRole('status').textContent).toBe('Finding your shit')
+    expect(view.getByRole('status').textContent).toBe('finding your shit💩')
     expect(turnProcessControl(view.container)).toBeNull()
-    expect(runningContent(view.container)?.textContent).toMatch(/^Finding your shit, 用时 \d+秒 ···$/)
+    expect(runningContent(view.container)?.textContent).toMatch(/^finding your shit💩，用时 \d+秒$/)
   }))
 
   it('keeps the Tool renderer mounted when a running call settles into log order', () => {
@@ -4154,9 +4159,9 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     const status = view.getByRole('status')
     const content = runningContent(view.container)!
-    expect(content.textContent).toMatch(/^Finding your shit, 用时 \d+分\d+秒 ···$/)
+    expect(content.textContent).toMatch(/^finding your shit💩，用时 \d+分\d+秒$/)
     expect(turnProcessControl(view.container)).toBeNull()
-    expect(status.textContent).toBe('Finding your shit')
+    expect(status.textContent).toBe('finding your shit💩')
     expect(status.getAttribute('aria-live')).toBe('polite')
     expect(status.getAttribute('aria-atomic')).toBe('true')
     expect(content.closest('[aria-live]')).toBeNull()
@@ -4169,23 +4174,23 @@ describe('ChatView', () => {
         role: 'user', source: { kind: 'user' },
       }] } })
     })
-    expect(content.textContent).toMatch(/^Finding your shit, 用时 \d+分\d+秒 ···$/)
+    expect(content.textContent).toMatch(/^finding your shit💩，用时 \d+分\d+秒$/)
     const beforeTick = content.textContent
     act(() => { vi.advanceTimersByTime(2_000) })
-    expect(content.textContent).toMatch(/^Finding your shit, 用时 \d+分\d+秒 ···$/)
+    expect(content.textContent).toMatch(/^finding your shit💩，用时 \d+分\d+秒$/)
     expect(content.textContent).not.toBe(beforeTick)
     expect(view.getByRole('status')).toBe(status)
-    expect(status.textContent).toBe('Finding your shit')
+    expect(status.textContent).toBe('finding your shit💩')
     act(() => {
       h.setSession({ testInbox: { 'next-turn': [], 'next-step': [] } })
       h.setChat({ nodes: [trigger, { ...steering(2, 'also', 1), time: 128_000 }] })
     })
     expect(runningContent(view.container)).toBe(content)
-    expect(content.textContent).toMatch(/^Finding your shit, 用时 \d+分\d+秒 ···$/)
+    expect(content.textContent).toMatch(/^finding your shit💩，用时 \d+分\d+秒$/)
     expect(view.getByText('also').closest('[data-pending-steering]')).toBeNull()
     act(() => { vi.advanceTimersByTime(1_000) })
-    expect(content.textContent).toMatch(/^Finding your shit, 用时 \d+分\d+秒 ···$/)
-    expect(status.textContent).toBe('Finding your shit')
+    expect(content.textContent).toMatch(/^finding your shit💩，用时 \d+分\d+秒$/)
+    expect(status.textContent).toBe('finding your shit💩')
     view.unmount()
     expect(vi.getTimerCount()).toBe(0)
   }))
@@ -4197,15 +4202,15 @@ describe('ChatView', () => {
     )
     const view = render(<h.ChatView {...h.props} />)
     const content = runningContent(view.container)!
-    expect(content.textContent).toBe('Finding your shit, 用时 9秒 ···')
+    expect(content.textContent).toBe('finding your shit💩，用时 9秒')
     act(() => { h.setConnection('connecting') })
     act(() => { vi.advanceTimersByTime(5_000) })
-    expect(content.textContent).toBe('Finding your shit, 用时 9秒 ···')
+    expect(content.textContent).toBe('finding your shit💩，用时 9秒')
     act(() => { h.setConnection('disconnected') })
     act(() => { vi.advanceTimersByTime(5_000) })
-    expect(content.textContent).toBe('Finding your shit, 用时 9秒 ···')
+    expect(content.textContent).toBe('finding your shit💩，用时 9秒')
     act(() => { h.setConnection('connected') })
-    expect(content.textContent).toBe('Finding your shit, 用时 19秒 ···')
+    expect(content.textContent).toBe('finding your shit💩，用时 19秒')
   }))
 
   it('the running clock reads hours once the turn passes an hour', withClock(3_600_000, () => {
@@ -4217,14 +4222,14 @@ describe('ChatView', () => {
     )
     const view = render(<h.ChatView {...h.props} />)
     const content = runningContent(view.container)!
-    expect(content.textContent).toMatch(/^Finding your shit, 用时 \d+分\d+秒 ···$/)
+    expect(content.textContent).toMatch(/^finding your shit💩，用时 \d+分\d+秒$/)
     act(() => { vi.advanceTimersByTime(1_000) })
-    expect(content.textContent).toMatch(/^Finding your shit, 用时 \d+小时\d+分\d+秒 ···$/)
+    expect(content.textContent).toMatch(/^finding your shit💩，用时 \d+小时\d+分\d+秒$/)
     const hourlyText = content.textContent
     act(() => { vi.advanceTimersByTime(303_000) })
-    expect(content.textContent).toMatch(/^Finding your shit, 用时 \d+小时\d+分\d+秒 ···$/)
+    expect(content.textContent).toMatch(/^finding your shit💩，用时 \d+小时\d+分\d+秒$/)
     expect(content.textContent).not.toBe(hourlyText)
-    expect(view.getByRole('status').textContent).toBe('Finding your shit')
+    expect(view.getByRole('status').textContent).toBe('finding your shit💩')
     view.unmount()
     expect(vi.getTimerCount()).toBe(0)
   }))
@@ -5107,8 +5112,8 @@ describe('ChatView', () => {
     const column = view.container.querySelector('[data-chat-flow]')!
     const status = column.querySelector('[data-chat-running]')
     expect([...column.children].filter(child => !child.hasAttribute('data-text-interaction-surface')).at(-1)).toBe(status)
-    expect(within(status as HTMLElement).getByRole('status').textContent).toBe('Finding your shit')
-    expect(status?.lastElementChild?.textContent).toBe('Finding your shit')
+    expect(within(status as HTMLElement).getByRole('status').textContent).toBe('finding your shit💩')
+    expect(status?.lastElementChild?.textContent).toBe('finding your shit💩')
     const icon = status?.querySelector('[data-deepshit-poop-queue]')
     expect(icon?.getAttribute('aria-hidden')).toBe('true')
     expect(icon?.querySelectorAll('img')).toHaveLength(3)

@@ -4,7 +4,7 @@
 
 **DeepShit Harness** 是 DeepSeek Harness 的非官方视觉分支。[分支预览版](https://github.com/Bdysj/deepseek-harness/releases) 不是 DeepSeek AI 发布或认可的版本。下文的 `@deepseek-ai` 命令使用上游软件包。
 
-分支的 Windows x64 和 Apple Silicon 安装包由 [GitHub Release](https://github.com/Bdysj/deepseek-harness/releases/latest) 提供。应用会检查平台对应的版本文件，并在你选择下载时打开该版本的安装包。下载后手动运行安装包。
+在分支的 [GitHub 版本发布页](https://github.com/Bdysj/deepseek-harness/releases) 下载 Windows x64 EXE 或 Apple Silicon DMG。GitHub 将兼容更新源标为 Latest，已安装的桌面应用会从中读取平台版本。选择下载更新后会打开对应安装包，下载完成后手动运行。
 
 上游 DeepSeek Harness（`dsh`）是由 [DeepSeek AI](https://deepseek.com) 开发的开源 agent harness（智能体框架）。
 

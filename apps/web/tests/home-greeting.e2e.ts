@@ -15,7 +15,7 @@ const PROFILE_NAME = '小鲸'
 const HEADLINE_SLOT = '[data-slot="conversation.hero.headline"]'
 /** Where the headline slot forwards the default headline; a greeting replaces it. */
 const DEFAULT_HEADLINE_OUTLET = '[data-slot-children="conversation.hero.headline"]'
-/** The title group: what the headline slot renders, followed by the preview badge. */
+/** The headline slot and its decorative mascot. */
 const TITLE_GROUP = `span:has(> ${HEADLINE_SLOT})`
 const EXPECTED_DIR = fileURLToPath(new URL('./expected/home-greeting', import.meta.url))
 
@@ -65,7 +65,7 @@ describe('account greeting on the blank home of the default web profile', () => 
     }
   })
 
-  it('records the title of each part of the day and daytime line with its preview badge, and the default one in a second that does not greet', async () => {
+  it('records the greetings and default title with the decorative mascot beside each', async () => {
     const observations: string[] = []
     for (const [locale, localTime, greets] of HOMES) {
       const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, locale, timezoneId: 'Asia/Shanghai' })
@@ -78,6 +78,14 @@ describe('account greeting on the blank home of the default web profile', () => 
         await page.locator('[data-composer-input]').waitFor()
         await page.locator('[data-signed-out="false"]').getByText(PROFILE_NAME, { exact: true }).waitFor()
         if (greets) await page.locator(HEADLINE_SLOT).locator(DEFAULT_HEADLINE_OUTLET).waitFor({ state: 'detached' })
+        const mascot = page.locator(TITLE_GROUP).locator('svg[aria-hidden="true"]')
+        await mascot.waitFor()
+        if (!greets) {
+          const animation = () => mascot.evaluate(element => getComputedStyle(element).animationName)
+          expect(await animation()).not.toBe('none')
+          await page.emulateMedia({ reducedMotion: 'reduce' })
+          expect(await animation()).toBe('none')
+        }
         observations.push(
           `## ${locale} ${localTime}`,
           await captureStableAria(page, TITLE_GROUP, scaffold.workspaceCwd, { fixedTime }),

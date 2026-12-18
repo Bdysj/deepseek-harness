@@ -46,7 +46,10 @@ import { TranscriptViewRow, type TranscriptViewRowInjected } from './settings/Tr
 import { createChatStore } from './stores.ts'
 import { TranscriptViewPolicy } from './transcript-view.ts'
 import { derivePresentationPolicy } from './presentation-policy.ts'
-import { CHAT_SETTINGS_NAMESPACE, DEFAULT_LINK_OPENING, DEFAULT_TOKEN_GOAL, DEFAULT_TRANSCRIPT_VIEW_MODE, type ChatSettings } from '../chat-settings.ts'
+import {
+  CHAT_SETTINGS_NAMESPACE, DEFAULT_LINK_OPENING, DEFAULT_TOKEN_GOAL, DEFAULT_TRANSCRIPT_VIEW_MODE,
+  DEFAULT_TURN_TOKEN_GOAL, type ChatSettings,
+} from '../chat-settings.ts'
 import { LinkOpeningRow, type LinkOpeningRowInjected } from './settings/LinkOpeningRow.tsx'
 import { PerformanceUsageRow, type PerformanceUsageRowInjected } from './settings/PerformanceUsageRow.tsx'
 import { TokenGoalRow, type TokenGoalRowInjected } from './settings/TokenGoalRow.tsx'
@@ -166,11 +169,16 @@ export function apply(ctx: Context): void {
     getSnapshot: () => chatSettings.getSnapshot().value?.tokenGoal ?? DEFAULT_TOKEN_GOAL,
     subscribe: listener => chatSettings.subscribe(listener),
   }
+  const turnTokenGoal: ObservableSnapshot<number> = {
+    getSnapshot: () => chatSettings.getSnapshot().value?.turnTokenGoal ?? DEFAULT_TURN_TOKEN_GOAL,
+    subscribe: listener => chatSettings.subscribe(listener),
+  }
   ctx.slots.inject('settings.general.item', () => ctx.slots.register({
     name: 'settings.general.item', id: 'token-goal', order: 12, locale: NS,
     inject: (): TokenGoalRowInjected => ({
       hooks: { settings: chatSettings },
       setGoal: tokens => chatSettings.set('tokenGoal', tokens),
+      setTurnGoal: tokens => chatSettings.set('turnTokenGoal', tokens),
     }),
   }, TokenGoalRow))
   const linkOpening = createSnapshotStore(chatSettings.getSnapshot().value?.linkOpening ?? DEFAULT_LINK_OPENING)
@@ -205,7 +213,7 @@ export function apply(ctx: Context): void {
   const performancePolicy = new PerformanceUsagePolicy(chatSettings)
   ctx.effect(() => () => { transcriptView.dispose(); performancePolicy.dispose() })
   const performanceUsage = performancePolicy.mode
-  registerChatNodeRenderers(ctx, performanceUsage)
+  registerChatNodeRenderers(ctx, performanceUsage, turnTokenGoal)
   ctx.slots.registerFactory({
     name: 'conversation.chat.user.content', scope: 'session', locale: NS,
     children: { 'conversation.chat.user.images': { kind: 'single', scope: 'session' } },

@@ -11,7 +11,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { PropsRenderFactories, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { en, NS, zh } from '../src/client/locale.ts'
 import { registerChatNodeRenderers } from '../src/client/chat/register-node-renderers.ts'
-import type { PerformanceUsageMode } from '../src/chat-settings.ts'
+import { DEFAULT_TURN_TOKEN_GOAL, type PerformanceUsageMode } from '../src/chat-settings.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
 type RenderSeats = PropsRenderSlots<'conversation.chat.reasoning.body'> & PropsRenderFactories
@@ -42,7 +42,11 @@ export async function createReasoningRenderFixture(language = 'zh') {
   const owner = await runtime.mount({
     inject: ['slots'],
     apply: (ctx) => {
-      registerChatNodeRenderers(ctx, createSnapshotStore<PerformanceUsageMode>('detailed'))
+      registerChatNodeRenderers(
+        ctx,
+        createSnapshotStore<PerformanceUsageMode>('detailed'),
+        createSnapshotStore<number>(DEFAULT_TURN_TOKEN_GOAL),
+      )
     },
   })
   await runtime.sessions.add({ id: 'reasoning-fixture' })

@@ -73,6 +73,42 @@ export const TOKEN_GOAL_MIN = 4
 /** Preserve the original milestones when no token goal has been saved. */
 export const DEFAULT_TOKEN_GOAL = 100_000_000
 
+/** Leave six distinct whole-token band edges across the five single-turn intensity zones. */
+export const TURN_TOKEN_GOAL_MIN = 6
+
+/** Preserve the default single-turn full-scale maximum when no value has been saved. */
+export const DEFAULT_TURN_TOKEN_GOAL = 10_000_000
+
+/** Multiplier converting millions (M) edited in General Settings to whole tokens persisted on disk. */
+export const TOKENS_PER_MILLION = 1_000_000
+
+/**
+ * Format whole tokens as a plain decimal string in millions (M) without scientific notation.
+ * @param tokens - persisted whole-token threshold.
+ * @returns normalized decimal text suitable for the numeric settings input.
+ */
+export function formatTokenGoalMillions(tokens: number): string {
+  const scaled = (tokens / TOKENS_PER_MILLION).toFixed(6)
+  return scaled.replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '')
+}
+
+/**
+ * Parse a millions (M) input string into whole tokens within the accepted bounds.
+ * @param raw - user-entered decimal string in millions (M).
+ * @param minTokens - smallest accepted whole-token value.
+ * @param maxTokens - largest accepted whole-token value.
+ * @returns rounded safe integer token count, or `null` when invalid or out of range.
+ */
+export function parseTokenGoalMillions(raw: string, minTokens: number, maxTokens: number): number | null {
+  const trimmed = raw.trim()
+  if (trimmed === '') return null
+  const millions = Number(trimmed)
+  if (!Number.isFinite(millions)) return null
+  const tokens = Math.round(millions * TOKENS_PER_MILLION)
+  if (!Number.isSafeInteger(tokens) || tokens < minTokens || tokens > maxTokens) return null
+  return tokens
+}
+
 /** Destinations for ordinary clicks on Chat HTTP(S) links. */
 export type LinkOpening = 'sidebar' | 'new-tab'
 
@@ -91,6 +127,8 @@ export interface ChatSettings {
   performanceUsage: PerformanceUsageMode
   /** Cumulative Session tokens required to reach the final mascot level. */
   tokenGoal?: number
+  /** Single-turn tokens required to reach the full 5.0 intensity meter. */
+  turnTokenGoal?: number
   /** Default destination for Chat HTTP(S) links. */
   linkOpening: LinkOpening
 }
@@ -102,6 +140,7 @@ export const ChatSettingsFields = {
   linkOpening: z.union(['sidebar', 'new-tab']).default(DEFAULT_LINK_OPENING),
   performanceUsage: z.union([...PERFORMANCE_USAGE_MODES]).default(DEFAULT_PERFORMANCE_USAGE),
   tokenGoal: z.number().step(1).min(TOKEN_GOAL_MIN).max(TOKEN_GOAL_MAX).default(DEFAULT_TOKEN_GOAL),
+  turnTokenGoal: z.number().step(1).min(TURN_TOKEN_GOAL_MIN).max(TOKEN_GOAL_MAX).default(DEFAULT_TURN_TOKEN_GOAL),
   // Missing and unrecognized modes defer to the client's default.
   [TRANSCRIPT_VIEW_FIELD]: z.union([...TRANSCRIPT_VIEW_SETTING_VALUES]).loose(),
 }

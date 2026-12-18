@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write README.md
 /deepshit-harness:
-  en: 07d85109676fee5c
-  zh: 336020e2e2d370a7
+  en: 35efedc620f8fb47
+  zh: e47aae678bb26f82
 /deepshit-harness/developer-preview:
   en: 4ef4d8a71ac143f0
   zh: 1bfc3149ba8e5543

@@ -90,9 +90,9 @@ A forked Session, such as a fork subagent or a branched conversation, shows a di
 <a id="turn-token-usage"></a>
 ## Turn token usage
 
-Set **Full-level token goal** in **Settings → General** to choose the Session usage required for level 5. The default is 100 million tokens. Saving updates the icon, progress, and animation for the Session’s current usage.
+Set **Full-level token goal** (`ui-chat.tokenGoal`, default 100M) and **Single-turn token maximum** (`ui-chat.turnTokenGoal`, default 10M) in **Settings → General**, entered in millions (`M`). Saving updates the Session evolution meter and per-Turn generator tiers proportionally for current usage.
 
-A completed Turn shows an expandable usage row only when the loaded window includes `turn/start` and every started model attempt reports safe, exact usage. The row omits unavailable optional buckets. Incomplete or contradictory accounting hides the complete disclosure instead of presenting a partial total.
+A completed Turn shows an expandable usage row only when the loaded window includes `turn/start` and every started model attempt reports safe, exact usage. The row carries a live heartbeat wave scaled to single-turn intensity alongside its compact total, and its dialog opens a five-tier generator animation with a fractional intensity bar above the exact accounting rows; reduced motion uses static frames and disables pill tremor. The row omits unavailable optional buckets. Incomplete or contradictory accounting hides the complete disclosure instead of presenting a partial total.
 
 Settings → General → Chat experience → Performance & usage appears after Show coding view, and stores `ui-chat.performanceUsage` as `detailed` (default) or `compact`. Compact shows only available output speed and cache-hit percentage beneath the composer, without interactive statistic dialogs or per-Turn usage. Detailed exposes session statistics and per-Turn token usage. Neither mode shows elapsed time in the completed-turn footer. The preference changes presentation only; accounting and Session events remain intact.
 

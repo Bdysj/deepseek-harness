@@ -76,7 +76,25 @@
 .tokenGoalControls {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   max-width: 100%;
   margin-inline-start: auto;
+}
+
+.tokenGoalInputGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tokenGoalInput {
+  width: 104px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tokenGoalUnit {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--dsw-alias-label-secondary);
+  user-select: none;
 }

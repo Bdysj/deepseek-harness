@@ -1631,8 +1631,8 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     key: 'conversation.hero.headline',
     kind: 'hoc',
     scope: 'root',
-    summary: 'Layers wrapping the default headline text of the standalone blank home; a layer that omits `children` replaces that text, and the preview badge still follows it.',
-    doc: 'Layers wrapping the default headline text of the standalone blank home; a layer that omits `children`\nreplaces that text, and the preview badge still follows it. An owner `headline` and embedded occurrences\nrender outside this slot.',
+    summary: 'Layers wrapping the default headline text of the standalone blank home; a layer that omits `children` replaces that text.',
+    doc: 'Layers wrapping the default headline text of the standalone blank home; a layer that omits `children`\nreplaces that text. The decorative mascot follows the slot. An owner `headline` and embedded\noccurrences render outside this slot.',
     registerOptions: [
       {
         name: 'id',

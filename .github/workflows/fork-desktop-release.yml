@@ -112,29 +112,51 @@ jobs:
       PACKAGE_VERSION: ${{ needs.version.outputs.version }}
       RELEASE_NOTES: ${{ inputs.notes }}
     steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
       - uses: actions/download-artifact@v8.0.1
         with:
           pattern: desktop-*
           merge-multiple: true
           path: release/
-      - name: Archive the exact release source
-        run: |
-          git archive --format=zip --prefix=deepseek-harness/ \
-            --output=release/Deepshit-Harness-source.zip "$GITHUB_SHA"
-          cd release
-          sha256sum Deepshit-Harness-source.zip > source.sha256
-      - name: Publish verified assets as the latest release
+      - name: Publish verified installers
         working-directory: release
+        shell: bash
         run: |
           for platform in win-x64 mac-arm64; do
             test "$(tr -d '\r\n' < "desktop-$platform.version")" = "$PACKAGE_VERSION"
             sha256sum --check "desktop-$platform.sha256"
           done
-          sha256sum --check source.sha256
           notes_file=$(mktemp)
           printf '%s\n' "$RELEASE_NOTES" > "$notes_file"
-          gh release create "desktop-v$PACKAGE_VERSION" ./* --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "Deepshit Harness $PACKAGE_VERSION" --notes-file "$notes_file" --latest
+          gh release create "desktop-v$PACKAGE_VERSION" \
+            Deepshit-Harness-win-x64.exe Deepshit-Harness-mac-arm64.dmg \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Deepshit Harness $PACKAGE_VERSION" --notes-file "$notes_file" --latest=false
+      - name: Advance the Desktop update feed
+        working-directory: release
+        shell: bash
+        run: |
+          # Published clients resolve the platform markers through /releases/latest.
+          # Refresh the other feed before switching Latest so both URLs remain readable.
+          active=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          feed=desktop-update-feed-a
+          if [[ "$active" == "$feed" ]]; then
+            feed=desktop-update-feed-b
+          fi
+          download_page="https://github.com/$GITHUB_REPOSITORY/releases/tag/desktop-v$PACKAGE_VERSION"
+          notes="Desktop update metadata. [Download Deepshit Harness $PACKAGE_VERSION]($download_page)."
+          markers=(desktop-win-x64.version desktop-mac-arm64.version)
+          if gh release view "$feed" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$feed" "${markers[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$feed" --repo "$GITHUB_REPOSITORY" --notes "$notes" --latest=false
+          else
+            gh release create "$feed" "${markers[@]}" --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --title "Desktop update feed" --notes "$notes" --latest=false
+          fi
+          release_url="https://github.com/$GITHUB_REPOSITORY/releases"
+          for marker in "${markers[@]}"; do
+            contents=$(curl --fail --silent --show-error --location --max-time 20 --retry 5 --retry-all-errors \
+              "$release_url/download/$feed/$marker")
+            test "$(printf '%s' "$contents" | tr -d '\r\n')" = "$PACKAGE_VERSION"
+          done
+          gh release edit "$feed" --repo "$GITHUB_REPOSITORY" --latest
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$feed"

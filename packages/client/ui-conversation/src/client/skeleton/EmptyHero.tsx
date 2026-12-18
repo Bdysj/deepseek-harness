@@ -8,6 +8,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import type { ConversationContentProps } from '../contract/slots.ts'
+import { DeepshitPoopMark } from './DeepshitContextTank.tsx'
 import css from './HeroShell.module.css'
 
 /** The owner's locale seat type, passed to hero chrome as a plain prop. */
@@ -78,11 +79,10 @@ export interface HeroShellProps {
   t: HeroTranslate
   /** Authorized renderer for the hero brand-mark and headline slots. */
   renderSlot: ConversationContentProps['renderSlot']
-  /** Text shown instead of the default headline and preview badge. */
+  /** Text for a custom headline without the default title mascot. */
   headline?: string | undefined
   /**
-   * True for the standalone, non-embedded home, whose default headline text passes through the headline slot while
-   * the preview badge stays outside it; omitted, the text renders directly.
+   * Pass the default headline text through the headline slot on the standalone home.
    */
   standalone?: boolean
   /** Overlay content after the stack (modals). */
@@ -155,7 +155,6 @@ export function HeroShell({ t, renderSlot, headline, standalone = false, childre
   if (headline !== undefined) {
     title = <span>{headline}</span>
   } else {
-    // Own element: keeps the headline text addressable apart from the badge.
     const defaultHeadline = <span>{t('hero.headline')}</span>
     title = standalone ? renderSlot('conversation.hero.headline', {}, { children: defaultHeadline }) : defaultHeadline
   }
@@ -179,7 +178,7 @@ export function HeroShell({ t, renderSlot, headline, standalone = false, childre
           </span>
           <span className={css.titleGroup}>
             {title}
-            {headline === undefined && <span className={css.previewBadge}>{t('hero.preview')}</span>}
+            {brandedHome && <DeepshitPoopMark className={css.titleMascot} />}
           </span>
         </div>
         <div className={css.body}>

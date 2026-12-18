@@ -300,8 +300,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     'conversation.hero.brand.mark': { kind: 'single'; scope: 'root'; owner: HeroBrandMarkOwnerProps }
     /**
      * Layers wrapping the default headline text of the standalone blank home; a layer that omits `children`
-     * replaces that text, and the preview badge still follows it. An owner `headline` and embedded occurrences
-     * render outside this slot.
+     * replaces that text. The decorative mascot follows the slot. An owner `headline` and embedded
+     * occurrences render outside this slot.
      */
     'conversation.hero.headline': { kind: 'hoc'; scope: 'root'; inline: true }
     /** Agent-preset control staged for a New Session. */
@@ -780,7 +780,7 @@ export interface ConversationContentInputProps {
   hero: boolean
   /** What a Workspace picked in the Hero does in this occurrence; the main occurrence opens it as the main Session. */
   onWorkspaceSelected: WorkspaceSelectedHandler
-  /** Text the blank-session Hero shows instead of its default headline and preview badge. */
+  /** Custom text for the blank-session Hero without the default title mascot. */
   headline?: string | undefined
 }
 

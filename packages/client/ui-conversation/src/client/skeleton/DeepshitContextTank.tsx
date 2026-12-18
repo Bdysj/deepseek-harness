@@ -145,6 +145,26 @@ function drawPoopBase(ctx: CanvasRenderingContext2D, hot: boolean): void {
   ctx.stroke(paths.tl)
 }
 
+/**
+ * Render the local mascot artwork for use as a decorative mark beside text.
+ * @param props - the consumer's sizing and animation class.
+ * @returns the mascot with the same contours and palette as the context meter.
+ */
+export function DeepshitPoopMark({ className }: { className?: string | undefined }) {
+  return (
+    <svg className={className} viewBox="-40 -85 80 90" fill="none" aria-hidden="true">
+      <path d={POOP_B_F} fill={C.poopMain} />
+      <path d={POOP_B_S} fill={C.poopShade} />
+      <path d={POOP_M_F} fill={C.poopMain} />
+      <path d={POOP_M_S} fill={C.poopShade} />
+      <path d={POOP_T_F} fill={C.poopMain} />
+      <path d={POOP_T_S} fill={C.poopShade} />
+      <path d={`${POOP_B_L} ${POOP_M_L} ${POOP_T_L}`} stroke={C.poopInk} strokeWidth={7}
+        strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 function drawBurst(ctx: CanvasRenderingContext2D, cx: number, cy: number, ro: number, ri: number, rot: number): void {
   ctx.save()
   ctx.translate(cx, cy)

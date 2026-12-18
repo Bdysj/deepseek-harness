@@ -20,8 +20,13 @@
     - button "Decrease font size"
     - text: px
     - button "More font settings"
-    - text: Full-level token goal Session tokens needed for level 5. This also scales each earlier level.
-    - spinbutton "Full-level token goal": "100000000"
+    - text: Full-level token goal Session tokens needed for level 5, in millions (M). This also scales each earlier level.
+    - spinbutton "Full-level token goal": "100"
+    - text: M
+    - button "Save" [disabled]
+    - text: Single-turn token maximum Single-turn tokens needed for the full 5.0 meter, in millions (M). This also scales each earlier tier.
+    - spinbutton "Single-turn token maximum": "10"
+    - text: M
     - button "Save" [disabled]
   - region "Chat experience":
     - heading "Chat experience" [level=3]
