@@ -465,6 +465,19 @@ it('uses the GitHub source and installed package version for fork updates', () =
   expect(screen.getByRole('status').textContent).toBe('GitHub 发布缺少此平台的版本文件')
   fireEvent.click(screen.getByRole('button', { name: '重试更新' }))
   expect(openDesktopUpdate).toHaveBeenCalledTimes(2)
+  act(() => {
+    const state = store.getSnapshot()
+    store.set({ ...state, presentation: { ...state.presentation, phase: 'downloading', version: '1.0.0-rc.2.124', percent: 42 } })
+  })
+  expect(screen.getByRole('status').textContent).toContain('42%')
+  fireEvent.click(screen.getByRole('button', { name: '42%' }))
+  expect(openDesktopUpdate).toHaveBeenCalledTimes(3)
+  act(() => {
+    const state = store.getSnapshot()
+    store.set({ ...state, presentation: { ...state.presentation, phase: 'ready', version: '1.0.0-rc.2.124' } })
+  })
+  fireEvent.click(screen.getByRole('button', { name: '安装并重启' }))
+  expect(openDesktopUpdate).toHaveBeenCalledTimes(4)
 })
 
 it('shows the channel row while locked, shows load errors, and waits for an explicit selection to settle', async () => {

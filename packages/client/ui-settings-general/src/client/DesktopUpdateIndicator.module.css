@@ -45,9 +45,15 @@
 }
 
 .errorDot { background: currentColor; width: 6px; height: 6px; border-radius: 50%; corner-shape: round; }
+.progressRing { display: block; transform: rotate(-90deg); }
+.progressTrack { stroke: color-mix(in srgb, currentColor 24%, transparent); }
+.progressArc { stroke: currentColor; transition: stroke-dashoffset 180ms ease-out; }
 .spinner { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; }
+  .progressArc { transition: none; }
+}
 
 .indicator[aria-disabled="true"] {
   cursor: default;

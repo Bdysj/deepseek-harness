@@ -12,6 +12,37 @@ const BUSY_PHASES: ReadonlySet<DesktopUpdatePresentation['phase']> = new Set([
   'checking', 'downloading', 'verifying', 'installing',
 ])
 
+const PROGRESS_RING_RADIUS = 5.5
+const PROGRESS_RING_CIRCUMFERENCE = 2 * Math.PI * PROGRESS_RING_RADIUS
+
+function DownloadProgressRing({ percent }: { readonly percent: number }) {
+  const clamped = Math.min(100, Math.max(0, Math.round(percent)))
+  const offset = PROGRESS_RING_CIRCUMFERENCE * (1 - clamped / 100)
+  return (
+    <svg
+      className={css.progressRing}
+      width={14}
+      height={14}
+      viewBox="0 0 14 14"
+      data-progress-ring={clamped}
+      aria-hidden="true"
+    >
+      <circle className={css.progressTrack} cx={7} cy={7} r={PROGRESS_RING_RADIUS} fill="none" strokeWidth={1.75} />
+      <circle
+        className={css.progressArc}
+        cx={7}
+        cy={7}
+        r={PROGRESS_RING_RADIUS}
+        fill="none"
+        strokeWidth={1.75}
+        strokeLinecap="round"
+        strokeDasharray={PROGRESS_RING_CIRCUMFERENCE}
+        strokeDashoffset={offset}
+      />
+    </svg>
+  )
+}
+
 function updateCopy(state: DesktopUpdatePresentation, t: SettingsTranslate): { label: string; detail: string } {
   if (state.configurationError !== undefined) return { label: t('desktop.channel.unavailable'), detail: t(`desktop.update.configuration.${state.configurationError}`) }
   const labels: Readonly<Record<DesktopUpdatePresentation['phase'], string>> = {
@@ -77,14 +108,16 @@ export function DesktopUpdateIndicator({ wide, hidden, t, view, onOpen }: {
   const error = failed || state?.phase === 'error' || state?.configurationError !== undefined
   const busy = opening || (state !== undefined && state.configurationError === undefined && BUSY_PHASES.has(state.phase))
   const disabled = opening || (busy && state?.phase !== 'downloading')
+  const downloading = !error && state?.phase === 'downloading'
   return <Tooltip label={failed ? retryLabel : copy.detail} side="top">
     <button type="button" className={css.indicator}
       aria-label={label} aria-disabled={disabled} onClick={() => { if (!disabled) onOpen() }}>
       <span className={css.icon} aria-hidden="true">
         {error ? <span className={css.errorDot} />
-          : busy ? <IconLoadingOutlineRegular className={css.spinner} size={14} /> : <IconDownloadOutlineRegular size={14} />}
+          : downloading ? <DownloadProgressRing percent={state.percent ?? 0} />
+            : busy ? <IconLoadingOutlineRegular className={css.spinner} size={14} /> : <IconDownloadOutlineRegular size={14} />}
       </span>
-      <span className={!error && state?.phase === 'downloading' ? css.progress : undefined}>{label}</span>
+      <span className={downloading ? css.progress : undefined}>{label}</span>
     </button>
   </Tooltip>
 }
@@ -103,6 +136,7 @@ export function DesktopGithubUpdateRow({ useDesktopUpdate, openDesktopUpdate, t 
   const { repository, installedVersion, checkedAt } = presentation.github
   let status = t('desktop.update.automatic')
   let action = t('desktop.update.checkNow')
+  let actionDisabled = opening || presentation.phase === 'checking'
   if (opening || presentation.phase === 'checking') {
     status = t('desktop.update.checking')
   } else if (failed) {
@@ -111,6 +145,16 @@ export function DesktopGithubUpdateRow({ useDesktopUpdate, openDesktopUpdate, t 
   } else if (presentation.phase === 'error') {
     status = updateCopy(presentation, t).detail
     action = t('desktop.update.retry')
+  } else if (presentation.phase === 'downloading') {
+    status = updateCopy(presentation, t).detail
+    action = t('desktop.update.progress', { percent: presentation.percent ?? 0 })
+  } else if (presentation.phase === 'verifying' || presentation.phase === 'installing') {
+    status = updateCopy(presentation, t).label
+    action = status
+    actionDisabled = true
+  } else if (presentation.phase === 'ready') {
+    status = updateCopy(presentation, t).detail
+    action = t('desktop.update.ready')
   } else if (presentation.phase === 'available') {
     status = updateCopy(presentation, t).detail
     action = t('desktop.update.viewUpdate')
@@ -127,7 +171,7 @@ export function DesktopGithubUpdateRow({ useDesktopUpdate, openDesktopUpdate, t 
         {t('desktop.update.lastCheck', { time: new Date(checkedAt).toLocaleString() })}
       </div>}
     </div>
-    <Button variant="outline" disabled={opening || presentation.phase === 'checking'} onClick={openDesktopUpdate}>{action}</Button>
+    <Button variant="outline" disabled={actionDisabled} onClick={openDesktopUpdate}>{action}</Button>
   </div>
 }
 

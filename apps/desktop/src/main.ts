@@ -18,6 +18,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  net,
   powerMonitor,
   nativeImage,
   nativeTheme,
@@ -777,12 +778,90 @@ async function main(): Promise<void> {
     return startup
   }
 
+  const prepareRestartForUpdate = async (version: string, allowLaterButton = false): Promise<boolean> => {
+    await commandManager.idle()
+    await workspaceRecovery
+    await startup?.catch(() => undefined)
+    const host = backend.host
+    if (host === undefined) throw new DesktopUpdatePreparationError('tasks-unavailable', locale.messages.updateTasksUnavailable)
+    const active = await host.updateTasks('inspect')
+    const parent = currentDialogWindow()
+    if (parent === undefined || !await prepareDesktopUpdateWindow(parent, locale.messages.updateFullscreenTimeout)) return false
+    const ready = desktopUpdateReadyConfirmation(locale.messages, version, process.platform)
+    const confirmation: Electron.MessageBoxOptions = {
+      type: active ? 'warning' : 'info', title: locale.messages.updateTitle,
+      message: active ? locale.messages.updateActiveTasks : ready.message,
+      detail: active ? locale.messages.updateActiveTasksDetail : ready.detail,
+      buttons: active
+        ? [locale.messages.updateStopTasks, locale.messages.updateLater]
+        : allowLaterButton
+          ? [locale.messages.installAndRestart, locale.messages.updateLater]
+          : [locale.messages.installAndRestart],
+      defaultId: allowLaterButton && !active ? 0 : 1, cancelId: 1,
+    }
+    if (isMandatory()) {
+      if (!await mandatoryUI?.confirm(version, active)) return false
+    } else {
+      const result = await updateDialog.show(parent, confirmation)
+      if (result.response !== 0 || isMandatory()) return false
+    }
+    // The update lock rejects new HTTP requests, including analytics intake.
+    await track('desktop_upgrade_install_restart_click', {})
+    if (backend.host !== host) throw new DesktopUpdatePreparationError('tasks-unavailable', locale.messages.updateTasksUnavailable)
+    // Freeze new moves only after confirmation and drain moves accepted while the dialog was open.
+    appImagePathLocked = true
+    try {
+      if (launchIdentity) await appImageWork
+      const stillActive = await host.updateTasks('lock')
+      if (stillActive && !active) throw new DesktopUpdatePreparationError('tasks-changed', locale.messages.updateTasksChanged)
+      mandatoryUI?.preparingRestart(stillActive)
+      // The embedded Platform document holds credentials issued by the Host that is about to stop.
+      await platformView.closeAndWait()
+      await disposeFileDrag().catch((error: unknown) => { console.error(error) })
+      requireCleanStop = true
+      updateStopFailure = undefined
+      await Promise.all([backend.stop(), stopOperationReports()])
+      updateStoppedHost = true
+      // The backend's async cleanup callback can assign this after the reset above.
+      const stopFailure = updateStopFailure as DesktopHostUncleanExitError | undefined
+      if (stopFailure !== undefined) throw new DesktopUpdatePreparationError('stop-failed', locale.messages.updateStopFailed, stopFailure.message)
+      await operationJournal?.drain(500)
+      updateJournal?.action('install-confirmed')
+      shellInstallerOwnsQuit = true
+    } catch (error) {
+      operationReportsStopping = shuttingDown
+      operationReportStop = undefined
+      if (!updateStoppedHost) await host.updateTasks('unlock').catch((unlockError: unknown) => { console.error(unlockError) })
+      throw error
+    } finally {
+      appImagePathLocked = false
+      requireCleanStop = false
+    }
+    return true
+  }
+
   const manifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
   const forkAsset = app.isPackaged && typeof manifest === 'object' && manifest !== null
     && 'dshGithubRelease' in manifest && manifest.dshGithubRelease === true
     ? forkReleaseAsset(process.platform === 'darwin' ? 'mac-arm64' : 'win-x64')
     : undefined
-  if (forkAsset !== undefined) forkUpdates = new GithubReleaseCheck(app.getVersion(), forkAsset.versionUrl, publishUpdate)
+  if (forkAsset !== undefined) {
+    forkUpdates = new GithubReleaseCheck(
+      app.getVersion(),
+      forkAsset.versionUrl,
+      publishUpdate,
+      (input, init) => net.fetch(input instanceof URL ? input.href : input, init),
+      {
+        asset: forkAsset,
+        cacheDir: join(app.getPath('userData'), 'fork-updates'),
+        execPath: process.execPath,
+        beforeRestart: version => prepareRestartForUpdate(version, true),
+        quitApp: () => { app.quit() },
+        openInstaller: filePath => shell.openPath(filePath),
+        onInstallHandoffFailed: () => { shellInstallerOwnsQuit = false },
+      },
+    )
+  }
   const defaultChannel = typeof manifest === 'object' && manifest !== null
     && 'dshDesktopUpdateChannel' in manifest && manifest.dshDesktopUpdateChannel === 'develop' ? 'develop' : 'stable'
   const channelSettings = new DesktopUpdateSettings(app.getPath('userData'), defaultChannel)
@@ -799,65 +878,9 @@ async function main(): Promise<void> {
   let cachedBundledDshVersion: string | undefined
   const readBundledDshVersion = (): string =>
     cachedBundledDshVersion ??= app.isPackaged ? readDesktopRuntime(resources.dsh).release.version : app.getVersion()
-  const updates = new DesktopUpdateCoordinator(
+  const updates: DesktopUpdateCoordinator = new DesktopUpdateCoordinator(
     publishUpdate,
-    async () => {
-      await commandManager.idle()
-      await workspaceRecovery
-      await startup?.catch(() => undefined)
-      const host = backend.host
-      if (host === undefined) throw new DesktopUpdatePreparationError('tasks-unavailable', locale.messages.updateTasksUnavailable)
-      const active = await host.updateTasks('inspect')
-      const parent = currentDialogWindow()
-      if (parent === undefined || !await prepareDesktopUpdateWindow(parent, locale.messages.updateFullscreenTimeout)) return false
-      const ready = desktopUpdateReadyConfirmation(locale.messages, updates.state.version ?? '', process.platform)
-      const confirmation: Electron.MessageBoxOptions = {
-        type: active ? 'warning' : 'info', title: locale.messages.updateTitle,
-        message: active ? locale.messages.updateActiveTasks : ready.message,
-        detail: active ? locale.messages.updateActiveTasksDetail : ready.detail,
-        buttons: active ? [locale.messages.updateStopTasks, locale.messages.updateLater] : [locale.messages.installAndRestart],
-        defaultId: 1, cancelId: 1,
-      }
-      if (isMandatory()) {
-        if (!await mandatoryUI?.confirm(updates.state.version ?? '', active)) return false
-      } else {
-        const result = await updateDialog.show(parent, confirmation)
-        if (result.response !== 0 || isMandatory()) return false
-      }
-      // The update lock rejects new HTTP requests, including analytics intake.
-      await track('desktop_upgrade_install_restart_click', {})
-      if (backend.host !== host) throw new DesktopUpdatePreparationError('tasks-unavailable', locale.messages.updateTasksUnavailable)
-      // Freeze new moves only after confirmation and drain moves accepted while the dialog was open.
-      appImagePathLocked = true
-      try {
-        if (launchIdentity) await appImageWork
-        const stillActive = await host.updateTasks('lock')
-        if (stillActive && !active) throw new DesktopUpdatePreparationError('tasks-changed', locale.messages.updateTasksChanged)
-        mandatoryUI?.preparingRestart(stillActive)
-        // The embedded Platform document holds credentials issued by the Host that is about to stop.
-        await platformView.closeAndWait()
-        await disposeFileDrag().catch((error: unknown) => { console.error(error) })
-        requireCleanStop = true
-        updateStopFailure = undefined
-        await Promise.all([backend.stop(), stopOperationReports()])
-        updateStoppedHost = true
-        // The backend's async cleanup callback can assign this after the reset above.
-        const stopFailure = updateStopFailure as DesktopHostUncleanExitError | undefined
-        if (stopFailure !== undefined) throw new DesktopUpdatePreparationError('stop-failed', locale.messages.updateStopFailed, stopFailure.message)
-        await operationJournal?.drain(500)
-        updateJournal?.action('install-confirmed')
-        shellInstallerOwnsQuit = true
-      } catch (error) {
-        operationReportsStopping = shuttingDown
-        operationReportStop = undefined
-        if (!updateStoppedHost) await host.updateTasks('unlock').catch((unlockError: unknown) => { console.error(unlockError) })
-        throw error
-      } finally {
-        appImagePathLocked = false
-        requireCleanStop = false
-      }
-      return true
-    },
+    (): Promise<boolean> => prepareRestartForUpdate(updates.state.version ?? '', false),
     undefined, undefined, undefined,
     (success, reason) => { void track('desktop_upgrade_download_result', { is_success: success, ...reason === undefined ? {} : { error_reason: reason } }) },
     updateChannel,
@@ -1150,21 +1173,77 @@ async function main(): Promise<void> {
 
   let promptOperation: Promise<void> | undefined
   let policyAuthenticationQueued = false
+  const installForkUpdate = async (version: string): Promise<void> => {
+    if (forkUpdates === undefined || isQuitting()) return
+    if (forkUpdates.installMode === 'open-installer') {
+      const answer = await ordinaryMessageBox({
+        type: 'info',
+        title: locale.messages.updateTitle,
+        message: formatDesktopMessage(locale.messages.updateDownloadedTitle, { version }),
+        detail: locale.messages.forkManualInstallDetail,
+        buttons: [locale.messages.openInstaller, locale.messages.updateLater],
+        defaultId: 0,
+        cancelId: 1,
+      })
+      if (answer.response !== 0 || isQuitting()) return
+    }
+    await showUpdateFailure(await forkUpdates.install(version))
+  }
+
   /** Present check results only while their captured channel revision remains current. */
   const openUpdatePrompt = (manual = false): Promise<void> => {
-    if (forkAsset !== undefined) {
+    if (forkAsset !== undefined && forkUpdates !== undefined) {
+      const fork = forkUpdates
+      if (fork.state.phase === 'downloading' || fork.state.phase === 'verifying') {
+        if (updateDialog.isOpen) {
+          updateDialog.focus()
+          return Promise.resolve()
+        }
+        const options = {
+          type: 'info' as const,
+          title: locale.messages.updateCheckTitle,
+          message: fork.state.phase === 'downloading' ? locale.messages.updateDownloadInProgress : locale.messages.updateVerifying,
+          detail: fork.state.phase === 'downloading' ? locale.messages.updateDownloadDetail : '',
+          buttons: [locale.messages.updateClose],
+          cancelId: 0,
+        }
+        return ordinaryMessageBox(options).then(() => {}).catch(async (error: unknown) => {
+          console.error(error)
+          try { await dialog.showMessageBox(options) }
+          catch (nativeError) { console.error(nativeError) }
+        })
+      }
+      if (fork.state.phase === 'installing') return Promise.resolve()
+      let failedOperation: 'check' | 'download' | 'install' = 'check'
       promptOperation ??= (async () => {
+        if (fork.state.phase === 'ready' || (fork.state.phase === 'error' && fork.state.failedOperation === 'install')) {
+          if (fork.state.version !== undefined) {
+            failedOperation = 'install'
+            await installForkUpdate(fork.state.version)
+          }
+          return
+        }
         const state = await updateSchedule.check(manual)
-        if (quitting) return
+        if (isQuitting()) return
         if (state.phase === 'error') { await showUpdateFailure(state); return }
         if (state.phase === 'available' && state.version !== undefined) {
           const answer = await ordinaryMessageBox({
             title: locale.messages.updateCheckTitle,
             message: formatDesktopMessage(locale.messages.updateAvailable, { version: state.version }),
             detail: locale.messages.forkUpdateDetail,
-            buttons: [locale.messages.updateDownload, locale.messages.updateLater], cancelId: 1, defaultId: 1,
+            buttons: [locale.messages.updateDownload, locale.messages.updateLater], cancelId: 1, defaultId: 0,
           })
-          if (answer.response === 0 && !quitting) await shell.openExternal(forkAsset.installerUrl(state.version))
+          if (answer.response !== 0 || isQuitting()) return
+          failedOperation = 'download'
+          const downloaded = await fork.download(state.version)
+          if (downloaded.phase !== 'ready' || isQuitting()) {
+            if (!isQuitting()) await showUpdateFailure(downloaded)
+            return
+          }
+          await windowShown()
+          if (isQuitting()) return
+          failedOperation = 'install'
+          await installForkUpdate(state.version)
         } else if (manual) {
           await ordinaryMessageBox({
             title: locale.messages.updateCheckTitle,
@@ -1172,7 +1251,7 @@ async function main(): Promise<void> {
             detail: formatDesktopMessage(locale.messages.updateCurrentDetail, { version: app.getVersion() }),
           })
         }
-      })().catch((error: unknown) => showUpdateFailure({ phase: 'error', failedOperation: 'check',
+      })().catch((error: unknown) => showUpdateFailure({ phase: 'error', failedOperation,
         message: desktopErrorState(error).message })).finally(() => { promptOperation = undefined })
       return promptOperation
     }

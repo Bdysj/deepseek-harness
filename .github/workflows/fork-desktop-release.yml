@@ -128,7 +128,8 @@ jobs:
           notes_file=$(mktemp)
           printf '%s\n' "$RELEASE_NOTES" > "$notes_file"
           gh release create "desktop-v$PACKAGE_VERSION" \
-            Deepshit-Harness-win-x64.exe Deepshit-Harness-mac-arm64.dmg \
+            Deepshit-Harness-win-x64.exe desktop-win-x64.sha256 \
+            Deepshit-Harness-mac-arm64.dmg desktop-mac-arm64.sha256 \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Deepshit Harness $PACKAGE_VERSION" --notes-file "$notes_file" --latest=false
       - name: Advance the Desktop update feed
