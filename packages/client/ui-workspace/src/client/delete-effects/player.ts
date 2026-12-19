@@ -70,6 +70,19 @@ const TIMING: Readonly<Record<SchemeKey, { readonly seconds: number; readonly co
 
 const SCHEME_KEY: Readonly<Record<SessionDeleteEffect, SchemeKey>> = { flush: 'a', blackhole: 'b', wash: 'c' }
 
+/** Desktop bridge that hides or recolors the native window controls, which page content cannot draw over. */
+interface EffectChromeBridge {
+  cover(color: string): void
+  release(): void
+}
+
+/** Milliseconds between samples of the cover color that the Windows caption buttons copy. */
+const CHROME_SAMPLE_MS = 120
+
+function effectChrome(): EffectChromeBridge | undefined {
+  return (globalThis as typeof globalThis & { dshDesktop?: { effectChrome?: EffectChromeBridge } }).dshDesktop?.effectChrome
+}
+
 /** Above every application layer, including modals and toasts. */
 const COVER_Z_INDEX = '2147483000'
 
@@ -181,6 +194,9 @@ export function playSessionDeleteEffect(options: SessionDeleteEffectOptions): Se
   let frame = 0
   let ended = false
   let source: AudioBufferSourceNode | undefined
+  const chrome = effectChrome()
+  let chromeColor = ''
+  let chromeSampledAt = -Infinity
 
   const end = (): void => {
     if (ended) return
@@ -188,6 +204,7 @@ export function playSessionDeleteEffect(options: SessionDeleteEffectOptions): Se
     cancelAnimationFrame(frame)
     window.removeEventListener('keydown', blockKeys, true)
     root.remove()
+    if (chromeColor !== '') chrome?.release()
     try {
       source?.stop()
     } catch (alreadyStopped) {
@@ -227,6 +244,17 @@ export function playSessionDeleteEffect(options: SessionDeleteEffectOptions): Se
       context.clearRect(0, 0, width, height)
       render(context, progress, seconds, light)
       context.restore()
+      if (chrome !== undefined && now - chromeSampledAt >= CHROME_SAMPLE_MS) {
+        chromeSampledAt = now
+        // The top-right pixel sits under the Windows caption buttons.
+        const [red = 0, green = 0, blue = 0, alpha = 0] = context.getImageData(canvas.width - 1, 0, 1, 1).data
+        const color = `rgb(${red}, ${green}, ${blue})`
+        // A see-through corner shows the page, whose caption colors stay in place.
+        if (alpha >= 128 && color !== chromeColor) {
+          chromeColor = color
+          chrome.cover(color)
+        }
+      }
       if (progress < 1) frame = requestAnimationFrame(tick)
       else end()
     }

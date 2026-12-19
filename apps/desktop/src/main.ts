@@ -1595,6 +1595,10 @@ async function main(): Promise<void> {
       })
     })
   }
+  /** Last caption palette sent by the workspace, restored after a full-window effect. */
+  let windowsCaption: { color: string; symbolColor: string } | undefined
+  /** Whether a full-window effect currently owns the native window controls. */
+  let effectChromeCovered = false
   if (process.platform === 'win32') {
     ipcMain.on(DESKTOP_IPC.windowsAppearance, (event, color: unknown, symbolColor: unknown) => {
       if (mainWindow === undefined || event.sender !== mainWindow.webContents
@@ -1604,9 +1608,27 @@ async function main(): Promise<void> {
       // Empty colors precede client stylesheet installation; only CSS color values cross IPC.
       const validColor = (value: unknown): value is string => typeof value === 'string'
         && /^(?:#[\da-f]{3,8}|rgba?\([\d.,%\s]+\))$/iu.test(value)
-      if (validColor(color) && validColor(symbolColor)) mainWindow.setTitleBarOverlay({ color, symbolColor })
+      if (!validColor(color) || !validColor(symbolColor)) return
+      windowsCaption = { color, symbolColor }
+      if (!effectChromeCovered) mainWindow.setTitleBarOverlay(windowsCaption)
     })
   }
+  ipcMain.on(DESKTOP_IPC.effectChrome, (event, color: unknown) => {
+    if (mainWindow === undefined || event.sender !== mainWindow.webContents
+      || event.senderFrame !== mainWindow.webContents.mainFrame) return
+    if (!event.senderFrame.url.startsWith(`${SCHEME}://app/`)) return
+    const coverColor = typeof color === 'string' && /^(?:#[\da-f]{3,8}|rgba?\([\d.,%\s]+\))$/iu.test(color) ? color : undefined
+    if (coverColor === undefined && color !== null) return
+    const cover = coverColor !== undefined
+    effectChromeCovered = cover
+    if (process.platform === 'darwin') {
+      mainWindow.setWindowButtonVisibility(!cover)
+      mainWindow.setHasShadow(!cover)
+    } else if (process.platform === 'win32') {
+      if (coverColor !== undefined) mainWindow.setTitleBarOverlay({ color: coverColor, symbolColor: coverColor })
+      else if (windowsCaption !== undefined) mainWindow.setTitleBarOverlay(windowsCaption)
+    }
+  })
 
   const hideMainWindow = (window: BrowserWindow): void => {
     if (process.platform === 'darwin' && window.isFullScreen()) {

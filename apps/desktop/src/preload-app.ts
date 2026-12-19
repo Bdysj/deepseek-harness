@@ -65,6 +65,10 @@ function createProductApi(): DshDesktopProductApi {
         return () => { ipcRenderer.off(DESKTOP_IPC.shortcutsChanged, handle) }
       },
     },
+    effectChrome: {
+      cover: (color) => { ipcRenderer.send(DESKTOP_IPC.effectChrome, color) },
+      release: () => { ipcRenderer.send(DESKTOP_IPC.effectChrome, null) },
+    },
     textures: createSharedTextureClientExport(ipcRenderer),
     updates: {
       channels: {

@@ -44,6 +44,7 @@ export const DESKTOP_IPC = {
   nativeThemeSet: 'dsh-desktop:native-theme-set',
   windowFullscreen: 'dsh-desktop:window-fullscreen',
   windowsAppearance: 'dsh-desktop:windows-appearance',
+  effectChrome: 'dsh-desktop:effect-chrome',
   linuxMaximized: 'dsh-desktop:linux-maximized',
   linuxCaption: 'dsh-desktop:linux-caption',
   windowsMenu: 'dsh-desktop:windows-menu',
@@ -85,6 +86,14 @@ export interface DshDesktopProductApi {
    * forwarding consumes it for the document's whole life, so plugins use frame forwarding instead.
    */
   readonly textures: SharedTextureClientExport
+  /**
+   * Native window controls under a full-window effect. `cover(color)` hides the macOS traffic lights and window shadow,
+   * or paints the Windows caption buttons in `color`; `release()` restores them. Calls from a hidden window are ignored.
+   */
+  readonly effectChrome: {
+    cover(color: string): void
+    release(): void
+  }
   readonly updates: {
     readonly channels: DesktopChannelBridge
     status(): Promise<DesktopUpdatePresentation>
