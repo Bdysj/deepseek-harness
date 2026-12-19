@@ -37,8 +37,19 @@ jobs:
       - name: Resolve release version
         id: version
         env:
-          PACKAGE_VERSION_MODE: build-number
+          REF_NAME: ${{ github.ref_name }}
         run: |
+          # release-desktop-v<version> publishes the version the manifests declare; other refs publish a build number.
+          if [[ "$REF_NAME" == release-desktop-v* ]]; then
+            export PACKAGE_VERSION_MODE=follow-dsh
+            declared=$(node -p 'require("./package.json").version')
+            if [[ "${REF_NAME#release-desktop-v}" != "$declared" ]]; then
+              echo "::error::Tag $REF_NAME does not match package.json version $declared"
+              exit 1
+            fi
+          else
+            export PACKAGE_VERSION_MODE=build-number
+          fi
           version=$(node --input-type=module -e '
             import { readFileSync } from "node:fs"
             import { desktopCiVersion } from "./apps/desktop/scripts/desktop-ci-version.mjs"
