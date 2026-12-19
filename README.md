@@ -32,7 +32,7 @@ Click the preview to watch the 20-second promo with sound.
 
 Release versions are numeric: `<upstream version>.<UTC date>.<build>.<attempt>`.
 
-- **Next release:** after an update restart, the app deletes downloaded installers of the installed and older versions.
+- **0.3.0-rc.3.20261219.8.1:** after an update restart, the app deletes downloaded installers of the installed and older versions.
 - **0.3.0-rc.3.20261218.7.1:** added three Session deletion effects and the Effects settings page (effect, sound, preview, token levels).
 - **0.3.0-rc.3.20261218.6.1:** added in-app update download progress and automatic replacement after restart.
 - **0.3.0-rc.3.20261217.x:** switched releases to numeric versions and published Windows x64 and macOS arm64 installers together.
