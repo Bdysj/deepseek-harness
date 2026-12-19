@@ -12,32 +12,6 @@ It is built on an **everything-is-a-plugin** architecture and powered by [Cordis
 
 Documentation: [https://deepseek-harness.github.io/deepseek-harness/](https://deepseek-harness.github.io/deepseek-harness/)
 
-## DeepShit highlights
-
-[![DeepShit Harness 20-second promo](.github/assets/deepshit-promo.gif)](https://github.com/Bdysj/deepseek-harness/releases/download/deepshit-promo/deepshit-harness-promo-20s.mp4)
-
-Click the preview to watch the 20-second promo with sound.
-
-- **Startup splash:** a 5-second cartoon intro in light and dark themes, with sound.
-- **Blank Session whale:** a new Session shows a floating whale; click it for an animation.
-- **Thinking queue:** while the model thinks, the whale fills a four-slot queue instead of a spinner.
-- **Sidebar badge:** the logo in the upper left shows the numeric version and plays an animation on click.
-- **Token levels:** the turn token meter evolves through five levels; set the full-level goal and the per-turn maximum in Effects settings.
-- **Context pressure tank:** the context meter fills from 0% to 100% and warns above 90%.
-- **Session deletion:** right-click a Session to delete it after confirmation; Sessions in the default workspace also remove their temporary files.
-- **Deletion effects:** toilet flush, black hole, or screen wash plays across the window, with an optional sound; the Session is removed once the effect covers the window.
-- **In-app update:** download with progress, restart once, and the version refreshes on Windows and macOS.
-
-## DeepShit changelog
-
-Release versions are numeric: `<upstream version>.<UTC date>.<build>.<attempt>`.
-
-- **0.3.0-rc.3.20261219.8.1:** after an update restart, the app deletes downloaded installers of the installed and older versions.
-- **0.3.0-rc.3.20261218.7.1:** added three Session deletion effects and the Effects settings page (effect, sound, preview, token levels).
-- **0.3.0-rc.3.20261218.6.1:** added in-app update download progress and automatic replacement after restart.
-- **0.3.0-rc.3.20261217.x:** switched releases to numeric versions and published Windows x64 and macOS arm64 installers together.
-- **0.3.0-rc.1 previews:** DeepShit brand, startup splash, thinking queue, token levels, context pressure tank, and Session deletion.
-
 ## Developer preview
 
 DeepSeek Harness is in _developer preview_ and iterating rapidly. **THERE WILL BE COMPATIBILITY-BREAKING CHANGES.**
