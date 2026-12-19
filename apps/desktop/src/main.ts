@@ -109,6 +109,8 @@ let windowsLanguage: string | undefined = readDesktopLocaleCache(app.getPath('us
  */
 let backendReady = false
 /** Error-level console output of the primary window, attached to crash reports. */
+/** Wait after launch before deleting superseded installers, so a relaunching Windows installer has exited. */
+const INSTALLED_UPDATE_CLEANUP_DELAY_MS = 60_000
 const rendererConsole = new RendererConsoleTail()
 
 // Platform-conventional logs directory (macOS ~/Library/Logs/<name>, otherwise under userData);
@@ -899,6 +901,13 @@ async function main(): Promise<void> {
     return state
   }
 
+  if (forkUpdates !== undefined) {
+    const fork = forkUpdates
+    // Delay so a Windows installer that relaunched this app has exited and released its file.
+    setTimeout(() => {
+      void fork.pruneInstalled().catch((error: unknown) => { console.error('desktop: update cache cleanup failed', error) })
+    }, INSTALLED_UPDATE_CLEANUP_DELAY_MS)
+  }
   const updateSchedule = new DesktopUpdateSchedule(forkUpdates ?? updates, resolveDesktopUpdateScheduleConfig(process.env))
 
   const downloadUpdate = async (version: string, revision = updates.revision): Promise<DesktopUpdateState> => {

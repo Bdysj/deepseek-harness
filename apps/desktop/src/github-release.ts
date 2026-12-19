@@ -173,6 +173,29 @@ export async function stageMacAppFromDmg(dmgPath: string, stageDir: string): Pro
 }
 
 /**
+ * Delete cached installers that the running Desktop already superseded. A folder is kept only when it holds a version
+ * newer than the installed one, which is a downloaded update the user has not installed yet.
+ * Deletion is best-effort: a locked file, such as a Windows installer that is still exiting, is retried at the next launch.
+ * @param cacheDir - directory holding one folder per downloaded version.
+ * @param installedVersion - version of the running Desktop.
+ * @returns the folder names that were removed.
+ */
+export async function pruneInstalledForkUpdates(cacheDir: string, installedVersion: string): Promise<string[]> {
+  let entries: string[]
+  try {
+    entries = await readdir(cacheDir)
+  } catch (_noCache) {
+    // No update was ever downloaded on this computer.
+    return []
+  }
+  const installed = valid(installedVersion)
+  const stale = entries.filter(entry => installed === null || valid(entry) === null || !gt(entry, installed))
+  const removed = await Promise.all(stale.map(entry => rm(join(cacheDir, entry), { recursive: true, force: true })
+    .then(() => entry, (_lockedEntry: unknown) => undefined)))
+  return removed.filter(entry => entry !== undefined)
+}
+
+/**
  * Build the self-deleting POSIX shell script that waits for app exit, atomically swaps the `.app`, and relaunches.
  * All paths are received as positional arguments rather than interpolated into shell source.
  * @returns POSIX `/bin/sh` script text using LF line endings.
@@ -382,6 +405,14 @@ export class GithubReleaseCheck {
   }
 
   /** Abort active network requests when the Desktop shell quits. */
+  /**
+   * Remove installers of versions up to the installed one once the updated Desktop is running.
+   * @returns the removed version folders; empty without a download cache.
+   */
+  async pruneInstalled(): Promise<string[]> {
+    return this.options === undefined ? [] : await pruneInstalledForkUpdates(this.options.cacheDir, this.installed)
+  }
+
   dispose(): void { this.lifetime.abort() }
 
   private isDisposed(): boolean { return this.lifetime.signal.aborted }

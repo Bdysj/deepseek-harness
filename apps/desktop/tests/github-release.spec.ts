@@ -10,6 +10,7 @@ import {
   forkReleaseAsset,
   GithubReleaseCheck,
   parseSha256Checksum,
+  pruneInstalledForkUpdates,
   resolveMacAppBundlePath,
 } from '../src/github-release.ts'
 
@@ -267,4 +268,22 @@ it('reports install failure and invokes handoff rollback when spawning the insta
   expect(result).toMatchObject({ phase: 'error', failedOperation: 'install', message: 'EACCES spawn blocked' })
   expect(onInstallHandoffFailed).toHaveBeenCalledOnce()
   expect(quitApp).not.toHaveBeenCalled()
+})
+
+it('deletes installers of the installed and older versions after an update and keeps a newer pending one', async () => {
+  const cacheDir = await makeCacheDir()
+  for (const entry of ['0.3.0-rc.3.20261218.6.1', '0.3.0-rc.3.20261218.7.1', '0.3.0-rc.3.20261219.8.1', 'partial']) {
+    await mkdir(join(cacheDir, entry, 'staged'), { recursive: true })
+  }
+
+  const removed = await pruneInstalledForkUpdates(cacheDir, '0.3.0-rc.3.20261218.7.1')
+
+  expect(removed.sort()).toEqual(['0.3.0-rc.3.20261218.6.1', '0.3.0-rc.3.20261218.7.1', 'partial'])
+  expect(await readdir(cacheDir)).toEqual(['0.3.0-rc.3.20261219.8.1'])
+})
+
+it('treats a missing update cache as nothing to delete', async () => {
+  const cacheDir = join(await makeCacheDir(), 'never-created')
+
+  expect(await pruneInstalledForkUpdates(cacheDir, '0.3.0-rc.3.20261218.7.1')).toEqual([])
 })
