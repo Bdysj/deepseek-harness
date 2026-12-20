@@ -52,6 +52,7 @@ After the first install, update from inside the app.
 
 Versions are numeric, without commit IDs.
 
+- **0.3.2:** reasoning effort now applies to models on third-party base URLs.
 - **0.3.1:** fixed known issues.
 - **0.3.0-rc.3.20261219.8.1:** installed installers are deleted after the update restart.
 - **0.3.0-rc.3.20261218.7.1:** added three Session deletion effects and the Effects settings page (effect, sound, preview, token levels).
