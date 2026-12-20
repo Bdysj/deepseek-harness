@@ -74,7 +74,7 @@ describe('pi-ai gateway compatibility declarations', () => {
     expect(() => resolved(compat, 'anthropic-messages')).toThrow(/compat/)
   })
 
-  it.each(['supportsMidConvoSystemMessages', 'supportsMidConvoToolChanges'])('preserves Anthropic conversation update %s', (field) => {
+  it.each(['supportsMidConvoSystemMessages', 'supportsMidConvoToolChanges', 'supportsMidConvoEffort'])('preserves Anthropic conversation update %s', (field) => {
     expect(resolved({ [field]: true }, 'anthropic-messages')).toMatchObject({ [field]: true })
   })
 
@@ -84,7 +84,7 @@ describe('pi-ai gateway compatibility declarations', () => {
   })
 
   it.each([
-    'supportsMidConvoEffort', 'allowedFallbackModels', 'supportsMidConvoToolAdditions', 'sessionAffinityFormat',
+    'allowedFallbackModels', 'supportsMidConvoToolAdditions', 'sessionAffinityFormat',
   ])('withholds catalog-owned %s', (field) => {
     expect(() => resolved({ [field]: true }, 'anthropic-messages'))
       .toThrow(/which is not configurable here/)

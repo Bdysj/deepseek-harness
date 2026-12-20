@@ -329,7 +329,7 @@ const RESPONSES_COMPAT_GATE = {
   supportsToolSearch: 'withhold',
   supportsExplicitPromptCacheMode: 'withhold',
   supportsMidConvoSystemMessages: 'withhold',
-  supportsMidConvoEffort: 'withhold',
+  supportsMidConvoEffort: 'offer',
 } as const satisfies Record<keyof OpenAIResponsesCompat, CompatDisposition>
 
 /** Disposition of every `AnthropicMessagesCompat` field; a drift gate like the one above. */
@@ -346,7 +346,7 @@ const ANTHROPIC_COMPAT_GATE = {
   supportsMidConvoToolChanges: 'offer',
   sendSessionAffinityHeaders: 'withhold',
   sessionAffinityFormat: 'withhold',
-  supportsMidConvoEffort: 'withhold',
+  supportsMidConvoEffort: 'offer',
   allowedFallbackModels: 'withhold',
 } as const satisfies Record<keyof AnthropicMessagesCompat, CompatDisposition>
 
@@ -562,6 +562,14 @@ export interface PiAiCompatProfile {
    * list. `anthropic-messages`.
    */
   supportsMidConvoToolChanges?: boolean
+  /**
+   * Whether the endpoint accepts mid-conversation effort markers (Anthropic
+   * effort system messages, Responses `configuration_update` items). A model
+   * served away from its vendor's catalog URL defaults to `false` and sends
+   * the effort in the standard top-level field. `anthropic-messages`,
+   * `openai-responses`.
+   */
+  supportsMidConvoEffort?: boolean
 }
 
 /** Compile-time constraint that `T` is `never`. */
@@ -818,6 +826,21 @@ interface ModelReasoning {
 }
 
 /**
+ * Protocols whose requests carry a selected effort in a standard field:
+ * Anthropic `thinking`, Chat Completions `reasoning_effort`, and Responses
+ * `reasoning.effort`.
+ */
+const STANDARD_EFFORT_APIS: ReadonlySet<string> = new Set(['anthropic-messages', 'openai-completions', 'openai-responses'])
+
+function standardEffortMap(): ThinkingLevelMap {
+  const map: ThinkingLevelMap = {}
+  for (const level of THINKING_LEVELS) {
+    map[level] = level === 'low' || level === 'medium' || level === 'high' ? level : null
+  }
+  return map
+}
+
+/**
  * Resolve one model's reasoning capability from its declared efforts.
  *
  * A declared dict translates to pi-ai's `thinkingLevelMap` with every level
@@ -838,8 +861,15 @@ function resolveModelReasoning(
   provider: string,
   entry: PiAiModelProfile,
   base: Model<Api> | undefined,
+  api: string,
 ): ModelReasoning {
   const efforts = entry.reasoningEfforts
+  if (efforts === undefined && base === undefined && STANDARD_EFFORT_APIS.has(api)) {
+    // A model no catalog describes, on a protocol with a standard effort
+    // field, offers the three standard levels; `reasoningEfforts: false`
+    // turns this off for a model whose endpoint rejects the field.
+    return { reasoning: true, thinkingLevelMap: standardEffortMap() }
+  }
   if (efforts === undefined) {
     // Reasoning rides the installed entry or is absent: a bare capability flag
     // would make pi-ai advertise effort levels with no `thinkingLevelMap` to
@@ -890,6 +920,67 @@ function resolveModelReasoning(
   return { reasoning: true, thinkingLevelMap: map }
 }
 
+/** Catalog providers that publish their own models; their entries are matched before resellers'. */
+const MODEL_VENDORS: ReadonlySet<string> = new Set(['anthropic', 'openai', 'google', 'deepseek', 'mistral', 'xai'])
+
+/**
+ * Whether a catalog id appears in a model name as a whole token. The text
+ * before it must not be a letter or digit, and the text after it must neither
+ * be a letter or digit nor continue a version number, so `claude-sonnet-5`
+ * does not match inside `claude-sonnet-5-5`.
+ * @param name - the lowercased configured model id.
+ * @param candidate - the lowercased catalog id.
+ * @returns `true` when the catalog id appears as a whole token.
+ */
+function containsModelToken(name: string, candidate: string): boolean {
+  for (let at = name.indexOf(candidate); at !== -1; at = name.indexOf(candidate, at + 1)) {
+    const before = name.slice(at - 1, at)
+    const after = name.slice(at + candidate.length, at + candidate.length + 2)
+    if (/^[a-z0-9]/u.test(before) || /^[a-z0-9]/u.test(after) || /^[-._][0-9]/u.test(after)) continue
+    return true
+  }
+  return false
+}
+
+/**
+ * The installed catalog entry a gateway model name builds on, for a model the
+ * route's own catalog does not list. Gateways rename models (`claude-opus-5-5-thinking`,
+ * `anthropic/claude-opus-5-5`) and custom routes have no catalog, which would
+ * otherwise leave the model without reasoning levels. Vendor catalogs are
+ * searched first, and within one search the longest catalog id appearing in
+ * the name as a whole token wins.
+ * @param id - the configured model id.
+ * @param api - the route's wire protocol, when known; only entries speaking it qualify.
+ * @returns the matching catalog entry, or `undefined` when no catalog id appears in the name.
+ */
+function inferredCatalogEntry(id: string, api: string | undefined): Model<Api> | undefined {
+  const name = id.toLowerCase()
+  const search = (vendors: boolean): Model<Api> | undefined => {
+    let best: Model<Api> | undefined
+    for (const provider of catalogProviderIds()) {
+      if (MODEL_VENDORS.has(provider) !== vendors) continue
+      for (const model of catalogModels(provider).values()) {
+        if (api !== undefined && model.api !== api) continue
+        if (best !== undefined && model.id.length <= best.id.length) continue
+        if (containsModelToken(name, model.id.toLowerCase())) best = model
+      }
+    }
+    return best
+  }
+  return search(true) ?? search(false)
+}
+
+/**
+ * Whether a model is served somewhere other than its vendor's own endpoint.
+ * @param baseUrl - the URL the model sends requests to.
+ * @param vendorBaseUrl - the installed catalog's URL for the model or its provider, when the catalog has one.
+ * @returns `true` when a catalog URL exists and the served URL differs from it.
+ */
+function isGatewayBaseUrl(baseUrl: string | undefined, vendorBaseUrl: string | undefined): boolean {
+  const normalize = (url: string): string => url.trim().replace(/\/+$/u, '').toLowerCase()
+  return baseUrl !== undefined && vendorBaseUrl !== undefined && normalize(baseUrl) !== normalize(vendorBaseUrl)
+}
+
 /** The compat block a materialized model carries, whichever protocol it speaks. */
 type ModelCompat = OpenAICompletionsCompat | OpenAIResponsesCompat | AnthropicMessagesCompat | BedrockCompat | MistralConversationsCompat
 
@@ -917,6 +1008,7 @@ function resolveModelCompat(
   route: PiAiCompatProfile | undefined,
   base: Model<Api> | undefined,
   api: string,
+  gateway: boolean,
 ): { compat: ModelCompat } | Record<string, never> {
   const gate = compatGate(api)
   const configured: Record<string, unknown> = {}
@@ -932,6 +1024,18 @@ function resolveModelCompat(
         + ` ${offered.length === 0 ? 'no configurable compat' : offered.join(', ')}`)
     }
     configured[field] = value
+  }
+  // Mid-conversation effort markers (Anthropic effort system messages, OpenAI
+  // `configuration_update` items) are understood only by the vendor's own
+  // endpoint, and pi-ai then sends a fixed or no top-level effort. A gateway
+  // drops or ignores the markers, so the selected effort never applies; served
+  // through one, the model sends its effort in the standard top-level field
+  // unless the profile sets `supportsMidConvoEffort` for a gateway that
+  // forwards the markers.
+  const inheritedEffortMarkers = base?.api === api && base.compat !== undefined
+    && 'supportsMidConvoEffort' in base.compat && base.compat.supportsMidConvoEffort === true
+  if (gateway && inheritedEffortMarkers && !('supportsMidConvoEffort' in configured)) {
+    configured['supportsMidConvoEffort'] = false
   }
   if (Object.keys(configured).length === 0) return {}
   // The installed entry's compat matches the entry's OWN api — a route-level
@@ -1031,7 +1135,7 @@ export function resolveRouteModels(
     if (entry.id.length === 0) invalid(provider, 'has a model with an empty id')
     if (seen.has(entry.id)) invalid(provider, `lists model "${entry.id}" more than once`)
     seen.add(entry.id)
-    const base = defaults.get(entry.id)
+    const base = defaults.get(entry.id) ?? inferredCatalogEntry(entry.id, request.api ?? routeApi)
     const api = request.api ?? base?.api ?? routeApi
     if (api === undefined) {
       // A route the catalog does not ship names its own protocol. A catalog
@@ -1080,8 +1184,8 @@ export function resolveRouteModels(
       cost: base?.cost ?? NO_COST,
       contextWindow,
       maxTokens,
-      ...resolveModelReasoning(provider, entry, base),
-      ...resolveModelCompat(provider, entry, request.compat, base, api),
+      ...resolveModelReasoning(provider, entry, base, api),
+      ...resolveModelCompat(provider, entry, request.compat, base, api, isGatewayBaseUrl(baseUrl, base?.baseUrl ?? providerBaseUrl)),
     }
   }
   const models: Model<Api>[] = []

@@ -369,6 +369,7 @@ const compatProfile: z<PiAiCompatProfile> = z.object({
   supportsMessageThreads: z.boolean(),
   supportsMidConvoSystemMessages: z.boolean(),
   supportsMidConvoToolChanges: z.boolean(),
+  supportsMidConvoEffort: z.boolean(),
 })
 
 /**

@@ -113,12 +113,12 @@ describe('hand-declared providers', () => {
     const server = await mockServer([])
     const ctx = await harness(gateway(`${server.url}/v1`))
 
-    // pi-ai reports a model with no reasoning metadata as supporting the single
-    // level `off`, but `off` is translated to *omitting* the reasoning option —
-    // byte-for-byte the same request as naming no effort — so a provider whose
-    // own default is to think would keep thinking with `off` selected. The
-    // capability is reported unavailable instead of offering that control.
-    expect((await ctx.llm.resolveModelInfo('acme-gateway', 'acme-large')).reasoning).toBeUndefined()
+    // A model no catalog describes offers the three standard levels, sent in
+    // the protocol's standard effort field. `off` is not offered: it would
+    // send the same request as naming no effort, so a provider whose own
+    // default is to think would keep thinking with `off` selected.
+    expect((await ctx.llm.resolveModelInfo('acme-gateway', 'acme-large')).reasoning?.efforts.map(e => e.id))
+      .toEqual(['low', 'medium', 'high'])
 
     // A catalog route is unaffected: its models carry the metadata that makes
     // `off` actually disable thinking.

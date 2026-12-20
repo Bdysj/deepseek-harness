@@ -3283,6 +3283,14 @@ export interface PiAiCompatProfile {
    * list. `anthropic-messages`.
    */
   supportsMidConvoToolChanges?: boolean
+  /**
+   * Whether the endpoint accepts mid-conversation effort markers (Anthropic
+   * effort system messages, Responses `configuration_update` items). A model
+   * served away from its vendor's catalog URL defaults to `false` and sends
+   * the effort in the standard top-level field. `anthropic-messages`,
+   * `openai-responses`.
+   */
+  supportsMidConvoEffort?: boolean
 }
 
 /** One request modality a pi-ai model may accept. */

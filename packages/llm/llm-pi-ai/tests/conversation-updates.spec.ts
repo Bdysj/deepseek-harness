@@ -100,7 +100,7 @@ describe('serialized conversation updates', () => {
     try {
       await ctx.plugin(LlmRuntime)
       const adapter = new LlmPiAi.PiAiAdapter({
-        profiles: () => resolveProfiles({ openai: { baseURL: server.url, transport: 'sse' } }),
+        profiles: () => resolveProfiles({ openai: { baseURL: server.url, transport: 'sse', compat: { supportsMidConvoEffort: true } } }),
         resolveApiKey: () => Promise.resolve('sk-fixture-key'),
         auth: memoryAuth(),
       })
