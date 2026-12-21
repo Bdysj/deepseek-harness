@@ -4,13 +4,15 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
+import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import { formatTokenGoalMillions, parseTokenGoalMillions, TOKEN_GOAL_MAX } from '../src/chat-settings.ts'
 import { turnPowerReading } from '../src/client/chat/DeepshitTurnPowerMeter.tsx'
 import { TurnUsagePanel } from '../src/client/chat/TurnUsagePanel.tsx'
 import type { TurnTokenUsage } from '../src/client/contract/chat-nodes.ts'
-import { en } from '../src/client/locale.ts'
+import { en, zh } from '../src/client/locale.ts'
 
 const t = makeTranslate(en, commonEn)
+const tZh = makeTranslate(zh, commonZh)
 
 afterEach(cleanup)
 
@@ -148,11 +150,44 @@ describe('TurnUsagePanel', () => {
     }} t={t} />)
     const trigger = fresh.getByRole('button', { name: 'Usage 1M tok' })
     expect(trigger.getAttribute('data-turn-tremble')).toBe('med')
+    expect(trigger.textContent).toContain('Maxed out!')
     fireEvent.click(trigger)
     const stage = fresh.getByRole('dialog').querySelector('[data-deepshit-turn-stage="4"]') as HTMLElement
     expect(stage.getAttribute('data-turn-score')).toBe('3.5')
+    expect(stage.textContent).toContain('Supersonic · maxed gauge')
     expect(stage.textContent).toContain('3.5 / 5.0')
     expect(stage.textContent).toContain('Fresh roast · wrote 690K')
+  })
+
+  it('uses plain high-usage guidance instead of outage wording on tier 5', () => {
+    const usage: TurnTokenUsage = {
+      uncachedInputTokens: 52,
+      cacheReadTokens: 15_700_000,
+      cacheWriteTokens: 1_500_000,
+      outputTokens: 53_556,
+      totalTokens: 17_253_608,
+    }
+    const viewZh = render(<TurnUsagePanel usage={usage} t={tZh} />)
+    const triggerZh = viewZh.getByRole('button', { name: '用量 17.3M tok' })
+    expect(triggerZh.textContent).toContain('点亮全城!')
+    fireEvent.click(triggerZh)
+    const stageZh = viewZh.getByRole('dialog').querySelector('[data-deepshit-turn-stage="5"]') as HTMLElement
+    expect(stageZh.textContent).toContain('核聚变发电 · 点亮全城')
+    expect(stageZh.textContent).toContain('直供全城 ·')
+    expect(stageZh.textContent).toContain('本轮用量非常大')
+    expect(stageZh.textContent).toContain('适当开启新上下文可节约 Token')
+    expect(stageZh.textContent).toContain('本轮发电火力')
+    expect(stageZh.textContent).not.toMatch(/跳闸|停电|黑屏/)
+    cleanup()
+
+    const viewEn = render(<TurnUsagePanel usage={usage} t={t} />)
+    const triggerEn = viewEn.getByRole('button', { name: 'Usage 17.3M tok' })
+    expect(triggerEn.textContent).toContain('City lit!')
+    fireEvent.click(triggerEn)
+    const stageEn = viewEn.getByRole('dialog').querySelector('[data-deepshit-turn-stage="5"]') as HTMLElement
+    expect(stageEn.textContent).toContain('Fusion core · city lit')
+    expect(stageEn.textContent).toContain('starting a fresh context can save tokens')
+    expect(stageEn.textContent).toContain('Turn power output')
   })
 
   it('keeps a partial cache hit below 100 in the dialog and closes on Escape or outside pointerdown', () => {
