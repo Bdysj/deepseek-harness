@@ -794,6 +794,8 @@ interface LlmDiscoveredModel {
   maxTokens?: number
   /** Accepted input types when disclosed by the catalog or endpoint; absent means unknown. */
   inputModalities?: readonly ModelModality[]
+  /** Selectable reasoning levels, least to greatest, when the endpoint discloses them for a model its adapter cannot describe. */
+  reasoningEfforts?: readonly string[]
 }
 ```
 

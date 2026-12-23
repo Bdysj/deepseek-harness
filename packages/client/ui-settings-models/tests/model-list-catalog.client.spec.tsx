@@ -126,3 +126,31 @@ it('does not replace inherited model metadata with the endpoint list', async () 
   expect(image.checked).toBe(true)
   expect(onChange).not.toHaveBeenCalled()
 })
+
+it('adopts disclosed reasoning levels without replacing levels a row already declares', async () => {
+  const disclosed = ['low', 'medium', 'high', 'xhigh', 'max']
+  const onChange = vi.fn()
+  render(<ModelListEditor
+    models={[{ id: 'saved' }, { id: 'tuned', reasoningEfforts: { high: 'high' } }, { id: 'plain', reasoningEfforts: false }]}
+    onChange={onChange} probe={{ settingsNs: 'llm-pi-ai', baseURL: 'https://gateway.example' }}
+    reasoningLevels={['off', 'minimal', 'low', 'medium', 'high', 'max']}
+    disabled={false} attempt={0} t={key => en[key]} onBusyChange={() => {}}
+    operations={operations(() => Promise.resolve({
+      kind: 'found', models: [...['saved', 'tuned', 'plain', 'new'].map(id => ({ id, reasoningEfforts: disclosed })), { id: 'silent' }],
+    }))}
+  />)
+  fireEvent.click(screen.getByRole('button', { name: en.fetchModels }))
+  const picker = await screen.findByRole('dialog', { name: en.fetchTitle })
+  fireEvent.click(within(picker).getByRole('checkbox', { name: 'new' }))
+  fireEvent.click(within(picker).getByRole('checkbox', { name: 'silent' }))
+  fireEvent.click(within(picker).getByRole('button', { name: en.fetchAdopt }))
+  // The adapter in this test does not accept `xhigh`, so no row stores it.
+  const accepted = { low: 'low', medium: 'medium', high: 'high', max: 'max' }
+  expect(onChange).toHaveBeenCalledExactlyOnceWith([
+    { id: 'saved', reasoningEfforts: accepted },
+    { id: 'tuned', reasoningEfforts: { high: 'high' } },
+    { id: 'plain', reasoningEfforts: false },
+    { id: 'new', reasoningEfforts: accepted },
+    { id: 'silent' },
+  ])
+})

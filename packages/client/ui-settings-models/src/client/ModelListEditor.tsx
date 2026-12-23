@@ -146,14 +146,24 @@ function capacitySpelling(value: number | undefined): string {
   return value === undefined ? '' : formatCapacity(value)
 }
 
-/** Adopt a candidate, preserving disclosed capacities and input types. */
-function adopt(candidate: LlmDiscoveredModel): ModelDraft {
+/**
+ * The `reasoningEfforts` a candidate's disclosed levels declare, limited to
+ * levels the adapter accepts; empty when it discloses none.
+ */
+function disclosedEfforts(candidate: LlmDiscoveredModel | undefined, levels: readonly string[]): ModelDraft {
+  const offered = candidate?.reasoningEfforts?.filter(level => levels.includes(level)) ?? []
+  return offered.length === 0 ? {} : { reasoningEfforts: Object.fromEntries(offered.map(level => [level, level])) }
+}
+
+/** Adopt a candidate, preserving disclosed capacities, input types, and reasoning levels. */
+function adopt(candidate: LlmDiscoveredModel, levels: readonly string[]): ModelDraft {
   return {
     id: candidate.id,
     ...candidate.name === undefined ? {} : { name: candidate.name },
     ...candidate.contextWindow === undefined ? {} : { contextWindow: candidate.contextWindow },
     ...candidate.maxTokens === undefined ? {} : { maxTokens: candidate.maxTokens },
     ...candidate.inputModalities === undefined ? {} : { input: [...candidate.inputModalities] },
+    ...disclosedEfforts(candidate, levels),
   }
 }
 
@@ -349,12 +359,17 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
     const id = textOf(model, 'id')
     if (listed.has(id) && !isPicked(id)) removedRows.add(at)
   })
-  // A kept row the user already tuned wins over the provider's own numbers.
-  const keptRows = models.filter((_model, at) => !removedRows.has(at))
+  // A kept row the user already tuned wins over the provider's own numbers. One
+  // that never decided its reasoning levels takes the disclosed ones, so a
+  // model saved before the endpoint listed them gains them on the next fetch.
+  const acceptedLevels = props.reasoningLevels ?? []
+  const candidatesById = new Map(activeCandidates.map(candidate => [candidate.id, candidate]))
+  const keptRows = models.filter((_model, at) => !removedRows.has(at)).map(model =>
+    'reasoningEfforts' in model ? model : { ...model, ...disclosedEfforts(candidatesById.get(textOf(model, 'id')), acceptedLevels) })
   const keptIds = new Set(keptRows.map(model => textOf(model, 'id')))
   const addedRows = activeCandidates
     .filter(candidate => isPicked(candidate.id) && !keptIds.has(candidate.id))
-    .map(adopt)
+    .map(candidate => adopt(candidate, acceptedLevels))
   // An empty list serves the whole catalog, so emptying a non-empty list
   // would restore every model instead of removing the unchecked ones.
   const emptiesList = models.length > 0 && keptRows.length === 0 && addedRows.length === 0

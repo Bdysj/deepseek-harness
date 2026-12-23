@@ -953,7 +953,7 @@ function containsModelToken(name: string, candidate: string): boolean {
  * @param api - the route's wire protocol, when known; only entries speaking it qualify.
  * @returns the matching catalog entry, or `undefined` when no catalog id appears in the name.
  */
-function inferredCatalogEntry(id: string, api: string | undefined): Model<Api> | undefined {
+export function inferredCatalogEntry(id: string, api: string | undefined): Model<Api> | undefined {
   const name = id.toLowerCase()
   const search = (vendors: boolean): Model<Api> | undefined => {
     let best: Model<Api> | undefined
@@ -1000,6 +1000,7 @@ type ModelCompat = OpenAICompletionsCompat | OpenAIResponsesCompat | AnthropicMe
  * @param route - the route-level switches, when any.
  * @param base - the installed catalog entry of the same id, when one exists.
  * @param api - the model's resolved wire protocol.
+ * @param gateway - whether the model is served away from its vendor's endpoint.
  * @returns a `compat` field to spread into the model, or nothing.
  */
 function resolveModelCompat(
@@ -1036,6 +1037,15 @@ function resolveModelCompat(
     && 'supportsMidConvoEffort' in base.compat && base.compat.supportsMidConvoEffort === true
   if (gateway && inheritedEffortMarkers && !('supportsMidConvoEffort' in configured)) {
     configured['supportsMidConvoEffort'] = false
+  }
+  // `xhigh` and `max` exist only as Anthropic effort values: a thinking budget
+  // cannot express them. A model no catalog describes that declares either one
+  // therefore takes adaptive thinking with the selected effort, unless the
+  // profile decides `forceAdaptiveThinking` itself.
+  const efforts = entry.reasoningEfforts
+  if (api === 'anthropic-messages' && base === undefined && !('forceAdaptiveThinking' in configured)
+    && typeof efforts === 'object' && (efforts.xhigh !== undefined || efforts.max !== undefined)) {
+    configured['forceAdaptiveThinking'] = true
   }
   if (Object.keys(configured).length === 0) return {}
   // The installed entry's compat matches the entry's OWN api — a route-level

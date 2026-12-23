@@ -90,6 +90,43 @@ function reply(response: ServerResponse, body: object, status = 200): void {
   response.end(JSON.stringify(body))
 }
 
+describe('disclosed reasoning levels', () => {
+  const effort = (...levels: string[]) => ({
+    supported: true,
+    ...Object.fromEntries(['low', 'medium', 'high', 'xhigh', 'max'].map(level => [level, { supported: levels.includes(level) }])),
+  })
+
+  it('reads Anthropic effort support for models the catalog does not describe', async () => {
+    const server = await listingServer({ body: JSON.stringify({ data: [
+      { id: 'fixture-model-full', capabilities: { effort: effort('max', 'low', 'medium', 'high', 'xhigh') } },
+      { id: 'fixture-model-partial', capabilities: { effort: effort('low', 'high') } },
+      { id: 'claude-opus-5-5', capabilities: { effort: effort('low') } },
+      { id: 'no-effort', capabilities: { effort: { supported: false, low: { supported: false }, xhigh: null } } },
+      { id: 'null-effort', capabilities: { effort: null } },
+    ] }) })
+    const models = await discoverModels({ api: 'anthropic-messages', baseURL: server.url })
+    expect(models.map(model => [model.id, model.reasoningEfforts])).toEqual([
+      ['fixture-model-full', ['low', 'medium', 'high', 'xhigh', 'max']],
+      ['fixture-model-partial', ['low', 'high']],
+      ['claude-opus-5-5', undefined],
+      ['no-effort', undefined],
+      ['null-effort', undefined],
+    ])
+  })
+
+  it('reads supported_reasoning_levels as objects or names and drops unknown ones', async () => {
+    const server = await listingServer({ body: JSON.stringify({ data: [
+      { id: 'house-a', supported_reasoning_levels: [{ effort: 'none' }, { effort: 'low' }, { effort: 'max' }, { effort: 'ultra' }] },
+      { id: 'house-b', supported_reasoning_levels: ['high', 'minimal', null, 7] },
+      { id: 'house-c', supported_reasoning_levels: [] },
+      { id: 'house-d', supported_reasoning_levels: 'high' },
+    ] }) })
+    const ctx = await harness()
+    const models = await ctx.llm.discoverModels('llm-pi-ai', { api: 'openai-completions', baseURL: server.url })
+    expect(models.map(model => model.reasoningEfforts)).toEqual([['low', 'max'], ['minimal', 'high'], undefined, undefined])
+  })
+})
+
 describe('catalog-route model discovery', () => {
   it('includes the installed model input types for vision models', async () => {
     const ctx = await harness()

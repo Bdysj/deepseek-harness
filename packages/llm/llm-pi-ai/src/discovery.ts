@@ -14,7 +14,7 @@ import type { LlmDiscoveredModel, LlmModelDiscoveryOperation } from '@deepseek-a
 import { attributionHeaders } from '@deepseek-ai/dsh-llm'
 import { deadline, timeoutOf } from '@deepseek-ai/dsh-timeout'
 import type { Api, Model } from '@earendil-works/pi-ai'
-import { catalogModels } from './catalog.ts'
+import { catalogModels, inferredCatalogEntry, THINKING_LEVELS } from './catalog.ts'
 import { DEFAULT_MODEL_DISCOVERY_POLICY } from './config.ts'
 import type { ModelDiscoveryPolicy } from './config.ts'
 
@@ -82,7 +82,13 @@ interface ListingEntry {
   maxTokens?: unknown
   limit?: ListingLimit | null
   top_provider?: ListingTopProvider | null
-  capabilities?: { image_input?: { supported?: unknown } | null } | null
+  capabilities?: {
+    image_input?: { supported?: unknown } | null
+    /** Anthropic's effort support: one `{ supported }` object per level. */
+    effort?: Record<string, unknown> | null
+  } | null
+  /** Codex-style levels, as `{ effort }` objects or plain names. */
+  supported_reasoning_levels?: unknown
 }
 
 /** A positive integer field of a listing entry, or `undefined` when absent or unusable. */
@@ -99,6 +105,26 @@ function label(...candidates: readonly unknown[]): string | undefined {
     if (typeof candidate === 'string' && candidate.length > 0) return candidate
   }
   return undefined
+}
+
+/**
+ * The reasoning levels a listing entry discloses, least to greatest. Names
+ * pi-ai has no level for, such as `ultra`, are dropped, and so is `none`: a
+ * gateway can list it for a model whose upstream cannot turn reasoning off.
+ */
+function disclosedEfforts(entry: ListingEntry | null): readonly string[] | undefined {
+  const names = new Set<unknown>()
+  for (const [level, support] of Object.entries(entry?.capabilities?.effort ?? {})) {
+    if ((support as { supported?: unknown } | null)?.supported === true) names.add(level)
+  }
+  const listed = entry?.supported_reasoning_levels
+  if (names.size === 0 && Array.isArray(listed)) {
+    for (const level of listed as readonly unknown[]) {
+      names.add(typeof level === 'string' ? level : (level as { effort?: unknown } | null)?.effort)
+    }
+  }
+  const levels = THINKING_LEVELS.filter(level => level !== 'off' && names.has(level))
+  return levels.length === 0 ? undefined : levels
 }
 
 /**
@@ -233,12 +259,17 @@ function readListing(
       if (image === true) inputModalities = ['text', 'image']
       if (image === false) inputModalities = ['text']
     }
+    const efforts = disclosedEfforts(entry)
+    // A model the catalog describes keeps its catalog levels, which also state
+    // whether reasoning can be turned off; a listing cannot say that.
+    const reasoningEfforts = efforts !== undefined && inferredCatalogEntry(id, api)?.reasoning !== true ? efforts : undefined
     models.push({
       id,
       name,
       ...contextWindow === undefined ? {} : { contextWindow },
       ...maxTokens === undefined ? {} : { maxTokens },
       ...inputModalities === undefined ? {} : { inputModalities },
+      ...reasoningEfforts === undefined ? {} : { reasoningEfforts },
     })
   }
   return models

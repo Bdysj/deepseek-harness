@@ -48,4 +48,21 @@ describe('reasoning effort on third-party base URLs', () => {
     }).models
     expect(plain?.reasoning).toBe(false)
   })
+
+  it('sends declared xhigh or max as an Anthropic effort for a model no catalog describes', () => {
+    const served = (extra: Record<string, unknown>) => {
+      const [resolved] = resolveRouteModels({
+        provider: 'my-gateway', api: 'anthropic-messages', baseURL: 'https://llm.example.test',
+        models: [{ id: 'fixture-model-full', ...extra }], ...defaults,
+      }).models
+      return resolved
+    }
+    const levels = { low: 'low', medium: 'medium', high: 'high' }
+    const full = served({ reasoningEfforts: { ...levels, xhigh: 'xhigh', max: 'max' } })
+    expect(full?.thinkingLevelMap).toMatchObject({ ...levels, xhigh: 'xhigh', max: 'max', off: null })
+    expect(full?.compat).toEqual({ forceAdaptiveThinking: true })
+    expect(served({ reasoningEfforts: levels })?.compat).toBeUndefined()
+    expect(served({ reasoningEfforts: { ...levels, max: 'max' }, compat: { forceAdaptiveThinking: false } })?.compat)
+      .toEqual({ forceAdaptiveThinking: false })
+  })
 })

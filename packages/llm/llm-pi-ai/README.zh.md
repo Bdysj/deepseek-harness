@@ -137,7 +137,7 @@ profile 的 `models` 列表会替换而非扩展路由的已安装目录；每�
 
 ### 带推理（reasoning）与协议兼容运行
 
-`reasoningEfforts` 声明模型可选择的 thinking 等级：每个键都是选择器提供的等级，其值是分派时在协议中发送的拼写，因此 `max: ultra` 可以为拥有自有词汇的网关重命名等级。声明 `off` 表示该模型支持关闭思考；其值可以留空，此时 pi-ai 发送协议自己的指令：Responses 协议为 `reasoning.effort: "none"`，Anthropic Messages 为 `thinking: {type: disabled}`，Chat Completions 不发送任何内容，除非 `compat.thinkingFormat` 选择了厂商格式。未声明 `off` 时，Responses 协议与 Anthropic Messages 不带任何推理参数；`deepseek` 与 `openrouter` 格式同样不发送，`zai`、`qwen` 与 `qwen-chat-template` 格式仍会发送各自的关闭字段，Gemini 则发送为零的思考预算，对按等级思考的模型发送最低等级。省略该字段时保留已安装目录条目的能力；`false` 声明非推理模型。对于 pi-ai 无法识别的端点，`compat` 开关重塑请求——哪个角色携带系统提示词、哪个字段限制输出、thinking 等级如何传递——可逐路由、逐模型配置。条目与已安装目录都没有尺寸的模型，会采用路由的 `defaultContextWindow` 与 `defaultMaxTokens` 回退值。
+`reasoningEfforts` 声明模型可选择的 thinking 等级：每个键都是选择器提供的等级，其值是分派时在协议中发送的拼写，因此 `max: ultra` 可以为拥有自有词汇的网关重命名等级。声明 `off` 表示该模型支持关闭思考；其值可以留空，此时 pi-ai 发送协议自己的指令：Responses 协议为 `reasoning.effort: "none"`，Anthropic Messages 为 `thinking: {type: disabled}`，Chat Completions 不发送任何内容，除非 `compat.thinkingFormat` 选择了厂商格式。未声明 `off` 时，Responses 协议与 Anthropic Messages 不带任何推理参数；`deepseek` 与 `openrouter` 格式同样不发送，`zai`、`qwen` 与 `qwen-chat-template` 格式仍会发送各自的关闭字段，Gemini 则发送为零的思考预算，对按等级思考的模型发送最低等级。省略该字段时保留已安装目录条目的能力；`false` 声明非推理模型。在 Anthropic Messages 上，目录未描述且声明了 `xhigh` 或 `max` 的模型会以自适应思考发送所选等级，而不是思考预算，除非设置了 `compat.forceAdaptiveThinking`。对于 pi-ai 无法识别的端点，`compat` 开关重塑请求——哪个角色携带系统提示词、哪个字段限制输出、thinking 等级如何传递——可逐路由、逐模型配置。条目与已安装目录都没有尺寸的模型，会采用路由的 `defaultContextWindow` 与 `defaultMaxTokens` 回退值。
 
 确切模型元数据将 `reasoning.efforts` 按可选强度从低到高排列。配置函数可从该列表中选择，再由 `prepareCall()` 校验具体强度。适配器只接收解析后的控制项。pi-ai 把未指定等级的请求按 `off` 执行，因此支持 `off` 的模型在 profile 未设置 `reasoning` 时以它作为 `defaultEffort`，不支持 `off` 的模型没有默认等级，其请求携带的内容即所在协议在未声明 `off` 时发送的内容。选择 `off` 不保证禁用推理：以省略推理字段表达该值的协议会沿用网关默认行为。所选等级下产生的推理 token 都计入该请求的输出上限。
 
@@ -157,7 +157,7 @@ profile 的 `models` 列表会替换而非扩展路由的已安装目录；每�
 
 查询端点时，Host 向该端点发送协议和应用标识请求头，以及可用的认证请求头。优先使用表单中输入的 API 密钥。未输入时，仅在归一化后的列表 URL 和协议都与已保存路由相同的情况下，Host 才解析该路由显式配置的 `apiKeyEnv` 引用；部署配置中的 `headers` 也只在相同条件下发送。探测不使用提供方自行发现的环境凭据，不跟随重定向，也不调用管理 API。如不想发送探测请求，请直接手动输入模型 ID，无需选择**获取可用模型**。这不会改变推理请求的认证。
 
-OpenAI 和 Anthropic 的响应可使用标准 `data` 数组或带扩展字段的 `models` 对象。如果对象条目中的规范 ID 不同，仍以对象的键为请求 ID。Gemini 返回 `models` 数组；探测去掉 `models/` 前缀，并跳过已声明生成方式但不含 `generateContent` 的条目。探测会读取端点提供的模型名称与容量。对于 Anthropic 列表，`capabilities.image_input.supported` 为真时填入文本和图片输入，为假时仅填入文本。只有模型的列表 URL 和协议均与已安装目录一致时，缺少的值才可从该目录继承。探测不会根据模型 ID 推断推理等级，也不会发起生成请求确认能力。
+OpenAI 和 Anthropic 的响应可使用标准 `data` 数组或带扩展字段的 `models` 对象。如果对象条目中的规范 ID 不同，仍以对象的键为请求 ID。Gemini 返回 `models` 数组；探测去掉 `models/` 前缀，并跳过已声明生成方式但不含 `generateContent` 的条目。探测会读取端点提供的模型名称与容量。对于 Anthropic 列表，`capabilities.image_input.supported` 为真时填入文本和图片输入，为假时仅填入文本。只有模型的列表 URL 和协议均与已安装目录一致时，缺少的值才可从该目录继承。对于已安装目录未描述的模型，探测还会从 `capabilities.effort` 或 `supported_reasoning_levels` 数组（元素为等级名称或 `{ effort }` 对象）读取推理等级；pi-ai 没有对应等级的名称以及 `none` 会被忽略。目录已描述的模型保留目录中的等级。探测不会根据模型 ID 推断推理等级，也不会发起生成请求确认能力。
 
 在适配器配置中与 `providers` 并列设置 `modelDiscovery`，即可独立于推理请求调整列表请求策略。`timeoutMs` 限制每次尝试的时长，包括读取响应体（默认 `5000`）。`totalTimeoutMs` 限制凭据解析、所有分页与重试等待的总时长（默认 `60000`）。`maxRetries` 限制每页的额外尝试次数（默认 `5`，设为 `0` 可关闭重试）。指数退避从 `initialDelayMs` 开始（默认 `250`），上限是 `maxDelayMs`（默认 `4000`）。探测重试暂时性传输及 HTTP 错误，不重试 401 或 403 等拒绝、重定向或无效列表。Anthropic 探测按 `has_more` 和 `last_id` 获取后续页。取消或任一页失败时，不返回部分列表。
 
