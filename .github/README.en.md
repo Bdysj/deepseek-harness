@@ -52,6 +52,7 @@ After the first install, update from inside the app.
 
 Versions are numeric, without commit IDs.
 
+- **0.3.4:** fetching available models now fills in the reasoning levels the endpoint lists; for Claude models missing from the built-in catalog, extra-high and max are sent as selected.
 - **0.3.3:** rewrote per-turn usage tier copy with plain usage guidance and a fresh-context tip at high usage instead of outage wording.
 - **0.3.2:** reasoning effort now applies to models on third-party base URLs.
 - **0.3.1:** fixed known issues.
