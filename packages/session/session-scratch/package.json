@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-session-scratch",
   "description": "Private per-Session directory for intermediate files, deleted with its Session",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "publishConfig": {
     "access": "public"
   },
