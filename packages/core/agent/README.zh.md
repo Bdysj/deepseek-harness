@@ -25,6 +25,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+`model/selection` 的可选字段 `routing` 记录团队档位决策。只有选定的提供方、模型和推理强度进入模型配置。选档记录可在 `routing.reason` 中保留一条简短的任务依据供展示。
+
 将 `dsh-agent` 与 `dsh-session-projection` 一起挂载：它提供 `ctx.agents`、`Agent` 句柄，以及读取已记录轮次和步骤位置的 `turnBoundaryOf(session)`。创建或恢复 Agent 还需要驱动器注册工厂；随附驱动器是 `dsh-agent-loop`。 [Session 模型选择](#model-selection) 通过每个句柄的 `agent.model` 提供。
 
 ### 创建或恢复 agent

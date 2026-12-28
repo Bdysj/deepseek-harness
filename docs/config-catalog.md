@@ -5028,10 +5028,30 @@ export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
 ```ts config-catalog
 /** Host configuration for continuable subagent capacity. */
 export interface Config {
+  /** Apply the configured levels to all local subagents, independently of Team mode. */
+  tierRouting: Volatile<boolean>
+  /** Allow higher levels on follow-up messages. */
+  tierUpgrade: Volatile<boolean>
+  /** Allow lower levels on follow-up messages. */
+  tierDowngrade: Volatile<boolean>
+  /** User-approved routes ordered by level. Gaps are allowed. */
+  modelTiers: Volatile<ModelTier[]>
   /** Maximum live children sharing uninterrupted continuable parent links; defaults to 8. */
   maxActiveSubagents: Volatile<number>
   /** Default delegation depth for tools without an explicit limit; defaults to 1. */
   maxDepth: Volatile<number>
+}
+
+/** One complete route from the global settings document. */
+export interface ModelTier {
+  /** Unique capability rank from 1 to 5. */
+  level: number
+  /** Provider id in the model catalog. */
+  provider: string
+  /** Exact model id within this provider. */
+  model: string
+  /** Fixed reasoning effort id. Omit to use the model default. */
+  reasoningEffort?: string | undefined
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-subagent -->

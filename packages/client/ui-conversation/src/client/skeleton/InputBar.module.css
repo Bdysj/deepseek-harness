@@ -461,3 +461,48 @@
 .activity { display: flex; align-items: center; flex: none; }
 .activity:empty { display: none; }
 .activityExpanded { flex: 1; min-width: 0; }
+
+/* Overlay the Lexical line without placing unsent text in the editable DOM. */
+.grow:has(.prediction) {
+  display: grid;
+}
+
+.grow:has(.prediction) > .input,
+.prediction {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.prediction {
+  z-index: 1;
+  padding: 4px 8px 0 14px;
+  color: var(--dsw-alias-label-caption);
+  pointer-events: none;
+  user-select: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.predictionPrefix {
+  visibility: hidden;
+}
+
+.prediction button {
+  all: unset;
+  display: contents;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.prediction kbd {
+  margin-inline-start: 6px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  padding: 1px 5px;
+  font: inherit;
+  font-size: 0.8em;
+}
+
+.input[data-composer-composing] + .prediction {
+  visibility: hidden;
+}

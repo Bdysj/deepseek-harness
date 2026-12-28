@@ -13,13 +13,13 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 
 type Script = ConstructorParameters<typeof MockAdapter>[0]
 
-async function setup(script: Script) {
+async function setup(script: Script, routing = {}) {
   const ctx = new Context()
   const adapter = new MockAdapter(script)
   await mountAgentLoopTestDependencies(ctx, { workingDirectory: true })
   const { cwd } = await mountPtcRuntime(ctx)
   await ctx.plugin(AgentLoop, {})
-  await ctx.plugin(SubagentRuntime)
+  await ctx.plugin(SubagentRuntime, routing)
   await ctx.plugin(spawn, { providerName: 'spawn' })
   await ctx.plugin(PtcWorkflowEngine, {})
   ctx.llm.registerAdapter(['mock'], adapter)
@@ -28,6 +28,33 @@ async function setup(script: Script) {
 }
 
 describe('dsh-workflow-ptc over the real in-process stack', () => {
+  it('routes explicit levels and legacy calls through the same global menu without team mode', async () => {
+    const { ctx, parent, adapter } = await setup([textResponse('one'), textResponse('two'), textResponse('three'), textResponse('four')], {
+      tierRouting: true,
+      modelTiers: [{ level: 5, provider: 'mock', model: 'deep' }, { level: 2, provider: 'mock', model: 'fast' }],
+    })
+    vi.spyOn(ctx.llm, 'isModelInCatalog').mockResolvedValue(true)
+    expect(ctx.workflowEngine.agentLevels).toEqual([2, 5])
+    const run = ctx.workflowEngine.start({
+      meta: { name: 'levels', description: 'route each agent' },
+      script: `return [
+        await agent('old script'),
+        await agent('approved', { provider: 'mock', model: 'deep' }),
+        await agent('unsupported', { provider: 'outside', model: 'expensive' }),
+        await agent('hard', { level: 5, routing_reason: 'Check edge cases' }),
+      ]`,
+      parent,
+    })
+    try {
+      const result = await run.result
+      expect(result.stopReason, result.error).toBe('completed')
+      expect(adapter.requests.map(r => r.model)).toEqual(['fast', 'deep', 'fast', 'deep'])
+      expect(parent.model.current()?.model).toBe('mock')
+    } finally {
+      await run.dispose()
+    }
+  })
+
   it('runs a two-stage workflow: a plain child, then a schema child through the structured runtime', async () => {
     const { ctx, parent } = await setup([
       textResponse('the file list is a.ts'),

@@ -7,7 +7,7 @@
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {
-  LlmDiscoveredModel, LlmModelDiscoveryRequest,
+  PredictionEdit, PredictionSnapshot, LlmDiscoveredModel, LlmModelDiscoveryRequest,
   SettingsNamespaceView, SettingsPathOpView,
 } from '@deepseek-ai/dsh-api-remotes/client'
 
@@ -32,6 +32,8 @@ export type ModelDiscoveryOutcome =
 
 /** The Host operations the Models page and its cards invoke. */
 export interface ModelsOperations {
+  /** Read or edit the local prediction preferences. */
+  preferences?: (op?: PredictionEdit) => Promise<PredictionSnapshot | undefined>
   /**
    * Store one credential literal under its reference.
    * @param ref - credential reference name.
@@ -75,6 +77,12 @@ export interface ModelsOperations {
  */
 export function createModelsOperations(ctx: ClientContext): ModelsOperations {
   return {
+    preferences: async (op) => {
+      const remote = ctx.get('remote.promptPrediction') as ClientContext['remote']['promptPrediction'] | undefined
+      if (!remote) return undefined
+      const result = await remote.preferences(op)
+      return result.ok ? result.value : undefined
+    },
     storeCredential: async (ref, value) => {
       const response = await ctx.remote.credentials.set(ref, value)
       return response.ok ? undefined : response.error.message

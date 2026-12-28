@@ -23,6 +23,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+仅所有者可以访问 promptPrediction。偏好保存在当前 DSH 用户目录下的 storages/prompt-prediction/preferences.sqlite。全局和工作区学习可分别启用。仅记录所有者发送的符合条件的短回复，删除会话时撤销其贡献。固定常用语由用户修改或清空。
+
 请把本包作为 Loader entry 挂载到提供浏览器配置的 profile 中。本 entry 不依赖提供方是否存在而注册 settings 与 credentials namespace，因此缺少提供方会在调用时产生具名配置错误。它生成的 descriptor 进入严格 Typert 注册表，而 settings 与凭据 Definition 仍是普通 Cordis 服务，自身不承担任何 wire 义务。
 
 `describe(refs)` 以请求的名字为键返回一份 map，因此设置页描述其各行携带的全部引用时，这些行会一起落定。单次调用最多接受 64 个名字，无效名字或空写入值报告为 `bad-request`，并逐字段复制每个答案——提供方返回超出 `CredentialInfo` 声明的内容也无法扩大跨越 wire 的字段。视图可包含提供方生成的 `masked` 预览，不包含完整的已保存值。有效的 `set(ref, value)` 与 `unset(ref)` 调用把提供方拒绝报告为 `credential-rejected`，携带提供方的消息，details 中只有该引用。完整机密值只在这个方向跨越 wire：这里没有任何方法会返回它。
@@ -48,11 +50,19 @@ kind: "package-reference"
 <a id="model-experience"></a>
 ## 模型体验
 
-无，因为 settings 与凭据配置属于浏览器和 Host 状态，并且不注册提示词、工具或会话事件。
+### 输入预测
+
+#### 模型看到的内容
+
+用户显式选择的模型收到一条指令和一条包含所有者本轮提问与最终回复摘录的用户消息。调用前通过 `session/prompt-prediction-request` 事件记录辅助请求。请求不含工具，短语库留在本地。
+
+#### Token 影响
+
+本地预测不消耗 token。模型预测每轮最多调用一次，提问与回复分别截取最多 220 和 560 个 UTF-8 字节，输出上限 64 个 token，超时为三秒。本地优先模式命中规则时跳过模型调用。
 
 #### KV Cache 影响
 
-无直接影响；读取或写入这些配置值不会改变已经在途的模型请求。
+辅助请求不改变主对话缓存。用户发送草稿后，建议内容才会进入对话。
 
 ## 已知限制与延期工作
 

@@ -27,6 +27,10 @@ Desktop and Web interactions follow the [product analytics policy](../product-an
 <a id="use-this-package"></a>
 ## Use this package
 
+Input prediction starts disabled. Local-first mode uses a configured model only when local rules find no reply. An empty model selection keeps all modes local. The owner can review and clear phrases and usage, and choose retention for learned replies.
+
+The team model editor lists catalog models and their supported reasoning efforts. Save writes all five optional levels and both change permissions together against the loaded settings revision.
+
 The section title and introduction form one group above the provider list. Expanded model fields separate adjacent field groups more than labels from their controls, and model-list actions follow the shared control-radius scale.
 
 Saving credentials or a custom provider preserves the selected model. The user can select an available model from the composer.

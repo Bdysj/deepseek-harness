@@ -145,14 +145,19 @@ export function requireLocalActivation(activation: Activation): LocalActivation 
  */
 export function observeLocalFailure(activation: LocalActivation, wake: () => void): void {
   const child = activation.handle.agent
-  child.ctx.on('agent/error', ({ agent }) => {
+  let deniedTurn: number | undefined
+  child.ctx.on('agent/error', ({ agent, error, turn }) => {
     if (agent !== child) return
+    // A denied request returns the claimed input. Settle this activation instead of waiting for another wake.
+    if (error instanceof SubagentError && (error.code === 'MODEL_ROUTE_NOT_ALLOWED' || error.code === 'INVALID_MODEL_SELECTION_SETTINGS')) {
+      deniedTurn = turn
+    }
     activation.failureAt = child.session.seq
     wake()
   })
   child.ctx.on('session/event', (session, event) => {
     if (session === child.session && event.type === 'turn/end'
-      && activation.failureAt !== undefined && event.seq >= activation.failureAt) {
+      && deniedTurn !== event.data.turn && activation.failureAt !== undefined && event.seq >= activation.failureAt) {
       activation.failureAt = undefined
     }
   })

@@ -30,6 +30,8 @@ import type { InjectFace, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-sl
 import type { LlmNativeAuth, SettingsNamespaceView } from '@deepseek-ai/dsh-api-remotes/client'
 // Type-only: pulls this package's SlotMap merge (the two Models child slots).
 import type {} from './slot-contract.ts'
+import { PredictionSettings } from './PredictionSettings.tsx'
+import { TeamRouting } from './TeamRouting.tsx'
 import { CustomProviderCard } from './CustomProviderCard.tsx'
 import { deriveKeyRef, OFFICIAL_PROVIDER, PI_AI_ADAPTER_NS, PI_AI_PROFILE_PATH, protocolChoices, providerUsable, reasoningLevelChoices } from './store.ts'
 import type { ModelsSettingsStore, ProviderRow } from './store.ts'
@@ -323,6 +325,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   const [savedTarget, setSavedTarget] = useState<ProviderIdentity | undefined>(undefined)
   const [dismissedSetup, setDismissedSetup] = useState<ReadonlySet<string>>(() => new Set())
 
+  const refreshModels = useCallback(() => controller.load(), [controller])
   const announceSaved = useCallback((target: ProviderIdentity): void => {
     // Announced only once the refreshed directory is in the snapshot the
     // notice reads its name from: an apply can rename the route, and the
@@ -781,6 +784,8 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
           </div>
         )}
       </div>
+      <PredictionSettings operations={operations} t={t} candidates={state.tierCandidates ?? []} />
+      <TeamRouting state={state} operations={operations} t={t} refresh={refreshModels} />
       {renderSlot('settings.models.footer', {})}
       <Modal
         open={deleteTarget !== undefined}

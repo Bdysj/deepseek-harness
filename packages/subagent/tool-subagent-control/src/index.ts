@@ -12,7 +12,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { defineTool, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
-import { ROOT_AGENT_NAME } from '@deepseek-ai/dsh-subagent'
+import { ROOT_AGENT_NAME, routingCriterion, tieredTool } from '@deepseek-ai/dsh-subagent'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import type {} from '@deepseek-ai/dsh-agent-team'
 import { registerListAgents } from './list-agents.ts'
@@ -41,13 +41,25 @@ export function apply(ctx: Context, config: Config = {}): void {
   const interrupt = config.interrupt !== false
   registerListAgents(ctx)
   registerWaitAgent(ctx)
-  const sendMessage = defineTool({
+  const sendMessage = tieredTool(() => ctx.subagents.tierPolicy(), (levels, policy) => defineTool({
     name: 'send_message',
     host: 'independent',
     description:
       'Send a message to an agent. A working agent receives it at its next step; an idle agent starts a new turn with it. '
       + 'Returns delivery confirmation.',
     parameters: {
+      ...levels && levels.length > 1 && (policy?.upgrade || policy?.downgrade) ? {
+        routing_reason: {
+          type: 'string' as const,
+          description: 'Required only with level. Name the changed task requirement in the user’s language (one short phrase, max 160 characters).',
+        },
+        level: {
+          type: 'integer' as const, enum: levels,
+          description: 'Change a descendant’s level for follow-up work. Omit to keep its level, for peers and for the lead.'
+            + (policy.upgrade ? ' Raise it if reasoning gets harder.' : '')
+            + (policy.downgrade ? ' Lower it for simpler remaining work.' : ''),
+        },
+      } : {},
       agent: {
         type: 'string',
         required: true,
@@ -65,8 +77,10 @@ export function apply(ctx: Context, config: Config = {}): void {
         additionalProperties: false,
         properties: {
           messageId: { type: 'string', required: true },
+          ...levels ? { routing: { type: 'string' as const } } : {},
         },
       },
+      ...levels ? { presentationMeta: (_args: object, value: { routing?: string }) => ({ ...value }) } : {},
       render: (args, _value) => [{
         type: 'text',
         text: `message delivered to agent ${args.agent}`,
@@ -79,10 +93,16 @@ export function apply(ctx: Context, config: Config = {}): void {
       }
       const message: ContentBlock[] = [{ type: 'text', text: args.message }]
       const targetId = await ctx.subagents.resolveName(sender, args.agent, exec.signal)
+      if (args.level !== undefined || levels) {
+        return ctx.subagents.sendWithRouting(sender, targetId, message, {
+          signal: exec.signal,
+          ...args.level === undefined ? {} : { level: args.level, routingReason: routingCriterion(args.routing_reason) },
+        })
+      }
       const messageId = await ctx.subagents.sendMessage(sender, targetId, message, { signal: exec.signal })
       return { messageId }
     },
-  })
+  }))
   ctx.tools.register(sendMessage)
   ctx.systemPrompt.context({
     name: 'subagent:identity',

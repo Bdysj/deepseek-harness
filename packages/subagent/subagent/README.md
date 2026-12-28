@@ -25,6 +25,8 @@ Use `dsh-subagent` to delegate work through named providers and collect managed 
 <a id="use-this-package"></a>
 ## Use this package
 
+With `tierRouting`, every local child uses an approved model and effort from `modelTiers`, independently of Team mode. A caller without a level uses the lowest rank matching its explicit model and effort, then its model, then the lowest configured rank. A continuation retains an available rank. Removed ranks default to the lowest remaining rank. The child records the choice, source and settings revision in `model/selection`. External backends cannot enforce this policy and reject delegation while it applies. The `agentCollaboration` projection counts received agent messages after the opening assignment, excluding completion notices and inherited history. It counts automatic level changes from recorded continuation selections.
+
 Each start accepts an optional Host-chosen `cwd`; a relative path resolves against the parent's current directory, and omission starts the child in that directory. The child keeps its parent's origin metadata and enters its starting directory through `ctx.workingDirectory.set`. A child-owned directory value follows any inherited history, survives continuation and restart, and is independent of later parent changes.
 
 This package is the contract every delegation setup shares. You enable it by mounting the service together with one or more provider backends and the model-facing delegation tool; from then on, an agent can delegate work and the service routes each request to the named provider.

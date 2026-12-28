@@ -135,6 +135,16 @@ const identityValueSchema = z.discriminatedUnion('mode', [
   }).strict(),
   z.object({
     mode: z.literal('continuable'),
+    routing: z.object({
+      level: z.number().int().min(1).max(5),
+      previousLevel: z.number().int().min(1).max(5).optional(),
+      reason: z.string().optional(),
+      revision: z.string(),
+      source: z.enum(['initial', 'continuation', 'manual']),
+      provider: z.string(),
+      model: z.string(),
+      reasoningEffort: z.string().optional(),
+    }).optional(),
     label: z.string(),
     seq: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).transform(SessionSeq),
   }).strict(),
@@ -182,12 +192,55 @@ export const subagentIdentityProjectionDefinition = {
   stateSchema: identityStateSchema,
   init: () => ({}),
   apply: (state, event) => {
+    if (event.type === 'model/selection' && state.identity?.mode === 'continuable') {
+      const { routing, ...selection } = event.data
+      const { routing: previous, ...identity } = state.identity
+      if (routing === undefined) return previous === undefined ? state : { identity }
+      return { identity: { ...identity, routing: { ...routing, ...selection } } }
+    }
     if (event.type !== 'subagent/descriptor') return state
     const identity = descriptorIdentity(event)
     return identity === undefined ? {} : { identity }
   },
   wire: { viewSchema: identitySchema, view: state => state.identity ?? null },
-  // Bumped when the identity gained its `seq` field: an older checkpoint row
-  // would replay into a value the schema rejects, so it must refold instead.
-  stateVersion: 2,
+  // Rebuild older checkpoints to include model assignments recorded after the descriptor.
+  stateVersion: 3,
 } satisfies ProjectionDefinition<'subagent', IdentityState>
+
+const activityCounts = z.object({
+  received: z.number().int().nonnegative(),
+  upgrades: z.number().int().nonnegative(),
+  downgrades: z.number().int().nonnegative(),
+}).strict()
+
+const activityState = activityCounts.extend({
+  inherited: z.number().int().nonnegative(),
+  awaitingTask: z.boolean(),
+})
+
+/** Count delivered agent messages once at the recipient, excluding the opening assignment and system notices. */
+export const collaborationProjectionDefinition = {
+  key: 'agentCollaboration',
+  stateSchema: activityState,
+  init: (header, inherited) => ({
+    inherited: Number(inherited), awaitingTask: header.origin === 'subagent', received: 0, upgrades: 0, downgrades: 0,
+  }),
+  apply: (state, event) => {
+    if (event.seq < state.inherited) return state
+    if (event.type === 'user/message' && event.data.source.kind === 'agent-message') {
+      if (state.awaitingTask) return { ...state, awaitingTask: false }
+      return { ...state, received: state.received + 1 }
+    }
+    if (event.type !== 'model/selection') return state
+    const choice = event.data.routing
+    if (choice?.source !== 'continuation' || choice.previousLevel === undefined) return state
+    if (choice.level > choice.previousLevel) return { ...state, upgrades: state.upgrades + 1 }
+    if (choice.level < choice.previousLevel) return { ...state, downgrades: state.downgrades + 1 }
+    return state
+  },
+  wire: {
+    viewSchema: activityCounts,
+    view: ({ received, upgrades, downgrades }) => ({ received, upgrades, downgrades }),
+  },
+  stateVersion: 1,
+} satisfies ProjectionDefinition<'agentCollaboration', z.infer<typeof activityState>>

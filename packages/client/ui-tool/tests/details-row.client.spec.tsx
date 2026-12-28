@@ -30,6 +30,14 @@ function result(name: string, value: unknown, args = '{}'): ToolResultNode {
 afterEach(cleanup)
 
 describe('detailsCardModel', () => {
+  it.each(['subagent', 'subagent_fork', 'send_message'])('renders the recorded model assignment on %s', (toolName) => {
+    const routing = toolName === 'send_message' ? 'L2 → L5 · p/deep · high' : 'L2 · p/fast'
+    const block = { ...result(toolName, {}, '{"description":"review","agent":"reviewer"}'), meta: { routing } }
+    const inspect = vi.fn()
+    render(<DetailsRow {...{ useDisclosure, toolName, block, inspect, t } as Parameters<typeof DetailsRow>[0]} />)
+    expect(screen.getByText(routing, { exact: false })).toBeTruthy()
+  })
+
   it('reads the recorded goal phase and activation, including blockers and absence', () => {
     const model = (value: unknown) => detailsCardModel(result('get_goal', value), t, 'en')
     expect(model({ goal, activation: 'disarmed' })?.items[0]).toEqual({ title: 'Ship compact cards', fields: [{ label: 'Status', value: 'Awaiting continuation' }, { label: 'Rounds', value: '2 / 8' }] })

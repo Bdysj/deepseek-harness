@@ -25,6 +25,11 @@ interface ToolOutputDefinition {
 ```ts type-equiv
 /** A registered tool: its schema plus the execution function. */
 interface ToolDefinition extends ToolSchema {
+  /**
+   * Resolve the active declaration at lookup. The registration retains ownership of guidance.
+   * @returns a stable variant with the same name, or undefined to hide it.
+   */
+  currentDefinition?(): ToolDefinition | undefined
   /** Mandatory canonical output declaration. */
   readonly output: ToolOutputDefinition
   /**

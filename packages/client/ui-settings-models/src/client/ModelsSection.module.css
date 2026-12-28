@@ -1331,3 +1331,62 @@ select.input {
     font-size: 16px;
   }
 }
+
+.tierToggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.tierRow {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 24px minmax(0, 2fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.tierRow select.input {
+  min-width: 0;
+  max-width: none;
+  width: 100%;
+  text-overflow: ellipsis;
+}
+
+.tierRow select:only-of-type {
+  grid-column: 2 / -1;
+}
+
+@media (width <= 560px) {
+  .tierRow select {
+    grid-column: 2 / -1;
+  }
+}
+
+.predictDetails summary {
+  cursor: pointer;
+}
+
+.predictRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 6px;
+}
+
+.predictRow > :is(.input, span) {
+  flex: 1 1 130px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+}
+
+.predictRow select.input:nth-child(2) {
+  flex-grow: 2;
+  flex-basis: 200px;
+}
+
+.tierToggle select.input {
+  width: auto;
+}

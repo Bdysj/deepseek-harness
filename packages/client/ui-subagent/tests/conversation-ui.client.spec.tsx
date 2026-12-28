@@ -1357,11 +1357,17 @@ describe('CatalogTree', () => {
         },
       },
     }
+    type Selection = NonNullable<NonNullable<SessionSummary['projectionValues']>['modelSelection']>
+    type Effort = NonNullable<Selection['lastUsed']>['reasoningEffort']
     const summaries: SessionListState['byId'] = {
       [runningId]: {
         ...summary(runningId, 500),
         running: true,
         projectionValues: {
+          modelSelection: {
+            lastUsed: { provider: 'openai', model: 'gpt-6.2-sol', reasoningEffort: 'high' as NonNullable<Effort> },
+            next: { provider: 'other', model: 'pending' },
+          },
           subagentTiming: { settledMs: 2_000, active: { since: 1_000, through: 1_500 } },
           tokenUsage: { uncachedInputTokens: 2_000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0 },
         },
@@ -1399,7 +1405,7 @@ describe('CatalogTree', () => {
     expect(rows[0]!.details).toEqual({
       title: 'Build feature',
       statusText: 'running · continuable',
-      description: ['Name: builder'],
+      description: ['Last model · gpt-6.2-sol · openai', 'Reasoning effort · high', 'Name: builder'],
       usage: { tokens: 2_500, durationMs: undefined },
     })
     expect(rows[1]!.details?.usage).toEqual({ tokens: undefined, durationMs: 4_000 })

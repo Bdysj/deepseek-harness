@@ -15,6 +15,7 @@ import type { AgentOptions } from '@deepseek-ai/dsh-agent'
 import type { ReasoningEffortId } from '@deepseek-ai/dsh-llm/types'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import {
+  tieredTool, routingCriterion,
   assertSubagentMaxDepth,
   delegationDepthOf,
   parentAgentOptionsForDelegation,
@@ -215,7 +216,7 @@ export function apply(ctx: Context, config: Config): void {
     const wording = providerWording(subagentProvider.inheritsParentContext)
     const providerRouteDefaults = subagentProvider.agentRouteDefaults
     const providerSource = config.modelDiscovery === true ? ' Use a provider id listed by `list_subagent_models`.' : ''
-    const definition = defineTool({
+    const definition = tieredTool(() => ctx.subagents.tierPolicy(), levels => defineTool({
       name: toolName,
       host: 'independent',
       guidance: {
@@ -256,7 +257,17 @@ export function apply(ctx: Context, config: Config): void {
             description: presets.description,
           },
         },
-        ...modelSelectionEnabled ? {
+        ...levels !== undefined && levels.length > 1 ? {
+          routing_reason: {
+            type: 'string' as const, required: true,
+            description: 'In the user’s language, name the task requirement justifying this level in one short phrase (max 160 characters). No private reasoning.',
+          },
+          level: {
+            type: 'integer' as const, enum: levels, required: true,
+            description: 'Available levels increase in capability. Choose the lowest reliable level for the reasoning, uncertainty, dependencies, decisions and verification needed. Prompt length does not measure difficulty. Reuse a child for related work or pass its findings to a new child for independent work.',
+          },
+        } : {},
+        ...levels === undefined && modelSelectionEnabled ? {
           provider: {
             type: 'string' as const,
             description: 'LLM provider id for the subagent. Set it with `model` only when the task requires a specific model.'
@@ -278,11 +289,12 @@ export function apply(ctx: Context, config: Config): void {
           additionalProperties: false,
           properties: {
             kind: { type: 'string', required: true, const: 'activation' },
+            ...levels ? { routing: { type: 'string' as const } } : {},
             name: { type: 'string', required: true },
           },
         },
         render: (_args, value) => [{ type: 'text', text: `started subagent ${value.name}` }],
-        presentationMeta: (_args, value) => ({ kind: value.kind, name: value.name }),
+        presentationMeta: (_args, value) => ({ ...value }),
       },
       isConcurrencySafe: () => true,
       async execute(args, exec) {
@@ -294,7 +306,14 @@ export function apply(ctx: Context, config: Config): void {
 
         const agentPreset = presets.resolve(args as PresetSelectionRequest)
         const modelRequest = delegationModelRequest(args as DelegationModelRequest)
-        const settingsRoute = hasDelegationModelRequest(modelRequest) ? undefined : settingsDefaultRoute(subagentProvider)
+        const policy = ctx.subagents.tierPolicy()
+        if (policy && policy.tiers.length > 1 && args.level === undefined) {
+          throw new SubagentError('Choose a configured level for this task.', 'MODEL_ROUTE_NOT_ALLOWED')
+        }
+        if (policy && ['provider', 'model', 'reasoning_effort'].some(field => Object.hasOwn(args, field))) {
+          throw new SubagentError('Choose a configured level instead of model parameters.', 'MODEL_ROUTE_NOT_ALLOWED')
+        }
+        const settingsRoute = policy || hasDelegationModelRequest(modelRequest) ? undefined : settingsDefaultRoute(subagentProvider)
         const routes = modelSelectionEnabled && hasDelegationModelRequest(modelRequest)
           ? ctx.get('subagentModelSelection')?.allowedRoutes()
           : undefined
@@ -350,14 +369,15 @@ export function apply(ctx: Context, config: Config): void {
         const started = await ctx.subagents.startActivation({
           provider: config.provider,
           label: args.description,
+          ...args.level === undefined ? {} : { level: args.level, routingReason: routingCriterion(args.routing_reason) },
           ...args.name === undefined ? {} : { name: args.name },
           ...request,
           signal: exec.signal,
           delivery: 'parent',
         })
-        return { kind: 'activation' as const, name: started.name }
+        return { kind: 'activation' as const, name: started.name, ...started.routing ? { routing: started.routing } : {} }
       },
-    })
+    }))
     const disposeTool = ctx.effect(() => ctx.tools.register(definition))
     // oxlint-disable-next-line typescript/no-misused-promises -- Tool and guidance disposal are synchronous.
     mounted = { subagentProvider, definition, disposeTool }

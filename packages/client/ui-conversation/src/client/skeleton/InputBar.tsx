@@ -13,6 +13,7 @@
  * trigger instead of a parallel tree.
  */
 
+import { usePrediction } from './usePrediction.ts'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent, MouseEvent } from 'react'
 import clsx from 'clsx'
@@ -53,7 +54,7 @@ export const InputBar = memo(function InputBar({
   useAccess, useMobile, useDocumentPortal,
   useProjection, sessionId, variant, occurrence, disabled: inert = false, blocked,
   workspacePickerOpen = false, onRequestWorkspace,
-  placeholder, accessory,
+  placeholder, accessory, prediction,
 }: InputBarProps) {
   const input = useInput(s => s)
   const notice = useNotices(s => s)
@@ -428,6 +429,9 @@ export const InputBar = memo(function InputBar({
     return translated !== hintKey ? translated : rawHint
   })()
 
+  const completion = usePrediction(sessionId, running, draft, prediction, inputActions, cardRef,
+    editable && !disabled && subagent === null && !commandMenuOpen && !pendingHumanInput
+      && !promptError && input?.phase === 'plain' && !input.queue.length && !input.attachmentIds.length && !blocked)
   const placeholderText = placeholder ?? (disabled
     ? t('placeholder.unavailable')
   // The steer hint deliberately outranks the plan placeholder:
@@ -462,6 +466,7 @@ export const InputBar = memo(function InputBar({
         ref={cardRef}
         tabIndex={-1}
         className={clsx(css.card, workspaceTrigger && css.cardWorkspaceTrigger)}
+        onKeyDownCapture={completion.keyDown}
         data-composer-card
         onClick={workspaceTrigger ? onRequestWorkspace : undefined}
         onPointerDown={workspaceTrigger ? (e) => { e.stopPropagation() } : undefined}
@@ -504,7 +509,14 @@ export const InputBar = memo(function InputBar({
           workspacePickerOpen={workspacePickerOpen}
           onWorkspaceKeyDown={onWorkspaceKeyDown}
           hint={hint}
-          showPlaceholder={draft === '' && attachments.length === 0 && !claimActive}
+          prediction={completion.text && (
+            <div className={css.prediction} data-input-prediction>
+              <span aria-hidden className={css.predictionPrefix}>{draft}</span>
+              <button type="button" tabIndex={-1} onMouseDown={(event) => { event.preventDefault() }}
+                onClick={completion.accept}>{completion.text}<kbd>{t('input.tab')}</kbd></button>
+            </div>
+          )}
+          showPlaceholder={!completion.text && draft === '' && attachments.length === 0 && !claimActive}
         />
         <div ref={rowRef} className={css.row}>
           <div className={css.tools} hidden={activity}>

@@ -39,6 +39,10 @@ interface SubagentCapabilities {
 ```ts type-equiv
 /** One managed child execution and its result delivery policy. */
 interface SubagentActivationSpec extends Omit<SubagentStartRequest, 'label' | 'signal'> {
+  /** Capability level chosen by the delegating agent. */
+  readonly level?: number
+  /** Brief task requirement supplied by the caller for the selected level. */
+  readonly routingReason?: string
   /** Registered backend to use. */
   readonly provider: string
   /** Short task label retained in cataloged child membership. */
@@ -61,6 +65,8 @@ interface SubagentActivationSpec extends Omit<SubagentStartRequest, 'label' | 's
 ```ts type-equiv
 /** A managed execution; disposal addresses this exact activation, never a later resume. */
 interface SubagentActivation {
+  /** Confirmed tier label for the delegator's tool history. */
+  readonly routing?: string
   /** Stable identity of the child. */
   readonly childId: SessionId
   /**
@@ -206,10 +212,16 @@ interface SubagentSettledMessageSource {
 ```ts type-equiv
 /** Options for one model-authored message within a subagent tree. */
 interface SubagentSendMessageOptions {
+  /** Optional reassignment by a creation ancestor at message admission. */
+  readonly level?: number
+  /** Brief task requirement supplied by the caller for the selected level. */
+  readonly routingReason?: string
   /** Caller cancellation, owning the operation only until inbox acceptance. */
   readonly signal: AbortSignal
 }
 ```
+
+The `TierPolicy` returned by `tierPolicy()` lists global levels and change permissions for all subagents. The child records each assignment with its model selection.
 
 ```ts type-equiv
 /**
@@ -448,6 +460,12 @@ Named provider registry with managed activations, durable discovery, and local c
 
 ```ts cordis-catalog
 /**
+ * Read the global model levels for all subagent creation and delivery paths.
+ * @returns the current policy, or undefined when routing is off.
+ */
+tierPolicy(): TierPolicy | undefined
+
+/**
  * Resolve a delegation tool's depth policy against the current user setting.
  * @param configured - Explicit tool limit, or provider-managed for external delegation.
  * @returns The numeric limit, or undefined when the provider owns depth enforcement.
@@ -532,6 +550,16 @@ async waitForTreeWork(root: Agent): Promise<boolean>
  * @throws when the target is outside the tree, cannot resume, or rejects input.
  */
 async sendMessage( sender: Agent, targetId: SessionId, content: ContentBlock[], options: SubagentSendMessageOptions, ): Promise<MessageId>
+
+/**
+ * Deliver a follow-up and return any level change committed under the inbox lock.
+ * @param sender - exact live caller.
+ * @param targetId - target in its tree.
+ * @param content - message blocks.
+ * @param options - cancellation and optional requested level.
+ * @returns the accepted message and its routing label.
+ */
+async sendWithRouting( sender: Agent, targetId: SessionId, content: ContentBlock[], options: SubagentSendMessageOptions, ): Promise<{ messageId: MessageId; routing?: string }>
 
 /**
  * Interrupt one live child's current execution under a trusted user

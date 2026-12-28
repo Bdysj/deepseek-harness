@@ -25,6 +25,8 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
+With global subagent routing, an ancestor may set `level` on `send_message` to change a descendant’s model for subsequent requests. The tool result records the transition. Peers cannot change one another’s levels. With `level`, supply `routing_reason` describing the changed requirement in at most 160 characters. Ordinary messages need neither parameter.
+
 Mount this package once per tool scope. It requires `tools`, `subagents`, `agents`, and `systemPrompt`.
 
 ### Minimal configuration

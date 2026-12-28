@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-28-prompt-prediction.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-12-28-prompt-prediction.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-12-28-prompt-prediction:
+  en: 04af132453c2bfd0
+  zh: cb7e884e7ac191c8
+/2026-12-28-prompt-prediction/summary:
+  en: 76bb74e667d897b1
+  zh: 833206ef188a2dcb
+/2026-12-28-prompt-prediction/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-12-28-prompt-prediction/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-12-28-prompt-prediction/compatibility:
+  en: 8d2187cd3112b67b
+  zh: dd4641ed896a4dd0
+/2026-12-28-prompt-prediction/verification:
+  en: 7a08fdf914d51c07
+  zh: 5a1b584f10c702e9
+/2026-12-28-prompt-prediction/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

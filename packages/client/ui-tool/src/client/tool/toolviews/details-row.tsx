@@ -55,7 +55,10 @@ function subagentSummary(block: ToolCallViewProps['block']): string {
 export function DetailsRow({ toolName, block, cwd, home, openFile, inspect, useDisclosure, t }: DetailsRowProps) {
   const model = toolRowModel(toolName, block, cwd, home)
   const locale = document.documentElement.lang
-  const taskSummary = toolName === 'subagent' || toolName === 'subagent_fork' ? subagentSummary(block) : undefined
+  const task = toolName === 'subagent' || toolName === 'subagent_fork' ? subagentSummary(block) : undefined
+  const meta = 'kind' in block && !block.isError && (task !== undefined || toolName === 'send_message') ? block.meta : undefined
+  const routing = meta && typeof meta === 'object' && 'routing' in meta && typeof meta.routing === 'string' ? meta.routing : undefined
+  const taskSummary = routing ? [routing, task ?? block.args.text('agent')].filter(Boolean).join(' · ') : task
   const details = useMemo(() => {
     const result = detailsCardModel(block, t, locale)
     return result !== null && taskSummary !== undefined

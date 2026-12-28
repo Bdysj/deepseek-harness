@@ -830,7 +830,7 @@ describe('dsh-tool-subagent local activation', () => {
   })
 
   /** Boot the real continuable stack without any model-facing follow-up adapter. */
-  async function continuableSetup(modelSelection = false) {
+  async function continuableSetup(modelSelection = false, routing = {}) {
     const ctx = new Context()
     const root = mkdtempSync(path.join(tmpdir(), 'dsh-tool-subagent-continuable-'))
     fixtures.push({ ctx, root })
@@ -838,7 +838,7 @@ describe('dsh-tool-subagent local activation', () => {
     await ctx.plugin(JsonlSessionPersistence, { root })
     await ctx.plugin(AgentLoop, {})
     await mountWorkingDirectoryFixture(ctx)
-    await ctx.plugin(SubagentRuntime)
+    await ctx.plugin(SubagentRuntime, routing)
     await ctx.plugin(SubagentSpawn, { providerName: 'spawn' })
     await ctx.plugin(tool, { provider: 'spawn', modelSelection })
     ctx.llm.registerAdapter(['mock'], new MockAdapter([
@@ -868,6 +868,41 @@ describe('dsh-tool-subagent local activation', () => {
     await child!.whenIdle()
     expect(child!.session.requestHeader()?.config.reasoningEffort).toBe(effort ?? 'low')
     expect(parent.options.reasoningEffort).toBe('high')
+  })
+
+  it('binds scoped delegation to the selected level and reports the assignment in the tool trace', async () => {
+    const { ctx, parent } = await continuableSetup(true, {
+      tierRouting: true,
+      modelTiers: [
+        { level: 1, provider: 'mock', model: 'quick', reasoningEffort: 'low' },
+        { level: 5, provider: 'mock', model: 'deep', reasoningEffort: 'high' },
+      ],
+    })
+    vi.spyOn(ctx.llm, 'isModelInCatalog').mockResolvedValue(true)
+    const task = { description: 'proof', prompt: 'Explain why 1+1=2 from the axioms.' }
+    const declarations = ctx.tools.getAll(parent).find(item => item.name === 'subagent')
+    expect(declarations?.parameters).toHaveProperty('properties.level.enum', [1, 5])
+    expect(declarations?.parameters).not.toHaveProperty('properties.reasoning_effort')
+    let child: Agent | undefined
+    ctx.on('subagent/start', (info) => { child = ctx.agents.get(info.id) })
+    for (const request of [
+      {}, { level: 5 }, { level: 5, routing_reason: ' ' }, { level: 5, routing_reason: 'x'.repeat(161) },
+      { level: 2, routing_reason: 'Check level' }, { level: 1, provider: 'mock', model: 'deep', routing_reason: 'Check provider' },
+      { level: 1, reasoning_effort: 'high', routing_reason: 'Check effort' },
+    ]) {
+      const blocked = await callSubagent(ctx, { ...task, ...request }, { agent: parent })
+      expect(blocked.isError).toBe(true)
+      expect(child).toBeUndefined()
+    }
+    const receipt = await callSubagent(ctx, { ...task, level: 5, routing_reason: '  Formal proof from axioms  ' }, { agent: parent })
+    expect(receipt.isError, text(receipt)).toBe(false)
+    expect(receipt.meta).toMatchObject({ routing: 'L5 · mock/deep · high' })
+    expect(child!.session.snapshotEvents().find(e => e.type === 'model/selection')?.data).toMatchObject({
+      routing: { reason: 'Formal proof from axioms' },
+    })
+    await child!.whenIdle()
+    expect(child!.session.requestHeader()?.config).toMatchObject({ model: 'deep', reasoningEffort: 'high' })
+    expect(parent.options.model).toBe('mock')
   })
 
   it('classifies local activations concurrency-safe', async () => {

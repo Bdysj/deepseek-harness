@@ -43,6 +43,10 @@ interface CompiledToolRestriction {
   readonly deny?: ReadonlySet<string>
 }
 
+function currentTool(tool: ToolDefinition | undefined): ToolDefinition | undefined {
+  return tool?.currentDefinition === undefined ? tool : tool.currentDefinition()
+}
+
 /** Names one scope's contributions can offer before restrictions. */
 interface ToolNames {
   /** Names of the scope's own and inherited contributions; tool order may name them. */
@@ -136,8 +140,8 @@ export class ToolsService extends Service implements ToolRegistry {
   private readonly guidanceTools = new Map<string, ToolDefinition[]>()
   /** The registrations each scope sees, which every selected root includes. */
   private readonly registrations: ToolSource = {
-    get: (name, scope) => this.registered(name, scope),
-    getAll: scope => listToolCandidates(this.visible(scope)),
+    get: (name, scope) => currentTool(this.registered(name, scope)),
+    getAll: scope => listToolCandidates(this.visible(scope)).flatMap(tool => currentTool(tool) ?? []),
   }
 
   constructor(ctx: Context) {

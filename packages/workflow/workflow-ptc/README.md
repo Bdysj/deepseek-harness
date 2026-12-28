@@ -25,6 +25,8 @@ Run JavaScript workflows in fresh Node processes under the calling Session's fil
 <a id="use-this-package"></a>
 ## Use this package
 
+With global routing enabled, `agent(prompt, { level: 3 })` requests configured level 3. Legacy model hints only match approved routes. Without a match the child uses the lowest configured level. A level can include a short `routing_reason` for the trajectory. Existing workflows may omit it.
+
 Mount this engine in a composition that provides subagents, sandbox policy and the [Node PTC runtime](../../ptc-runtime/ptc-runtime-node/README.md). It supplies workflow execution for `dsh-tool-workflow` and for `dsh-tool-ralph` when explicitly enabled. Ralph remains disabled in shipped defaults. The engine rejects non-TypeScript PTC providers when it loads.
 
 ### Minimal configuration

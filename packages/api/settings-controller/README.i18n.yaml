@@ -15,17 +15,26 @@
   en: 3a654e12f423946b
   zh: 4e3a19aaee58f8a7
 /settings-controller/use-this-package:
-  en: e7c3c6add6ca5bcd
-  zh: 26655b44d744318c
+  en: 3e2f765d9fd1fc19
+  zh: 5bb3cd529ec88579
 /settings-controller/configuration:
   en: e0297f144b649af7
   zh: e70ed56edffd97f0
 /settings-controller/model-experience:
-  en: 78e9a59c64ef808a
-  zh: 48b8b611da537891
-/settings-controller/model-experience/kv-cache-effect:
-  en: 740c7814748fc2d1
-  zh: 0cff374d4e5272ff
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/settings-controller/model-experience/input-prediction:
+  en: d6c6feec9fb164ac
+  zh: 38b4415fd1f4119e
+/settings-controller/model-experience/input-prediction/what-the-model-sees:
+  en: e2d76f124b54581b
+  zh: 6d9216ebefd48612
+/settings-controller/model-experience/input-prediction/token-effect:
+  en: 71cedc07a0f100fe
+  zh: 9c35d66c1dbbb190
+/settings-controller/model-experience/input-prediction/kv-cache-effect:
+  en: 5401c6dc2888d1ed
+  zh: fb891360795a6000
 /settings-controller/known-limitations-and-deferred-work:
   en: a7475fd8aedf0830
   zh: add1adce9d320baa

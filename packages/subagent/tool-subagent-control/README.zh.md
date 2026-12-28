@@ -25,6 +25,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+全局子智能体动态路由生效时，祖先智能体可通过 `send_message` 的 `level` 参数更改后代智能体后续请求所用的模型。工具结果记录档位变化。同级智能体不能互相换档。指定 `level` 时，用不超过 160 个字符的 `routing_reason` 说明任务要求的变化。普通消息无需这两个参数。
+
 每个工具作用域挂载一次此包。它需要 `tools`、`subagents`、`agents` 和 `systemPrompt`。
 
 ### 最小配置

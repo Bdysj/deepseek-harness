@@ -88,6 +88,17 @@ export type SubagentIdentityProjection =
   | {
     /** A resumable conversation. */
     mode: 'continuable'
+    /** Last recorded assignment, cleared by a selection without routing metadata. */
+    routing?: {
+      level: number
+      previousLevel?: number
+      reason?: string
+      source: 'initial' | 'continuation' | 'manual'
+      revision: string
+      provider: string
+      model: string
+      reasoningEffort?: string
+    }
     /** Durable creation label from the child's descriptor. */
     label: string
     /** Seq of the folded descriptor event; see the one-shot arm for the own-suffix proof. */
@@ -100,6 +111,8 @@ declare module '@deepseek-ai/dsh-session-projection/types' {
     subagentCatalog: SubagentCatalogEntry[]
     /** Active-turn duration and latest closed-turn completion for a descriptor-backed subagent session. */
     subagentTiming: SubagentTimingProjection
+    /** Received inter-agent messages and automatic level changes in this Session alone. */
+    agentCollaboration: { received: number; upgrades: number; downgrades: number }
     /**
      * Identity of a descriptor-backed subagent session. `null` ⟺ no valid
      * descriptor (missing, malformed, or unrecognized-version — deliberately

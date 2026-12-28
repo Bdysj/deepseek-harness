@@ -43,6 +43,8 @@ async function listSubagentModels(
   exec: ToolRunContext,
 ): Promise<string> {
   if (exec.agent === undefined) throw new ToolContextUnavailableError('list_subagent_models requires a calling agent')
+  const tiers = ctx.subagents.tierPolicy()
+  if (tiers) return 'Available team levels: ' + tiers.tiers.map(tier => tier.level).join(', ')
   const routes = ctx.get('subagentModelSelection')?.allowedRoutes()
   let policy = routes === undefined ? undefined : { routes }
   const selectionEnabled = policy !== undefined
@@ -99,7 +101,7 @@ async function listSubagentModels(
  * @param ctx - Context carrying the tool registry, LLM service, and optional Host model-selection setting.
  */
 export function registerListSubagentModels(ctx: Context): void {
-  ctx.tools.register(defineTool({
+  const definition = defineTool({
     name: 'list_subagent_models',
     host: 'independent',
     description:
@@ -127,5 +129,8 @@ export function registerListSubagentModels(ctx: Context): void {
         ...hasText(args.model) ? { model: args.model } : {},
       }, exec)
     },
+  })
+  ctx.tools.register(Object.assign(definition, {
+    currentDefinition: () => ctx.subagents.tierPolicy() ? undefined : definition,
   }))
 }

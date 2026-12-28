@@ -157,10 +157,11 @@ function createWorkflowRecorder(ctx: Context): WorkflowRecorder {
  * their exact semantics, and the supported schema subset. Parameter-level
  * rules live in the parameter descriptions.
  */
+const ROUTE_OPTIONS = 'and independent `provider`/`model` LLM target overrides.'
 const DESCRIPTION = `Run a JavaScript workflow script that orchestrates subagents at scale. Use this for work that fans out across many independent pieces — an audit over many files, a migration, multi-angle research, adversarial verification of findings — where you write the orchestration as a script instead of delegating turn by turn.
 
 Script-body hooks:
-- \`agent(prompt, opts?): Promise<any>\` — run one subagent to completion. Without \`opts.schema\` it resolves to the child's final text; with \`opts.schema\` (an object-rooted JSON Schema using ONLY type/properties/required/additionalProperties/items/enum/const/oneOf) it resolves to the validated object. Resolves \`null\` when the child fails (filter with \`.filter(Boolean)\`). Other opts: \`label\` (display), \`phase\` (progress group), and independent \`provider\`/\`model\` LLM target overrides.
+- \`agent(prompt, opts?): Promise<any>\` — run one subagent to completion. Without \`opts.schema\` it resolves to the child's final text; with \`opts.schema\` (an object-rooted JSON Schema using ONLY type/properties/required/additionalProperties/items/enum/const/oneOf) it resolves to the validated object. Resolves \`null\` when the child fails (filter with \`.filter(Boolean)\`). Other opts: \`label\` (display), \`phase\` (progress group), ${ROUTE_OPTIONS}
 - \`pipeline(items, ...stages): Promise<any[]>\` — run each item through the stages independently with NO barrier between stages (prefer this for multi-stage work). Each stage receives \`(prev, item, index)\`. A stage throw drops that ITEM to \`null\` and skips its remaining stages.
 - \`parallel(thunks): Promise<any[]>\` — run zero-argument functions concurrently and await ALL of them (a barrier; use only when a stage genuinely needs every prior result together). A throwing thunk resolves to \`null\`.
 - \`phase(title)\` — start a progress phase; \`log(message)\` — narrate progress; \`args\` — the tool call's \`args\` input, verbatim.
@@ -331,7 +332,7 @@ export function apply(ctx: Context, config: Config): void {
     text: `Use the ${toolName} tool ONLY when the user explicitly asks for a workflow or for large multi-agent orchestration: you write a JavaScript script (the tool description documents the exact format) that fans work out across many subagents with phases and structured results. For one or two delegations, prefer plain subagent calls.`,
     retirement: `The ${toolName} tool is no longer available. Its instructions no longer apply.`,
   })
-  ctx.tools.register(defineTool({
+  const definition = defineTool({
     name: toolName,
     host: 'independent',
     description: DESCRIPTION,
@@ -490,5 +491,21 @@ export function apply(ctx: Context, config: Config): void {
     },
     presentCall: args => presentWorkflowCall(args),
     presentResult: (args, result) => presentWorkflowResult(args, result),
+  })
+  const variants = new Map<string, typeof definition>()
+  ctx.tools.register(Object.assign(definition, {
+    currentDefinition() {
+      const levels = ctx.workflowEngine.agentLevels
+      if (!levels) return definition
+      const key = levels.join(', ')
+      let variant = variants.get(key)
+      if (!variant) {
+        const options = 'and integer `level` (allowed: ' + key + '). Choose the lowest reliable level for each task. With level, supply routing_reason, one brief task requirement in the user’s language (max 160 characters). '
+          + 'Omitting it uses the lowest configured level. Omit provider and model.'
+        variant = { ...definition, description: DESCRIPTION.replace(ROUTE_OPTIONS, options) }
+        variants.set(key, variant)
+      }
+      return variant
+    },
   }))
 }

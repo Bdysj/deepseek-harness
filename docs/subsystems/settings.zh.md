@@ -16,6 +16,8 @@
 
 ## 模型目录
 
+仅所有者可用的 `promptPrediction/preferences` 方法接受可选的 `PredictionEdit`，并以 `PredictionSnapshot` 返回设置、短语和统计。输入框在实时回复结束后调用 `promptPrediction/suggest`，得到一条 `PredictionHint` 或 null。反馈只包含建议标识和操作。短语库保存在本地用户目录，不加入模型请求。
+
 `ModelCatalog` 是 `models/catalog` 返回的 Host generation 模型目录：它携带部署默认值、可路由 provider id、成功的 provider 分组与相互隔离的 provider 失败。它不由某个 Session 派生，因此与 Session projection 分开保存。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
@@ -48,6 +50,39 @@ Global model selection API over the LLM registry and the configured Agent defaul
 ```
 
 Source: [`packages/api/settings-controller/src/models.ts`](../../packages/api/settings-controller/src/models.ts)
+
+<a id="ctxpredictioncontroller--predictioncontroller"></a>
+
+### `ctx.predictionController` — `PredictionController`
+
+Remote methods and live-turn observation for the desktop and web composer.
+
+```ts cordis-catalog
+/**
+ * Read local preferences or apply a single validated change.
+ * @param op - Optional edit of this user's local preferences.
+ * @returns The resulting settings, phrases and counters.
+ */
+@Remote preferences(op: PredictionEdit | undefined): PredictionSnapshot
+
+/**
+ * Consume the short-lived completion opportunity once across connected clients.
+ * @param sid - Active composer session.
+ * @param signal - Client cancellation on typing or navigation.
+ * @returns At most one suggestion per live completed turn.
+ */
+@Remote async suggest(sid: string, signal: AbortSignal): Promise<PredictionHint | null>
+
+/**
+ * Record at most one gesture for an outstanding suggestion.
+ * @param sid - Active session.
+ * @param id - Current hint identity.
+ * @param action - Explicit acceptance or dismissal.
+ */
+@Remote feedback(sid: string, id: string, action: string): void
+```
+
+Source: [`packages/api/settings-controller/src/prediction.ts`](../../packages/api/settings-controller/src/prediction.ts)
 
 <a id="ctxsettings--settingsforms"></a>
 

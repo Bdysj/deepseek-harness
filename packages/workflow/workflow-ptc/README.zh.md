@@ -25,6 +25,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+全局动态路由开启后，`agent(prompt, { level: 3 })` 请求已配置的第 3 档。旧脚本的模型参数只匹配已授权的组合，无匹配时使用最低已配置档位。指定档位时可通过 `routing_reason` 为轨迹提供简短依据。已有工作流可省略该参数。
+
 在提供 subagent、沙箱策略和 [Node PTC 运行时](../../ptc-runtime/ptc-runtime-node/README.zh.md)的组合中挂载本引擎。它为 `dsh-tool-workflow` 及显式启用时的 `dsh-tool-ralph` 提供工作流执行。Ralph 在已发布默认组合中保持禁用。引擎在加载时拒绝非 TypeScript 的 PTC 提供方。
 
 ### 最小配置

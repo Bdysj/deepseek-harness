@@ -25,6 +25,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+子智能体树显示分配的档位。活动详情显示上次实际使用的模型和推理强度，普通子智能体也可查看。有匹配的分档记录时一并显示档位。
+
 会话页头的普通面包屑使用会话标题。subagent 面包屑优先使用创建时的原始描述（`entry.label`），其次使用智能体名称（`entry.name`），最后回退到 Session id。普通与 subagent 面包屑标题均使用 14px 文字和 20px 行高。每个 subagent 面包屑标题都是覆盖其父会话直接目录的切换器，并把该标题对应的 Session 标为当前项；根 Session 没有切换器。[会话面板](../ui-session-panel/README.zh.md#contribute-a-section)分栏 `subagents`（order 200，标题为“子智能体”）由面板根据本包的 `sessionPanelActivities` 来源渲染，在根会话和子会话中都平铺列出本地投影中可达的全部下级子智能体。显示分栏不读取任何内容；在面包屑切换器中展开分支时准备该分支。目录缺席或为空时不渲染该分栏。选择本地 child，即可用该子会话的确切 `{parentSessionId, childSessionId, mode}` 地址打开其对话；也可以使用会话面板中本地行的行尾箭头，或面包屑切换器中非当前本地行的行尾箭头，在右侧 Sidebar 打开同一地址，并在空间允许时优先使用独立分栏。两种操作都会关闭面板浮层或该行所在的切换器菜单。
 
 本包注册 `dsh-resource://subagentchat/session/<child>?parent=<parent>&mode=<mode>` 资源与 builtin Sidebar tab 类型。资源直接根据地址保留 child 的 `SessionReference`，不刷新 parent 目录，并在 tab 记录关闭时释放 reference。tab 通过 `sidebar.chat.conversation` 渲染共享 `conversation.content` Factory，把局部 View 固定为 Chat，并省略主 Conversation 的 Header 与宽度控制。在空白 child 的 Hero 中选择工作区时，与主 Conversation 一样，把该工作区的空白 Session 打开为主 Session，并把草稿移过去。

@@ -578,6 +578,18 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
               span: { ...selection, draftRev: snapshot.draftRev },
             })
           },
+        prediction: {
+          suggest: async (signal) => {
+            const remote = ctx.get('remote.promptPrediction') as Context['remote']['promptPrediction'] | undefined
+            if (!remote) return null
+            const response = await remote.suggest(sessionId, signal)
+            return response.ok ? response.value : null
+          },
+          feedback: async (id, action) => {
+            const remote = ctx.get('remote.promptPrediction') as Context['remote']['promptPrediction'] | undefined
+            await remote?.feedback(sessionId, id, action)
+          },
+        },
         stop: () => { stop(sessionId) },
         retry: (failureSeq) => { inputHub.retry(sessionId, failureSeq) },
         hooks: {

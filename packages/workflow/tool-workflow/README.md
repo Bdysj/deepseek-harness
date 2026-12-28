@@ -25,6 +25,8 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
+When the engine advertises child levels, the workflow description lists the permitted `level` values for each `agent()` call. The tool requests a short `routing_reason` alongside an explicit level.
+
 The `workflow` tool runs a model-authored orchestration script that fans work out across many subagents and returns the script's final JSON value. Use it only when the user explicitly asks for a workflow or for large multi-agent orchestration — an audit over many files, a migration, multi-angle research; for one or two delegations, prefer plain subagent calls.
 
 ### Calling the tool

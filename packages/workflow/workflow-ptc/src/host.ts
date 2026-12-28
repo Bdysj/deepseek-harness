@@ -47,6 +47,14 @@ function json(value: unknown): PtcJsonValue {
 function childRequest(value: unknown): ChildStartRequest {
   const request = object(value)
   const prompt = text(request.prompt, 'prompt')
+  const level = request.level
+  const reason = request.routingReason
+  if (reason !== undefined && (typeof reason !== 'string' || !reason.trim() || reason.trim().length > 160 || level === undefined)) {
+    throw new Error('workflow routing_reason needs a level and 1–160 characters')
+  }
+  if (level !== undefined && (typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > 5)) {
+    throw new Error('workflow agent level must be an integer from 1 to 5')
+  }
   const provider = request.provider === undefined ? undefined : text(request.provider, 'provider')
   const model = request.model === undefined ? undefined : text(request.model, 'model')
   let schema: ObjectJsonSchema | undefined
@@ -57,6 +65,8 @@ function childRequest(value: unknown): ChildStartRequest {
   }
   return {
     prompt,
+    ...level === undefined ? {} : { level },
+    ...reason === undefined ? {} : { routingReason: reason.trim().replace(/\s+/gu, ' ') },
     ...provider === undefined ? {} : { provider },
     ...model === undefined ? {} : { model },
     ...schema === undefined ? {} : { schema },
@@ -217,6 +227,8 @@ export class PtcWorkflowRun implements WorkflowRun {
     const callId = ++this.started
     const run = await this.subagents.startActivation({
       provider: this.provider,
+      ...request.routingReason === undefined ? {} : { routingReason: request.routingReason },
+      ...request.level === undefined ? {} : { level: request.level },
       label: `${this.meta.name} child ${callId}`,
       delivery: 'caller',
       signal: this.controller.signal,

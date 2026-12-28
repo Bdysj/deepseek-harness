@@ -74,8 +74,10 @@ import type { LifecycleEmitter } from './lifecycle.ts'
 import SubagentManager from './manager.ts'
 import { listDescendants as listSubagentDescendants, resolveAgentPath } from './list-children.ts'
 import type { SubagentDescendantListEntry } from './list-children.ts'
-import { subagentIdentityProjectionDefinition, subagentTimingProjectionDefinition } from './projection.ts'
+import { collaborationProjectionDefinition, subagentIdentityProjectionDefinition, subagentTimingProjectionDefinition } from './projection.ts'
 import { subagentCatalogProjectionDefinition } from './catalog.ts'
+import { checkedPolicy, matchesTier, type TierPolicy, type ModelTier } from './tiers.ts'
+export { routingCriterion, tieredTool, type TierPolicy, type ModelTier } from './tiers.ts'
 import { ROOT_AGENT_NAME } from './names.ts'
 
 export type {} from './catalog.ts'
@@ -187,6 +189,14 @@ interface BrowserPromptSource {
 
 /** Host configuration for continuable subagent capacity. */
 export interface Config {
+  /** Apply the configured levels to all local subagents, independently of Team mode. */
+  tierRouting: Volatile<boolean>
+  /** Allow higher levels on follow-up messages. */
+  tierUpgrade: Volatile<boolean>
+  /** Allow lower levels on follow-up messages. */
+  tierDowngrade: Volatile<boolean>
+  /** User-approved routes ordered by level. Gaps are allowed. */
+  modelTiers: Volatile<ModelTier[]>
   /** Maximum live children sharing uninterrupted continuable parent links; defaults to 8. */
   maxActiveSubagents: Volatile<number>
   /** Default delegation depth for tools without an explicit limit; defaults to 1. */
@@ -196,6 +206,15 @@ export interface Config {
 /** Named provider registry with managed activations, durable discovery, and local child messaging. */
 export class SubagentRuntime extends TypertRemoteService {
   static Config = z.object({
+    tierRouting: z.boolean().default(false).volatile(),
+    tierUpgrade: z.boolean().default(true).volatile(),
+    tierDowngrade: z.boolean().default(false).volatile(),
+    modelTiers: z.array(z.object({
+      level: z.number().step(1).min(1).max(5).required(),
+      provider: z.string().required(),
+      model: z.string().required(),
+      reasoningEffort: z.string(),
+    })).default([]).volatile(),
     maxDepth: z.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(1).volatile(),
     maxActiveSubagents: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(8).volatile(),
   })
@@ -218,10 +237,23 @@ export class SubagentRuntime extends TypertRemoteService {
     const ctx = this.ctx
     const catalogProjection = await ctx.sessionProjections.register(subagentCatalogProjectionDefinition)
     await ctx.sessionProjections.register(subagentTimingProjectionDefinition)
+    await ctx.sessionProjections.register(collaborationProjectionDefinition)
     const identityProjection = await ctx.sessionProjections.register(subagentIdentityProjectionDefinition)
     if (ctx.fiber.uid === null) return
+    // A running child can outlive a settings change or a direct Session model selection.
+    ctx.on('agent/request', async ({ agent }, next) => {
+      const proposal = await next()
+      if (agent.session.header.origin === 'subagent') {
+        const policy = this.tierPolicy()
+        if (policy && !policy.tiers.some(tier => matchesTier(proposal, tier))) {
+          throw new SubagentError('This child model or effort is no longer allowed. Resume it with a configured level.', 'MODEL_ROUTE_NOT_ALLOWED')
+        }
+      }
+      return proposal
+    })
     ctx.inject(['agents'], (childCtx: Context) => {
       const manager = new SubagentManager(childCtx, {
+        tierPolicy: () => this.tierPolicy(),
         identityOf: session => identityProjection.stateOf(session).identity,
         catalogOf: session => subagentCatalogProjectionDefinition.wire.view(catalogProjection.stateOf(session)),
         emitLifecycle: this.emitLifecycle,
@@ -231,6 +263,19 @@ export class SubagentRuntime extends TypertRemoteService {
         /* v8 ignore else -- one injected binding owns the slot until its fiber disposes. */
         if (this.manager === manager) this.manager = undefined
       }, 'subagents.managerBinding()')
+    })
+  }
+
+  /**
+   * Read the global model levels for all subagent creation and delivery paths.
+   * @returns the current policy, or undefined when routing is off.
+   */
+  tierPolicy(): TierPolicy | undefined {
+    if (!this.config.tierRouting.get()) return undefined
+    return checkedPolicy({
+      tiers: this.config.modelTiers.get(),
+      upgrade: this.config.tierUpgrade.get(),
+      downgrade: this.config.tierDowngrade.get(),
     })
   }
 
@@ -274,6 +319,11 @@ export class SubagentRuntime extends TypertRemoteService {
    */
   async startActivation(spec: SubagentActivationSpec): Promise<SubagentActivation> {
     const provider = this.expectProvider(spec.provider)
+    const routing = this.tierPolicy()
+    if (routing && provider.continuable !== true) {
+      throw new SubagentError('Subagent model levels require a local subagent.', 'UNSUPPORTED_CAPABILITY')
+    }
+    if (!routing && spec.level !== undefined) throw new SubagentError('Subagent model levels are disabled.', 'MODEL_SELECTION_DISABLED')
     if (spec.childId !== undefined && provider.continuable !== true) {
       throw new SubagentError('reserved child ids require a local backend', 'UNSUPPORTED_CAPABILITY')
     }
@@ -387,6 +437,20 @@ export class SubagentRuntime extends TypertRemoteService {
     content: ContentBlock[],
     options: SubagentSendMessageOptions,
   ): Promise<MessageId> {
+    return (await this.requireManager().sendMessage(sender, targetId, content, options)).messageId
+  }
+
+  /**
+   * Deliver a follow-up and return any level change committed under the inbox lock.
+   * @param sender - exact live caller.
+   * @param targetId - target in its tree.
+   * @param content - message blocks.
+   * @param options - cancellation and optional requested level.
+   * @returns the accepted message and its routing label.
+   */
+  async sendWithRouting(
+    sender: Agent, targetId: SessionId, content: ContentBlock[], options: SubagentSendMessageOptions,
+  ): Promise<{ messageId: MessageId; routing?: string }> {
     return this.requireManager().sendMessage(sender, targetId, content, options)
   }
 

@@ -190,6 +190,12 @@ export function entryName(entry: SessionProjectionMap['subagentCatalog'][number]
   return entry.mode === 'continuable' || entry.mode === 'external' ? entry.name ?? entry.id : entry.id
 }
 
+function tierSummary(summary: SessionSummary | undefined): string | undefined {
+  const identity = summary?.projectionValues?.subagent
+  const routing = identity?.mode === 'continuable' ? identity.routing : undefined
+  return routing && ['L' + String(routing.level), routing.model, routing.reasoningEffort].filter(Boolean).join(' · ')
+}
+
 /** Whether the child Session's last turn closed and completed normally. */
 function lastTurnCompleted(summary: SessionSummary | undefined): boolean {
   return summary?.projectionValues?.subagentTiming?.lastTurnCompleted === true
@@ -290,7 +296,7 @@ function CatalogRows({
         const { primaryLabel, secondaryLabel, modeLabel: mode } = describeCatalogEntry(entry, summary, t)
         const completed = completedEntry(entry, summary)
         const activity = entryActivityLabel(external, entry.activity === 'running', completed, t)
-        const secondary = [secondaryLabel, mode, activity]
+        const secondary = [tierSummary(summary), secondaryLabel, mode, activity]
           .filter(value => value !== undefined)
           .join(' · ')
         const totalTokens = tokenTotal(summary?.projectionValues?.tokenUsage)
@@ -523,6 +529,17 @@ export function subagentActivities(
       const totalTokens = external ? undefined : tokenTotal(summary?.projectionValues?.tokenUsage)
       const hasUsage = totalTokens !== undefined || stoppedDurationMs !== undefined
       const description: string[] = []
+      const values = summary?.projectionValues
+      const last = values?.modelSelection?.lastUsed
+      if (!external && last) {
+        const identity = values.subagent
+        const route = identity?.mode === 'continuable' ? identity.routing : undefined
+        const level = route && route.provider === last.provider && route.model === last.model
+          && route.reasoningEffort === last.reasoningEffort ? 'L' + String(route.level) : undefined
+        const model = [level, last.model, last.provider].filter(Boolean).join(' · ')
+        description.push(t('hover.model', { model }))
+        description.push(t('hover.effort', { effort: last.reasoningEffort ?? t('hover.defaultEffort') }))
+      }
       if (secondaryLabel !== undefined) description.push(t('hover.name', { name: secondaryLabel }))
       if (ancestors.length > 0) description.push(t('hover.from', { path: ancestors.join(' / ') }))
       items.push({

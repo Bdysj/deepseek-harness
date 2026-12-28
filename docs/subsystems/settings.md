@@ -16,6 +16,8 @@ A form namespace is the local id of a uniquely addressed entry in the active pro
 
 ## Model catalog
 
+The owner-only `promptPrediction/preferences` method accepts an optional `PredictionEdit` and returns a `PredictionSnapshot` of settings, phrases and usage. The composer calls `promptPrediction/suggest` after a live turn and receives one `PredictionHint` or null. Feedback contains the hint identity and gesture. The local phrase store lives under the profile home and is never included in model requests.
+
 `ModelCatalog` is the Host-generation model directory returned by `models/catalog`: it carries the deployment default, routable provider ids, successful provider groups, and isolated provider failures. It is not derived from one Session and remains separate from Session projections.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
@@ -48,6 +50,39 @@ Global model selection API over the LLM registry and the configured Agent defaul
 ```
 
 Source: [`packages/api/settings-controller/src/models.ts`](../../packages/api/settings-controller/src/models.ts)
+
+<a id="ctxpredictioncontroller--predictioncontroller"></a>
+
+### `ctx.predictionController` — `PredictionController`
+
+Remote methods and live-turn observation for the desktop and web composer.
+
+```ts cordis-catalog
+/**
+ * Read local preferences or apply a single validated change.
+ * @param op - Optional edit of this user's local preferences.
+ * @returns The resulting settings, phrases and counters.
+ */
+@Remote preferences(op: PredictionEdit | undefined): PredictionSnapshot
+
+/**
+ * Consume the short-lived completion opportunity once across connected clients.
+ * @param sid - Active composer session.
+ * @param signal - Client cancellation on typing or navigation.
+ * @returns At most one suggestion per live completed turn.
+ */
+@Remote async suggest(sid: string, signal: AbortSignal): Promise<PredictionHint | null>
+
+/**
+ * Record at most one gesture for an outstanding suggestion.
+ * @param sid - Active session.
+ * @param id - Current hint identity.
+ * @param action - Explicit acceptance or dismissal.
+ */
+@Remote feedback(sid: string, id: string, action: string): void
+```
+
+Source: [`packages/api/settings-controller/src/prediction.ts`](../../packages/api/settings-controller/src/prediction.ts)
 
 <a id="ctxsettings--settingsforms"></a>
 

@@ -52,12 +52,14 @@ describe('subagent timing projection', () => {
 
     const before = ctx.sessionProjections.getProjections(await createLiveSession(ctx, { id: SessionId('subagent-timing-before-unload') })).values
     expect(before.subagentTiming).toEqual({ settledMs: 0 })
+    expect(before.agentCollaboration).toEqual({ received: 0, upgrades: 0, downgrades: 0 })
     // The identity unit registers alongside timing; an empty log serves its
     // serializable null sentinel.
     expect(before.subagent).toBeNull()
     await serviceFiber.dispose()
     const after = ctx.sessionProjections.getProjections(await createLiveSession(ctx, { id: SessionId('subagent-timing-after-unload') })).values
     expect(after.subagentTiming).toBeUndefined()
+    expect(after.agentCollaboration).toBeUndefined()
     expect(after.subagent).toBeUndefined()
   })
 

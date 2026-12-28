@@ -78,7 +78,7 @@ it.skipIf(MODE === 'record')('replays inherited schedule tools and refusals in a
 
 const HUMAN_DIR = fileURLToPath(new URL('../../../snapshots/web/subagent-human-message', import.meta.url))
 
-it.skipIf(MODE === 'record')('distinguishes the delegated task from a direct human message after a Web subagent cold resume', async () => {
+it.skipIf(MODE === 'record').each([false, true])('distinguishes the delegated task from a direct human message after a Web subagent cold resume (team levels %s)', async (routing) => {
   const paths = await Promise.all(['session.v4.jsonl', 'session.1.v4.jsonl']
     .map(file => selectedSessionFixture(join(HUMAN_DIR, file))))
   const expected = await Promise.all(paths.map(path => readFile(path, 'utf8')))
@@ -95,9 +95,18 @@ it.skipIf(MODE === 'record')('distinguishes the delegated task from a direct hum
     await parent.whenIdle()
     let child: Session | undefined
     scaffold.ctx.on('subagent/start', (info) => { child = scaffold.ctx.agents.get(info.id)!.session })
+    if (routing) {
+      await scaffold.ctx.settings.mutate('subagent', [
+        { op: 'set', path: ['tierRouting'], value: true },
+        { op: 'set', path: ['modelTiers'], value: [{ level: 4, provider: 'deepseek-official', model: 'deepseek-v4-flash' }] },
+      ])
+      expect(scaffold.ctx.agentTeams.isEnabled(parent)).toBe(false)
+      expect(scaffold.ctx.tools.get('subagent', parent)?.parameters).not.toHaveProperty('properties.level')
+    }
     const inputs = fixtureChildInputs(expected[1]!)
     const activation = await scaffold.ctx.subagents.startActivation({
       provider: 'fork', label: 'Identify direct human messages', delivery: 'caller',
+      ...routing ? { level: 4, routingReason: 'Verify message attribution' } : {},
       parent, prompt: inputs[0]!, signal: new AbortController().signal,
     })
     try {
@@ -127,7 +136,27 @@ it.skipIf(MODE === 'record')('distinguishes the delegated task from a direct hum
       source: { kind: 'user', rpcId: 'human-question' },
       content,
     })
-    await assertSubagentSessions(scaffold, [parent.session, child], paths, expected)
+    if (!routing) {
+      await assertSubagentSessions(scaffold, [parent.session, child], paths, expected)
+      return
+    }
+    const selections = (await readPersistedEvents(scaffold, child.id))
+      .slice(child.inheritedEventCount)
+      .flatMap(event => event.type === 'model/selection' ? [event.data] : [])
+    expect(selections).toMatchInlineSnapshot(`
+      [
+        {
+          "model": "deepseek-v4-flash",
+          "provider": "deepseek-official",
+          "routing": {
+            "level": 4,
+            "reason": "Verify message attribution",
+            "revision": "7a7d27b77a6929d1",
+            "source": "initial",
+          },
+        },
+      ]
+    `)
   } finally {
     await scaffold.close()
   }

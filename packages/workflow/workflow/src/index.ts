@@ -165,6 +165,9 @@ export abstract class WorkflowEngine extends Service {
     super(ctx, 'workflowEngine')
   }
 
+  /** Selectable child levels when the engine enforces global routing. */
+  get agentLevels(): readonly number[] | undefined { return undefined }
+
   /**
    * Parse and execute a workflow script.
    * @param request - the script, its `args`, the parent agent, and an

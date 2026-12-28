@@ -663,6 +663,11 @@ export type ComposerFileIntake = (target: ComposerFileIntakeTarget) => () => voi
 
 /** Package-private operations injected into the resident composer bar. */
 export interface ComposerBarInjected {
+  /** Per-turn optional completion, separate from draft state. */
+  prediction?: {
+    suggest(signal: AbortSignal): Promise<{ id: string; text: string } | null>
+    feedback(id: string, action: 'accepted' | 'dismissed'): Promise<void>
+  }
   /** Document paste routing across mounted composers. */
   registerFileIntake: ComposerFileIntake
   keyboard: ComposerKeyboard | undefined

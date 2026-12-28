@@ -53,6 +53,8 @@ To change a provider’s model order, edit it in **Settings → Models** and dra
 
 If a saved default names a provider that was deleted, the composer displays **Select model** and blocks input until another model is selected.
 
+In **Settings → Models**, enable **Dynamic subagent models** and save any combination of L1 through L5. Pick the model and, where supported, reasoning effort for each level. Higher numbers mean greater capability in the order you choose. These levels apply to every chat, including workflows and internal helpers. The collaboration switch controls the shared task board. The lead keeps its own model and chooses a level when delegating. A single level applies automatically. On follow-up, upgrades are allowed by default and downgrades are off. A change affects the next request and preserves the child’s history. Check the tool trace for the actual model and level. The highest level does not guarantee success.
+
 ## Advanced configuration
 
 The generated [plugin configuration catalog](../../config-catalog.md) lists every supported field and default for every plugin; [`dsh-llm-pi-ai`](../../config-catalog.md#deepseek-aidsh-llm-pi-ai) is the provider section this page configures. The [`dsh-llm-pi-ai`](../../../packages/llm/llm-pi-ai/README.md) and [`dsh-llm-deepseek`](../../../packages/llm/llm-deepseek/README.md) references own direct `cordis.patch.yml` configuration, catalog resolution, reasoning controls, credentials, and adapter errors.

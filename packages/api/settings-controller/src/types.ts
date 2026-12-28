@@ -91,3 +91,33 @@ export interface ModelCatalog {
   readonly groups: readonly ModelProviderGroup[]
   readonly failures: readonly ModelCatalogFailure[]
 }
+
+/** Explicit auxiliary model selection. Absence always keeps suggestions local. */
+export interface PredictionConfig {
+  enabled: boolean
+  mode: 'local' | 'hybrid' | 'model'
+  route?: { provider: string; model: string; reasoningEffort?: string | undefined } | undefined
+  global: boolean
+  workspace: boolean
+  days: number
+}
+
+/** Local settings and aggregate counts. Session and workspace identifiers stay on the host. */
+export interface PredictionSnapshot {
+  config: PredictionConfig
+  phrases: { text: string; intent: string; manual: boolean; count: number }[]
+  counts: Record<string, number>
+}
+
+/** One atomic preference edit. */
+export type PredictionEdit =
+  | { action: 'save'; config: PredictionConfig }
+  | { action: 'clear' }
+  | { action: 'delete'; text: string }
+  | { action: 'pin'; text: string; intent: string; previous?: string }
+
+/** One transient suggestion, identified for feedback across overlapping turns. */
+export interface PredictionHint {
+  id: string
+  text: string
+}

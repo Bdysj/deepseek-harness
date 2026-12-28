@@ -148,6 +148,7 @@ describe('web e2e: persisted subagent conversation and human continuation', () =
     const childFixturePath = join(sidecarRoot, 'child.jsonl')
     await writeFile(childFixturePath, childFixture(baseFixture, 'recorded-subagent', true))
     scaffold = await launchWebScaffold({
+      extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
       replayFixture: selectedBaseFixture,
       compareReplaySession: false,
       replayChildFixtures: [childFixturePath],
@@ -497,8 +498,11 @@ describe('web e2e: persisted subagent conversation and human continuation', () =
       await primary.hover()
       const card = page.locator('[data-session-panel-details]')
       await card.waitFor()
-      expect(await card.evaluate(element => [...element.children].map(child => child.textContent).slice(0, 3)))
-        .toEqual([LABEL, expect.stringContaining('completed · continuable'), `Name: ${CHILD_NAME}`])
+      expect(await card.evaluate(element => [...element.children].map(child => child.textContent).slice(0, 5)))
+        .toEqual([
+          LABEL, expect.stringContaining('completed · continuable'),
+          'Last model · deepseek-v4-flash · deepseek-official', 'Reasoning effort · Model default', `Name: ${CHILD_NAME}`,
+        ])
       // Hover cards open 8px to the left of the panel's outer edge (16px from the row's start edge), top-aligned with the row.
       const rowBox = await row.boundingBox()
       const panelBox = await page.locator('[data-session-panel]').boundingBox()

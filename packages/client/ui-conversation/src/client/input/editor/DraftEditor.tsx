@@ -27,6 +27,7 @@ export interface DraftEditorProps {
   readonly workspacePickerOpen: boolean
   readonly onWorkspaceKeyDown: KeyboardEventHandler<HTMLDivElement>
   readonly hint: string | null
+  readonly prediction?: ReactNode
   readonly showPlaceholder: boolean
 }
 
@@ -37,7 +38,7 @@ export interface DraftEditorProps {
  */
 export function DraftEditor({
   classNames: css, editor, scrollRef, editable, editorDisabled, phase, placeholderText, ariaLabel,
-  workspaceTrigger, workspacePickerOpen, onWorkspaceKeyDown, hint, showPlaceholder, placeholderSessionId, renderSlotChain,
+  workspaceTrigger, workspacePickerOpen, onWorkspaceKeyDown, hint, prediction, showPlaceholder, placeholderSessionId, renderSlotChain,
 }: DraftEditorProps): ReactNode {
   const placeholderId = useId()
   return (
@@ -58,6 +59,7 @@ export function DraftEditor({
           onKeyDown={workspaceTrigger ? onWorkspaceKeyDown : undefined}
           style={hint === null ? undefined : { '--dsh-composer-hint': JSON.stringify(hint) } as CSSProperties}
         />
+        {prediction}
         {showPlaceholder && (
           <div id={placeholderId} aria-hidden className={css.placeholder} data-composer-placeholder>
             {placeholderSessionId === undefined

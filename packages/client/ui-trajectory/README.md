@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The Trajectory tab lets you inspect agent activity as a turn-aware ledger and interactive timing overview. It groups User, Assistant, Tool, nested Subtool, and compaction records, marks turn and step boundaries, and opens a record inspector for token usage, duration, input, output, timing, images, and attachment summaries. Long histories open at the current tail, load older pages on demand, and render only visible rows. During streaming, the view follows the tail until you scroll upward, and in-flight records show a start marker without inventing elapsed time.
+The Trajectory tab groups user, assistant, tool, and compaction events by turn and step. Select a record to inspect its timing, token usage, inputs, outputs, and attachments. The view loads older pages on demand and follows new streaming events until you scroll up. In sessions with child agents, expand the collaboration bar to see assignments, models, reasoning efforts, and the reasons recorded for level choices.
 
 ## Table of Contents
 
@@ -24,6 +24,8 @@ The Trajectory tab lets you inspect agent activity as a turn-aware ledger and in
 
 <a id="use-this-package"></a>
 ## Use this package
+
+The collaboration counts cover all known descendants across pages. Shared tasks exclude deleted rows. Level counts reflect the latest matching assignments, and level changes exclude manual selections. In-progress records show the start time and leave elapsed time blank.
 
 Open the Trajectory tab in the conversation's view ring to inspect agent activity as an event ledger and timeline. The ledger covers records with an explicit loading row until the initial tail is positioned; while an older prefix remains unloaded, a first-row control loads one earlier page on click and shows the shared ongoing loader while that page is pending.
 

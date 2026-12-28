@@ -77,7 +77,8 @@ export const modelSelectionProjectionDefinition: Required<ProjectionDefinition<'
   init: () => ({ lastUsed: null, pending: null }),
   apply: (state, event) => {
     if (event.type === 'model/selection') {
-      return sameModelSelection(state.pending, event.data) ? state : { ...state, pending: event.data }
+      const { provider, model, reasoningEffort } = event.data
+      return sameModelSelection(state.pending, event.data) ? state : { ...state, pending: toSelection(provider, model, reasoningEffort) }
     }
     if (event.type !== 'request/header') return state
     const lastUsed = selectionOfHeader(event.data.header)

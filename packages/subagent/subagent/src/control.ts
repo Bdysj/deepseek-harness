@@ -64,6 +64,10 @@ export function rejectPrompt(error: unknown, childSessionId: SessionId, signal: 
   }
   if (error instanceof SubagentError) {
     switch (error.code) {
+      case 'MODEL_ROUTE_NOT_ALLOWED':
+      case 'INVALID_MODEL_SELECTION_SETTINGS':
+      case 'MODEL_UNAVAILABLE':
+        throw new RemoteError('subagent/model-unavailable', error.message, { childSessionId }, { cause: error })
       case 'MODEL_DOES_NOT_SUPPORT_IMAGES':
         throw new RemoteError(
           'subagent/attachment-invalid',
@@ -134,6 +138,9 @@ export function rejectModelSelection(error: unknown, childSessionId: SessionId, 
   }
   if (error instanceof SubagentError) {
     switch (error.code) {
+      case 'MODEL_ROUTE_NOT_ALLOWED':
+      case 'INVALID_MODEL_SELECTION_SETTINGS':
+        throw new RemoteError('subagent/model-unavailable', error.message, { childSessionId }, { cause: error })
       case 'MODEL_UNAVAILABLE':
         throw new RemoteError(
           'subagent/model-unavailable', 'the selected subagent model is unavailable; choose another model or retry',

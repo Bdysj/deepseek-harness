@@ -35,6 +35,10 @@ export function SubagentRunId(id: string): SubagentRunId {
 
 /** One managed child execution and its result delivery policy. */
 export interface SubagentActivationSpec extends Omit<SubagentStartRequest, 'label' | 'signal'> {
+  /** Capability level chosen by the delegating agent. */
+  readonly level?: number
+  /** Brief task requirement supplied by the caller for the selected level. */
+  readonly routingReason?: string
   /** Registered backend to use. */
   readonly provider: string
   /** Short task label retained in cataloged child membership. */
@@ -55,6 +59,8 @@ export interface SubagentActivationSpec extends Omit<SubagentStartRequest, 'labe
 
 /** A managed execution; disposal addresses this exact activation, never a later resume. */
 export interface SubagentActivation {
+  /** Confirmed tier label for the delegator's tool history. */
+  readonly routing?: string
   /** Stable identity of the child. */
   readonly childId: SessionId
   /**
@@ -92,6 +98,10 @@ export type SubagentInterruptAuthority =
 
 /** Options for one model-authored message within a subagent tree. */
 export interface SubagentSendMessageOptions {
+  /** Optional reassignment by a creation ancestor at message admission. */
+  readonly level?: number
+  /** Brief task requirement supplied by the caller for the selected level. */
+  readonly routingReason?: string
   /** Caller cancellation, owning the operation only until inbox acceptance. */
   readonly signal: AbortSignal
 }

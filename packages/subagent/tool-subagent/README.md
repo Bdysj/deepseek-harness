@@ -25,6 +25,8 @@ Use this package to give an agent a named tool that delegates work to a configur
 <a id="use-this-package"></a>
 ## Use this package
 
+Global subagent routing replaces the explicit provider, model and effort parameters with the configured `level` choices. With one choice the tool applies it automatically. The delegating agent estimates reasoning difficulty as part of delegation, without a separate model call. When choosing among multiple levels, supply `routing_reason` with a short task requirement in the user’s language (up to 160 characters).
+
 The child starts in the caller's workspace directory; the tool takes no directory argument. Existing children retain their own directories when the caller's directory changes.
 
 Mount one instance per delegation target, each with a distinct `toolName`. The tool exists exactly while its provider does, so sibling load order and provider reloads never strand it.

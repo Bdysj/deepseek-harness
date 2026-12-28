@@ -23,6 +23,8 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
+The owner-only promptPrediction namespace stores preferences in storages/prompt-prediction/preferences.sqlite under the active DSH home. Global and workspace learning are independent opt-ins. Eligible short owner replies contribute per session. Deletion retracts the session contribution, while pinned phrases survive until edited or cleared.
+
 Mount this package as a Loader entry in a profile that serves browser configuration. The entry registers the settings and credentials namespaces independently of their providers so a missing provider produces a named configuration error at invocation. Its generated descriptors enter the strict Typert registry, while the settings and credential Definitions remain plain Cordis Services with no wire obligations of their own.
 
 `describe(refs)` answers one map keyed by the requested names, so a settings page describing every reference its rows carry settles those rows together. It accepts at most 64 names per call, reports an invalid name or empty write value as `bad-request`, and copies each answer field by field — a provider returning more than `CredentialInfo` declares cannot widen what crosses. The view may include a provider-generated `masked` preview, never the full stored value. Valid `set(ref, value)` and `unset(ref)` calls report a provider refusal as `credential-rejected`, carrying the provider's message with only the reference in its details. Full secret values cross in this direction only: no method here returns one.
@@ -48,11 +50,19 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 <a id="model-experience"></a>
 ## Model Experience
 
-None, as settings and credential configuration are browser and Host state and register no prompt, tool, or session event.
+### Input prediction
+
+#### What the model sees
+
+An explicitly selected model receives one instruction and one user message containing excerpts of the most recent owner prompt and final answer. The `session/prompt-prediction-request` event records this tool-free request before dispatch. The phrase database stays local.
+
+#### Token effect
+
+Local suggestions use no tokens. Model prediction permits one call per completed turn, with up to 220 UTF-8 bytes of prompt and 560 bytes of reply, a 64-token output limit and a three-second timeout. Local-first mode skips the model on a local match.
 
 #### KV Cache effect
 
-No direct effect; reading or writing these configuration values does not alter model requests already in flight.
+The auxiliary request leaves the conversation cache unchanged. The conversation sees a suggestion only when the user sends the draft.
 
 ## Known Limitations and Deferred Work
 

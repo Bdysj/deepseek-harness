@@ -30,7 +30,7 @@ export interface ExecutionObserver {
 }
 
 /** The `agent()` options the script may pass; everything else rejects loud. */
-const SUPPORTED_AGENT_OPTIONS = new Set(['label', 'phase', 'schema', 'provider', 'model'])
+const SUPPORTED_AGENT_OPTIONS = new Set(['label', 'phase', 'schema', 'provider', 'model', 'level', 'routing_reason'])
 /** Deferred Claude Code options we name explicitly in the rejection message. */
 const DEFERRED_AGENT_OPTIONS = new Set(['effort', 'isolation', 'agentType'])
 
@@ -181,6 +181,8 @@ export class WorkflowExecution {
         run = await this.children.startAgent({
           prompt: rawPrompt,
           ...opts.schema !== undefined ? { schema: opts.schema } : {},
+          ...opts.routingReason !== undefined ? { routingReason: opts.routingReason } : {},
+          ...opts.level !== undefined ? { level: opts.level } : {},
           ...opts.provider !== undefined ? { provider: opts.provider } : {},
           ...opts.model !== undefined ? { model: opts.model } : {},
         })
@@ -230,6 +232,8 @@ export class WorkflowExecution {
   private readAgentOptions(rawOpts: unknown): {
     label?: string
     phase?: string
+    level?: number
+    routingReason?: string
     provider?: string
     model?: string
     schema?: ObjectJsonSchema
@@ -250,9 +254,17 @@ export class WorkflowExecution {
     for (const key of Object.keys(record)) {
       if (SUPPORTED_AGENT_OPTIONS.has(key)) continue
       if (DEFERRED_AGENT_OPTIONS.has(key)) {
-        throw new WorkflowError(`agent() option "${key}" is deferred and not supported by this engine (supported: label, phase, schema, provider, model)`, 'UNSUPPORTED_OPTION')
+        throw new WorkflowError(`agent() option "${key}" is deferred and not supported by this engine (supported: label, phase, schema, provider, model, level, routing_reason)`, 'UNSUPPORTED_OPTION')
       }
-      throw new WorkflowError(`agent() option "${key}" is not recognized (supported: label, phase, schema, provider, model)`, 'UNSUPPORTED_OPTION')
+      throw new WorkflowError(`agent() option "${key}" is not recognized (supported: label, phase, schema, provider, model, level, routing_reason)`, 'UNSUPPORTED_OPTION')
+    }
+    const reason = record.routing_reason
+    if (reason !== undefined && (typeof reason !== 'string' || !reason.trim() || reason.trim().length > 160 || record.level === undefined)) {
+      throw new WorkflowError('agent() routing_reason needs a level and 1–160 characters', 'INVALID_ARGUMENT')
+    }
+    const level = record.level
+    if (level !== undefined && (typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > 5)) {
+      throw new WorkflowError('agent() level must be an integer from 1 to 5', 'INVALID_ARGUMENT')
     }
     for (const key of ['label', 'phase', 'provider', 'model'] as const) {
       if (record[key] !== undefined && typeof record[key] !== 'string') {
@@ -271,6 +283,8 @@ export class WorkflowExecution {
       }
     }
     return {
+      ...level === undefined ? {} : { level },
+      ...reason === undefined ? {} : { routingReason: reason.trim() },
       ...record.label !== undefined ? { label: record.label as string } : {},
       ...record.phase !== undefined ? { phase: record.phase as string } : {},
       ...record.provider !== undefined ? { provider: record.provider as string } : {},

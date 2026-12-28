@@ -113,6 +113,10 @@ class PtcWorkflowEngine extends WorkflowEngine {
     syncTimeoutMs: z.natural().min(1).default(5000),
   })
 
+  override get agentLevels(): readonly number[] | undefined {
+    return this.ctx.subagents.tierPolicy()?.tiers.map(tier => tier.level)
+  }
+
   private readonly config: ResolvedConfig
 
   constructor(ctx: Context, config: Config) {

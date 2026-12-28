@@ -18,6 +18,8 @@ import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typer
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { z } from 'zod'
 import { CredentialsController } from './credentials.ts'
+import { PredictionController } from './prediction.ts'
+export { PredictionController } from './prediction.ts'
 import { ModelController } from './models.ts'
 import type { SettingsDocumentOpenValue } from './types.ts'
 
@@ -90,6 +92,7 @@ export class SettingsController extends TypertRemoteService {
     this.openTextFile = internals.openTextFile ?? openNativeTextFile
     ctx.plugin(CredentialsController)
     ctx.plugin(ModelController)
+    ctx.plugin(PredictionController)
   }
 
   /**

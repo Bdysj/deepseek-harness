@@ -118,6 +118,16 @@ declare module '@deepseek-ai/dsh-session/types' {
      * Complete model selection that applies from the next model step until a
      * later selection. Log-only: it never enters derived model history.
      */
-    'model/selection': ModelSelection
+    'model/selection': ModelSelection & {
+      /** Optional caller attribution, excluded from inference parameters. */
+      routing?: {
+        level: number
+        previousLevel?: number
+        /** Brief task requirement supplied with the level choice. */
+        reason?: string
+        source: 'initial' | 'continuation' | 'manual'
+        revision: string
+      }
+    }
   }
 }

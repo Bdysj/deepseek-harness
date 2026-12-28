@@ -6,6 +6,7 @@
  * @module @deepseek-ai/dsh-subagent/manager
  */
 
+import { type TierPolicy, type RoutedSelection, legacyLevel, matchesTier, resolveTier, tierLabel } from './tiers.ts'
 import { randomUUID } from 'node:crypto'
 import { isAbsolute, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -53,6 +54,7 @@ import type { Activation, ActivationResource, LocalActivation } from './activati
 
 /** Inputs shared by model steering and human prompt delivery. */
 type ChildDeliveryOptions = {
+  readonly assignment?: { sender: Agent; level: number | undefined; reason: string | undefined; label?: string }
   readonly delivery: SubagentDelivery
   readonly source: MessageSource
   readonly signal: AbortSignal
@@ -64,6 +66,7 @@ type ChildDeliveryOptions = {
 
 /** Package-private hooks supplied by the owning service. */
 interface SubagentHost {
+  tierPolicy(): TierPolicy | undefined
   /** Read the current descriptor identity through the service-owned projection. */
   identityOf(session: Session): SubagentIdentityProjection | undefined
   /** Read a live Session's direct-child catalog through the service-owned projection. */
@@ -106,7 +109,7 @@ type MaterializeInputs = MaterializeBase & (
       /** Child-owned composition record appended after the inherited marker. */
       descriptor: SubagentDescriptorData
       /** Complete model choice captured at delegation. */
-      initialModel: ModelSelection
+      initialModel: RoutedSelection
     }
     agentOptions: AgentOptions
     composition: ChildComposition
@@ -368,7 +371,16 @@ export class SubagentManager {
       this.assertChildIdAvailable(childId)
       const childDepth = resolveChildDepth(parent, spec.maxDepth)
       const agentOptions = resolveChildAgentOptions(parent, spec.agentOptions, childDepth)
-      const initialModel = requireInitialModel(agentOptions)
+      const policy = this.host.tierPolicy()
+      const initialModel = policy
+        ? resolveTier(policy, spec.level ?? legacyLevel(policy, spec.agentOptions), 'initial', undefined, spec.routingReason)
+        : requireInitialModel(agentOptions)
+      if (policy) {
+        agentOptions.provider = initialModel.provider
+        agentOptions.model = initialModel.model
+        if (initialModel.reasoningEffort === undefined) delete agentOptions.reasoningEffort
+        else agentOptions.reasoningEffort = initialModel.reasoningEffort
+      }
       const descriptor = snapshotSubagentDescriptor({
         mode: 'continuable',
         provider: spec.provider,
@@ -378,7 +390,8 @@ export class SubagentManager {
       // parent's future, not to this child.
       const delegatedPolicies = captureDelegatedPolicyOverrides(parent)
 
-      if (spec.agentOptions?.provider !== undefined || spec.agentOptions?.model !== undefined
+      if (policy) await this.assertTierAvailable(initialModel, signal)
+      if (policy || spec.agentOptions?.provider !== undefined || spec.agentOptions?.model !== undefined
         || spec.agentOptions?.reasoningEffort !== undefined) {
         await this.validateModelSelection(parent.ctx, initialModel, signal)
       }
@@ -441,7 +454,7 @@ export class SubagentManager {
           },
         )
       })
-      return { ...this.receipt(established), childId, messageId }
+      return { ...this.receipt(established), childId, messageId, ...policy ? { routing: tierLabel(initialModel) } : {} }
     })
   }
 
@@ -589,14 +602,21 @@ export class SubagentManager {
    * @param options - cancellation before inbox acceptance.
    * @returns the accepted inbox message id.
    */
-  async sendMessage(sender: Agent, targetId: SessionId, content: ContentBlock[], options: SubagentSendMessageOptions): Promise<MessageId> {
+  async sendMessage(
+    sender: Agent, targetId: SessionId, content: ContentBlock[], options: SubagentSendMessageOptions,
+  ): Promise<{ messageId: MessageId; routing?: string }> {
     options.signal.throwIfAborted()
     const root = this.rootOf(sender)
     if (sender.id === targetId) throw new SubagentError('send_message requires another agent in the subagent tree', 'UNAUTHORIZED')
     this.assertAdmitting(sender)
     const message = createAgentMessage(sender, agentAddress(this.pathOf(sender, root), sender.id), content)
     const activation = this.resident.get(sender.id)
-    return this.deliverToMember(root, targetId, [...message.content], {
+    const assignment: NonNullable<ChildDeliveryOptions['assignment']> = { sender, level: options.level, reason: options.routingReason }
+    if (targetId === root.id && options.level !== undefined) {
+      throw new SubagentError('The lead has no subagent level.', 'MODEL_ROUTE_NOT_ALLOWED')
+    }
+    const messageId = await this.deliverToMember(root, targetId, [...message.content], {
+      assignment,
       signal: options.signal, delivery: 'steer', source: message.source,
       authorize: () => { this.assertAdmitting(sender) },
       onAccepted: () => {
@@ -605,6 +625,7 @@ export class SubagentManager {
         }
       },
     })
+    return { messageId, ...assignment.label ? { routing: assignment.label } : {} }
   }
 
   /** Resolve the live owner through verified creation edges without activating ancestors. */
@@ -693,6 +714,10 @@ export class SubagentManager {
       ;({ root, ancestors } = await this.resolveCreationAncestry(source, signal))
     }
     this.authorizeSelection(childId, root, ancestors, authority)
+    const policy = this.host.tierPolicy()
+    if (policy && !policy.tiers.some(t => matchesTier(selected, t))) {
+      throw new SubagentError('Select a configured subagent model and effort.', 'MODEL_ROUTE_NOT_ALLOWED')
+    }
     return this.trackStartup(root, signal, async (signal) => {
       while (true) {
         const result = await this.locks.run(childId, async () => {
@@ -711,7 +736,7 @@ export class SubagentManager {
           signal.throwIfAborted()
           this.authorizeSelection(childId, root, activation.ancestors, authority)
           if (activation.closing !== undefined) return { closing: activation.closing }
-          await this.recordSelection(handle.agent, selected)
+          await this.recordManualSelection(handle.agent, selected, authority)
           return { selected }
         })
         if ('selected' in result) return result.selected
@@ -766,7 +791,7 @@ export class SubagentManager {
         maintained = agent.runMaintenance(async () => {
           try {
             this.authorizeSelection(activation.childId, root, activation.ancestors, authority)
-            await this.recordSelection(agent, selection)
+            await this.recordManualSelection(agent, selection, authority)
           } finally {
             // Begin release while this task owns the idle phase; the outer finally observes its outcome.
             void close().catch(() => undefined)
@@ -791,13 +816,27 @@ export class SubagentManager {
     }
   }
 
+  private async recordManualSelection(
+    agent: Agent, selection: ModelSelection, authority: SubagentInterruptAuthority,
+  ): Promise<void> {
+    const policy = this.host.tierPolicy()
+    if (!policy) return this.recordSelection(agent, selection)
+    const tier = policy.tiers.find(t => matchesTier(selection, t))
+    if (!tier) throw new SubagentError('Select a configured subagent model and effort.', 'MODEL_ROUTE_NOT_ALLOWED')
+    const identity = this.host.identityOf(agent.session)
+    const previous = identity?.mode === 'continuable' ? identity.routing?.level : undefined
+    const source = authority.kind === 'user' ? 'manual' : 'continuation'
+    return this.recordSelection(agent, resolveTier(policy, tier.level, source, previous))
+  }
+
   /** Append a choice through the child's live Session and confirm it in the durable log. */
-  private async recordSelection(agent: Agent, selection: ModelSelection): Promise<void> {
+  private async recordSelection(agent: Agent, selection: RoutedSelection): Promise<void> {
     const persistence = this.requirePersistence()
     const session = agent.session
     const before = session.seq
     try {
-      agent.model.select(selection)
+      if (selection.routing) session.append('model/selection', selection)
+      else agent.model.select(selection)
       const appended = session.seq > before
       const recordedSeq = appended ? before : session.seq - 1
       if (!await agent.ctx.sessions.flush(session)) {
@@ -1376,6 +1415,47 @@ export class SubagentManager {
     }
   }
 
+  private async assertTierAvailable(selection: ModelSelection, signal: AbortSignal): Promise<void> {
+    const llm = this.ctx.get('llm')
+    if (!llm || !await llm.isModelInCatalog(selection.provider, selection.model)) {
+      throw new SubagentError('The configured subagent model is unavailable. Update the model levels.', 'MODEL_UNAVAILABLE')
+    }
+    signal.throwIfAborted()
+  }
+
+  /** Resolve and validate under the same child lock as inbox admission. */
+  private routeContinuation(activation: Activation, options: ChildDeliveryOptions): Promise<void> | undefined {
+    const { assignment } = options
+    const policy = this.host.tierPolicy()
+    const requested = assignment?.level
+    if (!policy) {
+      if (requested !== undefined) throw new SubagentError('Subagent levels are disabled.', 'MODEL_SELECTION_DISABLED')
+      return
+    }
+    const child = requireLocalActivation(activation).handle.agent
+    const identity = this.host.identityOf(child.session)
+    const prior = identity?.mode === 'continuable' ? identity.routing : undefined
+    const current = child.model.current()
+    const previous = prior?.level ?? policy.tiers.find(t => matchesTier(current, t))?.level
+    if (assignment && requested !== undefined) {
+      this.authorizeSelection(child.id, activation.root, activation.ancestors, { kind: 'ancestor', agent: assignment.sender })
+    }
+    const selected = resolveTier(policy, requested, 'continuation', previous, assignment?.reason)
+    if (prior?.level === selected.routing?.level && matchesTier(current, selected)) return
+    return this.changeLevel(activation, child, selected, options)
+  }
+
+  private async changeLevel(activation: Activation, child: Agent, selected: RoutedSelection, options: ChildDeliveryOptions): Promise<void> {
+    const { signal, assignment } = options
+    await this.assertTierAvailable(selected, signal)
+    await this.validateModelSelection(this.ctx, selected, signal)
+    signal.throwIfAborted()
+    options.authorize?.()
+    if (activation.closing !== undefined) throw new SubagentError('The subagent is closing.', 'ACTIVATION_CLOSING')
+    await this.recordSelection(child, selected)
+    if (assignment) assignment.label = tierLabel(selected)
+  }
+
   /** Serialize target restoration and inbox admission; closure is awaited outside the lock. */
   private async deliverToMember(
     root: Agent, childId: SessionId, content: ContentBlock[], options: ChildDeliveryOptions,
@@ -1401,6 +1481,8 @@ export class SubagentManager {
         }
         if (activation.root !== root) throw new SubagentError('target belongs to another subagent tree', 'UNAUTHORIZED')
         requireLocalActivation(activation)
+        const change = activation.closing === undefined && this.routeContinuation(activation, options)
+        if (change) await change
         if (activation.closing === undefined && contentHasImage(content)) {
           await this.assertImageCapable(requireLocalActivation(activation).handle.agent, options.signal)
         }
@@ -1510,6 +1592,8 @@ export class SubagentManager {
     commit?: () => void,
   ): Promise<MessageId> {
     try {
+      const change = !commit && this.routeContinuation(activation, options)
+      if (change) await change
       if (contentHasImage(content)) {
         await this.assertImageCapable(requireLocalActivation(activation).handle.agent, options.signal)
         if (activation.closing !== undefined) {

@@ -11,7 +11,7 @@ import { renderContextSnapshot } from '@deepseek-ai/dsh-system-prompt'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm/types'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, type ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { SessionId } from '@deepseek-ai/dsh-session'
@@ -26,6 +26,7 @@ import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-a
 import * as tool from '../src/index.ts'
 import { parkParent } from './park-parent.ts'
 import { TestSessionQuery } from './test-session-query.ts'
+import { collaborationProjectionDefinition as counters } from '../../subagent/src/projection.ts'
 import { loadStoredSession } from '../../subagent/tests/persistence-helpers.ts'
 import { bindSubagentActivation } from '../../subagent/tests/manager-internals.ts'
 
@@ -64,7 +65,7 @@ afterEach(async () => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
 })
 
-async function setupWith(adapter: MockAdapter | GatedAdapter, park = true) {
+async function setupWith(adapter: MockAdapter | GatedAdapter, park = true, routing = {}) {
   const ctx = new Context()
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx)
@@ -74,7 +75,7 @@ async function setupWith(adapter: MockAdapter | GatedAdapter, park = true) {
   await ctx.plugin(TestSessionQuery)
   await ctx.plugin(AgentLoop, {})
   await mountWorkingDirectoryFixture(ctx)
-  await ctx.plugin(SubagentRuntime)
+  await ctx.plugin(SubagentRuntime, routing)
   await ctx.plugin(SubagentSpawn, { providerName: 'spawn' })
   await ctx.plugin(SubagentFork, { providerName: 'fork' })
   const controlFiber = await ctx.plugin(tool)
@@ -723,3 +724,157 @@ describe('dsh-tool-subagent-control interrupt_agent', () => {
     expect(result.error?.info).toEqual({ name: 'ToolContextUnavailableError', code: 'TOOL_CONTEXT_UNAVAILABLE' })
   })
 })
+
+it('uses live team levels on creation and cold follow-up with only the two delegated model requests', async () => {
+  const effort = brandString<ReasoningEffortId>('high')
+  const adapter = new MockAdapter([textResponse('investigation'), textResponse('review')], {
+    efforts: [{ id: effort, name: 'High' }],
+  })
+  const { ctx, parent } = await setupWith(adapter, true, {
+    tierRouting: true,
+    modelTiers: [{ level: 5, provider: 'mock', model: 'strong', reasoningEffort: effort }, { level: 2, provider: 'mock', model: 'fast' }],
+  })
+  await ctx.plugin(TeamService)
+  vi.spyOn(ctx.llm, 'isModelInCatalog').mockResolvedValue(true)
+  expect(ctx.tools.get('send_message', parent)?.parameters).toHaveProperty('properties.level.enum', [2, 5])
+  const task = {
+    delivery: 'parent' as const, provider: 'spawn', label: 'investigate', parent, signal: testToolSignal,
+    prompt: [{ type: 'text' as const, text: 'locate references' }],
+  }
+  await expect(ctx.subagents.startActivation({ ...task, level: 3 })).rejects.toMatchObject({ code: 'MODEL_ROUTE_NOT_ALLOWED' })
+  const child = await ctx.subagents.startActivation({ ...task, level: 2 })
+  await child.result
+  expect(child.routing).toBe('L2 · mock/fast')
+  await expect(ctx.subagents.selectModel(child.childId, { provider: 'mock', model: 'strong' }, { kind: 'user' }, testToolSignal))
+    .rejects.toMatchObject({ code: 'MODEL_ROUTE_NOT_ALLOWED' })
+  await ctx.agentTeams.setEnabled(parent, true)
+  const change = { agent: child.name, message: 'review assumptions', level: 5 }
+  expect((await callTool(ctx, 'send_message', change, parent)).isError).toBe(true)
+  expect(adapter.requests).toHaveLength(1)
+  const followup = await callTool(ctx, 'send_message', { ...change, routing_reason: 'Independent verification' }, parent)
+  expect(text(followup)).toContain('message delivered')
+  expect(followup.meta).toMatchObject({ routing: 'L2 → L5 · mock/strong · high' })
+  await vi.waitFor(() => {
+    expect(adapter.requests).toHaveLength(2)
+    expect(ctx.agents.get(child.childId)).toBeUndefined()
+  })
+  expect(adapter.requests[1]).toMatchObject({ model: 'strong', reasoningEffort: effort })
+  expect(JSON.stringify(adapter.requests[1]?.messages)).toContain('investigation')
+  const stored = await loadStoredSession(ctx.sessionPersistence, child.childId)
+  expect(activityAfterResume(stored)).toEqual({ received: 1, upgrades: 1, downgrades: 0 })
+  const selections = stored.events.flatMap(event => event.type === 'model/selection' ? [event.data] : [])
+  expect(selections).toMatchObject([
+    { model: 'fast', routing: { level: 2, source: 'initial' } },
+    { model: 'strong', routing: { previousLevel: 2, level: 5, source: 'continuation', reason: 'Independent verification' } },
+  ])
+  await expect(ctx.subagents.sendMessage(parent, child.childId, [{ type: 'text', text: 'retry' }], {
+    signal: testToolSignal, level: 2,
+  })).rejects.toMatchObject({ code: 'MODEL_ROUTE_NOT_ALLOWED' })
+  expect(adapter.requests).toHaveLength(2)
+  await ctx.agentTeams.setEnabled(parent, false)
+  expect(ctx.tools.get('send_message', parent)?.parameters).toHaveProperty('properties.level.enum', [2, 5])
+})
+
+it('can lower the effort on the same model and keep it for the next follow-up', async () => {
+  const high = brandString<ReasoningEffortId>('high')
+  const medium = brandString<ReasoningEffortId>('medium')
+  const adapter = new MockAdapter([textResponse('plan'), textResponse('edits'), textResponse('done')], {
+    efforts: [{ id: high, name: 'High' }, { id: medium, name: 'Medium' }],
+    defaultEffort: high,
+  })
+  const { ctx, parent } = await setupWith(adapter, true, {
+    tierRouting: true, tierDowngrade: true, tierUpgrade: false,
+    modelTiers: [
+      { level: 2, provider: 'mock', model: 'same', reasoningEffort: medium },
+      { level: 4, provider: 'mock', model: 'same', reasoningEffort: high },
+    ],
+  })
+  await ctx.plugin(TeamService)
+  await ctx.agentTeams.setEnabled(parent, true)
+  const available = vi.spyOn(ctx.llm, 'isModelInCatalog').mockResolvedValue(false)
+  const task = {
+    delivery: 'parent' as const, provider: 'spawn', label: 'plan', parent, signal: testToolSignal, level: 4,
+    prompt: [{ type: 'text' as const, text: 'plan the migration' }],
+  }
+  await expect(ctx.subagents.startActivation(task)).rejects.toMatchObject({ code: 'MODEL_UNAVAILABLE' })
+  expect(adapter.requests).toHaveLength(0)
+  available.mockResolvedValue(true)
+  const child = await ctx.subagents.startActivation(task)
+  await child.result
+  const send = (level?: number) => callTool(ctx, 'send_message', {
+    agent: child.name, message: 'apply mechanical edits', ...level === undefined ? {} : { level, routing_reason: 'Mechanical edits only' },
+  }, parent)
+  expect((await send(2)).meta).toMatchObject({ routing: 'L4 → L2 · mock/same · medium' })
+  await waitNoActivation(ctx, child.childId)
+  expect((await send(4)).isError).toBe(true)
+  expect((await send()).isError).toBe(false)
+  await waitNoActivation(ctx, child.childId)
+  expect(adapter.requests.map(req => req.reasoningEffort)).toEqual([high, medium, medium])
+  const stored = await loadStoredSession(ctx.sessionPersistence, child.childId)
+  expect(activityAfterResume(stored)).toEqual({ received: 2, upgrades: 0, downgrades: 1 })
+  expect(stored.events.filter(event => event.type === 'model/selection')).toHaveLength(2)
+})
+
+it('routes a reserved internal plugin child without a team service or level and enforces its effort', async () => {
+  const medium = brandString<ReasoningEffortId>('medium')
+  const high = brandString<ReasoningEffortId>('high')
+  const adapter = new MockAdapter([textResponse('ready')], {
+    efforts: [{ id: high, name: 'High' }, { id: medium, name: 'Medium' }], defaultEffort: high,
+  })
+  const { ctx, parent } = await setupWith(adapter, true, {
+    tierRouting: true, modelTiers: [
+      { level: 3, provider: 'mock', model: 'allowed', reasoningEffort: medium },
+      { level: 5, provider: 'mock', model: 'other', reasoningEffort: high },
+    ],
+  })
+  vi.spyOn(ctx.llm, 'isModelInCatalog').mockResolvedValue(true)
+  const child = await ctx.subagents.startActivation({
+    childId: brandString<SessionId>('plugin-child'), provider: 'spawn', delivery: 'caller', parent, signal: testToolSignal,
+    label: 'plugin', prompt: [{ type: 'text', text: 'build' }],
+    agentOptions: { provider: 'mock', model: 'allowed', reasoningEffort: high },
+  })
+  try {
+    await child.result
+    expect(child.routing).toBe('L3 · mock/allowed · medium')
+    expect(adapter.requests).toHaveLength(1)
+    expect(adapter.requests[0]).toMatchObject({ model: 'allowed', reasoningEffort: medium })
+  } finally {
+    await child.dispose()
+  }
+})
+
+it('blocks a direct child model switch before inference while the parent keeps its own model', async () => {
+  const adapter = new MockAdapter([textResponse('parent'), textResponse('unexpected')])
+  const { ctx, parent } = await setupWith(adapter, false, {
+    tierRouting: true, modelTiers: [{ level: 4, provider: 'mock', model: 'approved' }],
+  })
+  vi.spyOn(ctx.llm, 'isModelInCatalog').mockResolvedValue(true)
+  parent.followup(createUserMessage({ content: [{ type: 'text', text: 'read' }], source: { kind: 'user' } }))
+  await parent.whenIdle()
+  expect(adapter.requests[0]?.model).toBe('mock')
+  ctx.on('subagent/start', (info) => {
+    ctx.agents.get(info.id)!.model.select({ provider: 'mock', model: 'outside' })
+  })
+  const child = await ctx.subagents.startActivation({
+    provider: 'spawn', delivery: 'caller', parent, signal: testToolSignal,
+    label: 'guard', prompt: [{ type: 'text', text: 'read' }],
+  })
+  try {
+    expect((await child.result).stopReason).toBe('error')
+    expect(adapter.requests).toHaveLength(1)
+  } finally {
+    await child.dispose()
+  }
+})
+
+/** Compare restored counters against a full replay across an actual reassignment. */
+function activityAfterResume(stored: Awaited<ReturnType<typeof loadStoredSession>>) {
+  const initial = counters.init(stored.meta, stored.inheritedEventCount)
+  const split = stored.events.findIndex(event => event.type === 'model/selection' && event.data.routing?.source === 'continuation')
+  expect(split).toBeGreaterThan(0)
+  const before = stored.events.slice(0, split).reduce(counters.apply, initial)
+  const checkpoint = counters.stateSchema.parse(JSON.parse(JSON.stringify(before)))
+  const resumed = stored.events.slice(split).reduce(counters.apply, checkpoint)
+  expect(resumed).toEqual(stored.events.reduce(counters.apply, initial))
+  return counters.wire.viewSchema.parse(counters.wire.view(resumed))
+}

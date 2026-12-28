@@ -553,6 +553,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Lists available models and initializes the account model selection.',
   },
   {
+    key: 'predictionController',
+    pkg: 'api-settings-controller',
+    title: 'Host input prediction and local preferences',
+    mode: 'service',
+    note: 'Provides owner-only draft suggestions and learns recurring replies in the current user profile.',
+  },
+  {
     key: 'settingsController',
     pkg: 'api-settings-controller',
     title: 'Host settings-surface Remote controller',

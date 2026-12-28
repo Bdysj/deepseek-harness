@@ -36,6 +36,10 @@ export interface WorkerInit {
 
 /** One `agent()` child request after the guest validates script options. */
 export interface ChildStartRequest {
+  /** Optional user-configured capability level. */
+  level?: number
+  /** Brief user-facing task requirement. */
+  routingReason?: string
   /** The child's prompt text. */
   prompt: string
   /** The structured-output schema, if the call passed one (already subset-checked). */

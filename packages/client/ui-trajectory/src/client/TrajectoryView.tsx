@@ -14,6 +14,7 @@ import {
   type TrajectoryUsage,
 } from './TrajectoryTable.tsx'
 import type { WatchToolResult } from './watch-tool-result.ts'
+import { CollaborationBar } from './CollaborationBar.tsx'
 import { TrajectoryToolbar } from './TrajectoryToolbar.tsx'
 import { TrajectoryTimeline } from './TrajectoryTimeline.tsx'
 import {
@@ -145,7 +146,7 @@ function requestNodeIndex(snapshot: TrajectorySnapshot, focus: { readonly turn: 
 }
 
 export function TrajectoryView({
-  useSession, useTrajectory, useDuration, watchToolResult, loadOlder, loadImage, setActualDuration,
+  sessionId, useSessions, useSession, useTrajectory, useDuration, watchToolResult, loadOlder, loadImage, setActualDuration,
   viewRequest, completeViewRequest, renderSlot, t, jsonStringWrapping,
 }: ConvViewProps
   & Pick<PropsRenderSlots<'conversation.trajectory.images'>, 'renderSlot'>
@@ -588,6 +589,7 @@ export function TrajectoryView({
         onSearchQueryChange={setSearchQuery}
         t={t}
       />
+      <CollaborationBar key={sessionId} sessionId={sessionId} useSessions={useSessions} t={t} />
       <TrajectoryTimeline
         t={t}
         turns={timelineTurns}

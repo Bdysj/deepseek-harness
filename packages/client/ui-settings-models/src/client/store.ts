@@ -138,8 +138,19 @@ export interface ProviderRow {
   credentialChecks?: Readonly<Record<string, CredentialInfo>>
 }
 
+/** One provider-qualified model shown in the global team editor. */
+export interface TierCandidate {
+  provider: string
+  model: string
+  label: string
+  efforts: readonly { id: string; name: string }[]
+  defaultEffort?: string
+}
+
 /** Page snapshot. */
 export interface ModelsSettingsState {
+  tierCandidates?: readonly TierCandidate[]
+  tierError?: string
   status: 'idle' | 'loading' | 'ready' | 'error'
   /** Whole-load failure text; row-level write failures stay in the editor. */
   error: string | null
@@ -308,8 +319,19 @@ export class ModelsSettingsStore {
         credential: undefined,
       }
     })
-    if (rows.some(row => row.entry.provider === 'deepseek-account')) {
+    let tierCandidates: TierCandidate[] = []
+    let tierError: string | undefined
+    if (namespaces.has('subagent') || rows.some(row => row.entry.provider === 'deepseek-account')) {
       const catalog = await this.ctx.remote.models.catalog()
+      if (catalog.ok && namespaces.has('subagent')) {
+        tierCandidates = catalog.value.groups.flatMap(group => group.models.map(model => ({
+          provider: group.id, model: model.id,
+          label: model.name + ' · ' + group.name,
+          efforts: model.reasoning?.efforts ?? [],
+          ...model.reasoning?.defaultEffort ? { defaultEffort: model.reasoning.defaultEffort } : {},
+        })))
+        tierError = catalog.value.failures.map(f => f.message).join(' · ')
+      } else if (!catalog.ok) tierError = catalog.error.message
       for (const row of rows) {
         if (row.entry.provider === 'deepseek-account') row.accountAvailable = catalog.ok
           && catalog.value.groups.some(group => group.id === 'deepseek-account' && group.models.length > 0)
@@ -351,6 +373,8 @@ export class ModelsSettingsStore {
           ) } : {},
         }
       })
+      s.tierCandidates = tierCandidates
+      s.tierError = tierError ?? ''
       s.namespaces = namespaces
     })
   }
