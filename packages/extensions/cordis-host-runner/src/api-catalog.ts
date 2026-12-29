@@ -11460,7 +11460,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PredictionConfig',
-    declaration: 'export interface PredictionConfig {\n    enabled: boolean;\n    followEffort?: string | undefined;\n    route?: {\n        provider: string;\n        model: string;\n        reasoningEffort?: string | undefined;\n    } | undefined;\n    learning: boolean;\n    days: number;\n}',
+    declaration: 'export interface PredictionConfig {\n    inputLimit?: number | undefined;\n    outputLimit?: number | undefined;\n    enabled: boolean;\n    followEffort?: string | undefined;\n    route?: {\n        provider: string;\n        model: string;\n        reasoningEffort?: string | undefined;\n    } | undefined;\n    learning: boolean;\n    days: number;\n}',
   },
   {
     name: 'PredictionEdit',
@@ -11472,7 +11472,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PredictionSnapshot',
-    declaration: 'export interface PredictionSnapshot {\n    config: PredictionConfig;\n    counts: Record<string, number>;\n    last?: {\n        source: \'review\' | \'reply\';\n        status: \'generated\' | \'skipped\' | \'timeout\' | \'cancelled\' | \'error\' | \'filtered\' | \'cooldown\' | \'noSuggestion\' | \'private\' | \'recent\' | \'budget\' | \'completeAtLimit\' | \'emptyResponse\' | \'unsupportedEffort\';\n        route: NonNullable<PredictionConfig[\'route\']>;\n        following?: boolean | undefined;\n        maxTokens: number;\n        duration: number;\n        input: number;\n        output: number;\n    };\n}',
+    declaration: 'export interface PredictionSnapshot {\n    config: PredictionConfig;\n    counts: Record<string, number>;\n    last?: {\n        source: \'review\' | \'reply\';\n        status: \'generated\' | \'skipped\' | \'timeout\' | \'cancelled\' | \'error\' | \'filtered\' | \'cooldown\' | \'noSuggestion\' | \'private\' | \'recent\' | \'budget\' | \'completeAtLimit\' | \'emptyResponse\' | \'unsupportedEffort\';\n        route: NonNullable<PredictionConfig[\'route\']>;\n        following?: boolean | undefined;\n        inputLimit?: number | undefined;\n        turns?: number | undefined;\n        maxTokens: number;\n        duration: number;\n        input: number;\n        output: number;\n    };\n}',
   },
   {
     name: 'PreparedAdapterCall',

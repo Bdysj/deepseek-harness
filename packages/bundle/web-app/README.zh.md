@@ -29,6 +29,8 @@ kind: "package-bundle"
 <a id="use-this-package"></a>
 ## 使用本包
 
+Web 角色提示建议独立成段地链接已生成的文件，并用 Markdown 围栏输出新图示、图表和 HTML 原型。预览不会新增工具或追加模型请求。
+
 Web 和桌面端的各智能体预设共享宿主插件 `compaction-settings`。在[模型设置](../../client/ui-settings-models/README.zh.md)中修改当前配置后，无需重启会话。
 
 启动 GUI、打开浏览器，然后开始与 agent（智能体）对话。flag 用于微调本次调用。
@@ -164,8 +166,6 @@ URL 行与浏览器交接都是就绪信号：监督方一观察到该行就发�
 
 <a id="model-experience"></a>
 ## 模型体验
-
-Web 角色提示建议独立成段地链接已生成的文件，并用 Markdown 围栏输出新图示、图表和 HTML 原型。预览不会新增工具或追加模型请求。
 
 ### DSH 文档 skill
 

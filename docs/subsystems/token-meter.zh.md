@@ -71,6 +71,8 @@ interface TokenSurfaceNode {
  * the token-meter README for the full rationale.
  */
 interface ContextPressureProjection {
+  /** Present while this session has an open compaction transaction. */
+  compacting?: boolean
   /**
    * Provider-reported prompt size of the most recent request: uncached input
    * plus cache reads and writes. Response output is excluded, so this does not

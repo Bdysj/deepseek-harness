@@ -29,6 +29,8 @@ Run `dsh --profile web` for browser chat, model and settings management, and ses
 <a id="use-this-package"></a>
 ## Use this package
 
+The Web persona suggests standalone links for finished files and Markdown fences for new diagrams, charts and HTML prototypes. Previewing a reply adds no tool or follow-up model request.
+
 Web and Desktop share the `compaction-settings` host plugin across agent presets. [Models settings](../../client/ui-settings-models/README.md) edits the active profile without restarting sessions.
 
 Start the GUI, open your browser, and start talking to the agent. The flags fine-tune the invocation.
@@ -164,8 +166,6 @@ Read these pages when you want to go deeper into the shared core, the browser re
 
 <a id="model-experience"></a>
 ## Model Experience
-
-The Web persona suggests standalone links for finished files and Markdown fences for new diagrams, charts and HTML prototypes. Previewing a reply adds no tool or follow-up model request.
 
 ### DSH documentation skill
 

@@ -885,7 +885,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 #### `session/prompt-prediction-request` — log-only
 
 ```ts persistence-catalog
-/** Log-only auxiliary request. The user input contains one text block and no history or tools. */
+/** Log-only auxiliary request. The user input contains one text block with selected excerpts and no tools. */
 'session/prompt-prediction-request': {
   provider: string
   model: string
