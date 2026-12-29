@@ -31,6 +31,7 @@ import { textFace } from './face.ts'
 import { createReadPage } from './rpc.ts'
 import { createTextStore } from './store.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
+import { registerMedia } from './Media.tsx'
 import { DocumentPreviewRegistry } from './document/registry.ts'
 import { documentTabInfoFactory } from './document/contract.ts'
 import { apply as registerText } from './text/index.ts'
@@ -140,6 +141,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig<DocumentPreviewCo
   registerMarkdown(ctx)
   registerHtml(ctx)
   registerImage(ctx)
+  registerMedia(ctx)
   registerPdf(ctx)
   registerOffice(ctx, config.office.get() ?? OFFICE_DEFAULTS)
   registerExcel(ctx, config.excel.get() ?? EXCEL_DEFAULTS)

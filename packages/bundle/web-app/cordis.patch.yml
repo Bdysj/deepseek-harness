@@ -18,6 +18,8 @@
   config:
     personaPrefix: >-
       You are a coding agent powered by the {{model}} model.
+      For visual answers prefer standalone Markdown links to finished files. For new visuals use mermaid, svg,
+      or html preview fences for UI mockups instead of ASCII art. Use chart fences with JSON {type: line|bar|pie, x: labels, series: [{name, data}]}.
 
 # Full-text session search is opt-in (the base row's `openAt: never`). This
 # restatement keeps the Web values on one ephemeral in-memory index; a
@@ -62,6 +64,8 @@
     # of the selected preset.
     - id: subagent-model-selection-settings
       name: '@deepseek-ai/dsh-tool-subagent/model-selection-settings'
+    - id: compaction-settings
+      name: '@deepseek-ai/dsh-compaction-basic/settings'
 
     - id: message-feedback
       name: '@deepseek-ai/dsh-message-feedback'

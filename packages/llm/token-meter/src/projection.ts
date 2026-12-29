@@ -30,6 +30,8 @@ export interface TokenUsageProjection {
  * the token-meter README for the full rationale.
  */
 export interface ContextPressureProjection {
+  /** Present while this session has an open compaction transaction. */
+  compacting?: boolean
   /**
    * Provider-reported prompt size of the most recent request: uncached input
    * plus cache reads and writes. Response output is excluded, so this does not
@@ -59,6 +61,12 @@ export interface ContextPressureProjection {
  * figure. Present these as approximations of composition, never as a total.
  */
 export interface ContextBreakdownProjection {
+  /** Tool and skill names only. MCP tokens are included in toolsTokens. */
+  tools?: { native: string[]; mcp: string[]; mcpTokens: number } | undefined
+  /** Retained skill and environment costs are included in messageTokens. */
+  reminders?: { skills: string[]; skillTokens: number; runtimeTokens: number } | undefined
+  /** Provider counters for the latest settled assistant request. */
+  latestUsage?: TokenUsageProjection | undefined
   /** Heuristic tokens of all nonempty surviving system messages; 0 when none exists. */
   systemTokens: number
   /** Heuristic tokens of the newest request envelope's tool schemas; 0 before any request. */

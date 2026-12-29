@@ -54,11 +54,15 @@ export const InputBar = memo(function InputBar({
   useAccess, useMobile, useDocumentPortal,
   useProjection, sessionId, variant, occurrence, disabled: inert = false, blocked,
   workspacePickerOpen = false, onRequestWorkspace,
-  placeholder, accessory, prediction,
+  placeholder, accessory, prediction, useHistoryReview, useCompactPreferences, setCompactThreshold, compactNow,
 }: InputBarProps) {
   const input = useInput(s => s)
   const notice = useNotices(s => s)
   const busyEnter = useBusyEnter(s => s)
+  const review = useHistoryReview(s => s?.sid === sessionId ? s : undefined)
+  const compactPreferences = useCompactPreferences(s => s)
+  const canCompact = useAccess('commands/execute') === true
+  const canConfigure = useAccess('settings/mutate') === true
   const stopKeys = useStopShortcut(keys => keys)
   const mobile = useMobile()
   const Portal = useDocumentPortal()
@@ -430,8 +434,8 @@ export const InputBar = memo(function InputBar({
   })()
 
   const completion = usePrediction(sessionId, running, draft, prediction, inputActions, cardRef,
-    editable && !disabled && subagent === null && !commandMenuOpen && !pendingHumanInput
-      && !promptError && input?.phase === 'plain' && !input.queue.length && !input.attachmentIds.length && !blocked)
+    editable && subagent === null && !commandMenuOpen && !pendingHumanInput
+      && !promptError && input.phase === 'plain' && !input.queue.length && !input.attachmentIds.length && !blocked, review)
   const placeholderText = placeholder ?? (disabled
     ? t('placeholder.unavailable')
   // The steer hint deliberately outranks the plan placeholder:
@@ -615,7 +619,11 @@ export const InputBar = memo(function InputBar({
         {variant === 'composer' && input !== undefined && sessionId !== undefined
           ? renderSlot('conversation.composer.dock', {})
           : null}
-        {activity ? null : <ContextMeter useProjection={useProjection} t={t} Portal={Portal} />}
+        {activity ? null : <ContextMeter key={sessionId} useProjection={useProjection} t={t} Portal={Portal}
+          preferences={compactPreferences}
+          setCompactThreshold={canConfigure ? setCompactThreshold : undefined}
+          compactNow={canCompact && !promptDenied ? compactNow : undefined}
+          busy={!editable || !historyOpen || running || submissionPending || pendingHumanInput} />}
       </div>
     </div>
   )

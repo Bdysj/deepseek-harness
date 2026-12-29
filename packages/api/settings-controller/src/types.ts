@@ -92,29 +92,41 @@ export interface ModelCatalog {
   readonly failures: readonly ModelCatalogFailure[]
 }
 
-/** Explicit auxiliary model selection. Absence always keeps suggestions local. */
+/** Follow the current session route or pin one provider and model for all predictions. */
 export interface PredictionConfig {
+  inputLimit?: number | undefined
+  outputLimit?: number | undefined
   enabled: boolean
-  mode: 'local' | 'hybrid' | 'model'
+  /** Auto, current, or a provider effort id. Omitted for pinned routes. */
+  followEffort?: string | undefined
   route?: { provider: string; model: string; reasoningEffort?: string | undefined } | undefined
-  global: boolean
-  workspace: boolean
+  learning: boolean
   days: number
 }
 
-/** Local settings and aggregate counts. Session and workspace identifiers stay on the host. */
+/** Per-profile counts and the last attempt. No raw excerpts or session identifiers. */
 export interface PredictionSnapshot {
   config: PredictionConfig
-  phrases: { text: string; intent: string; manual: boolean; count: number }[]
   counts: Record<string, number>
+  last?: {
+    source: 'review' | 'reply'
+    status: 'generated' | 'skipped' | 'timeout' | 'cancelled' | 'error' | 'filtered' | 'cooldown' | 'noSuggestion' | 'private' | 'recent'
+      | 'budget' | 'completeAtLimit' | 'emptyResponse' | 'unsupportedEffort'
+    route: NonNullable<PredictionConfig['route']>
+    following?: boolean | undefined
+    inputLimit?: number | undefined
+    turns?: number | undefined
+    maxTokens: number
+    duration: number
+    input: number
+    output: number
+  }
 }
 
 /** One atomic preference edit. */
 export type PredictionEdit =
   | { action: 'save'; config: PredictionConfig }
   | { action: 'clear' }
-  | { action: 'delete'; text: string }
-  | { action: 'pin'; text: string; intent: string; previous?: string }
 
 /** One transient suggestion, identified for feedback across overlapping turns. */
 export interface PredictionHint {

@@ -93,6 +93,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   appCastOverlays: 'computer-use.md',
   commands: 'commands.md',
   compaction: 'compaction.md',
+  compactionSettings: 'compaction.md',
   cordisInspect: 'extensions.md',
   authorization: 'credentials.md',
   deepseekAccount: 'account.md',
@@ -334,6 +335,7 @@ export const EVENT_SCOPE_PAGE: Record<string, string> = {
 export const EVENT_WALK_EXEMPTIONS: Record<string, string> = {
   'account-ui/change': 'client-side account lifecycle signal — packages/client/ui-settings-account/README.md owns the API',
   'account-ui/refresh': 'client-side account refresh signal — packages/client/ui-settings-account/README.md owns the API',
+  'conversation/history-review': 'client-side reading position for prediction — packages/client/ui-conversation/README.md owns the API',
   'workspace/archive-notice': 'client-face archive follow-up copy — packages/client/ui-workspace/README.md owns the API',
   'workspace/archive-followup-failed': 'client-face archive follow-up failure — packages/client/ui-workspace/README.md owns the API',
   'workspace/archive-followup-settled': 'client-face archive follow-up settlement — packages/client/ui-workspace/README.md owns the API',

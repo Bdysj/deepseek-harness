@@ -391,6 +391,22 @@ function appendAssistant(
 }
 
 describe('contextPressure session projection', () => {
+  it('keeps an open compaction through replay until its own end or session recovery', async () => {
+    const { ctx, session } = await harness()
+    const lifecycle = { compactionId: brandString<CompactionId>('pending'), turn: null }
+    session.append('compaction/start', lifecycle)
+    expect(pressure(ctx, session).compacting).toBe(true)
+    const rows = checkpointRowsOf(ctx, session)
+    expect(restoreCheckpoint(await replayContext(), rows, logOf(session)).snapshot.values.contextPressure?.compacting).toBe(true)
+    session.append('compaction/end', { ...lifecycle, compactionId: brandString<CompactionId>('other') })
+    expect(pressure(ctx, session).compacting).toBe(true)
+    session.append('compaction/end', { ...lifecycle, error: 'cancelled' })
+    expect(pressure(ctx, session).compacting).toBeUndefined()
+    session.append('compaction/start', lifecycle)
+    session.append('session/end-seed', {})
+    expect(pressure(ctx, session).compacting).toBeUndefined()
+  })
+
   it('serves no pressure or capacity for an empty log', async () => {
     const { ctx, session } = await harness()
     expect(ctx.tokenMeter.contextPressure(session)).toEqual({})
@@ -477,7 +493,7 @@ describe('contextPressure session projection', () => {
     recordContext(session, 'small', 64_000)
     usageChunk(session, { inputTokens: 42, outputTokens: 2 }, 1, 1)
     const checkpoint = JSON.parse(JSON.stringify(checkpointRowsOf(ctx, session))) as CheckpointRows
-    expect(checkpoint.contextPressure?.ver).toBe(6)
+    expect(checkpoint.contextPressure?.ver).toBe(7)
 
     await meterFiber.dispose()
     expect(ctx.sessionProjections.getProjections(session).values).not.toHaveProperty('contextPressure')

@@ -15,6 +15,7 @@ import { isAtOrOutside } from '../contract/group-tree.ts'
 import type { ChatFlowHookContext, ChatViewSlotProps, OpenFileOptions } from '../contract/slots.ts'
 import type { ChatSnapshot } from '../contract/snapshot.ts'
 import { markdownLabels } from '../markdown-labels.ts'
+import { PreviewContext } from '../visual/context.ts'
 import { TurnNavigator } from './TurnNavigator.tsx'
 import { ChatAside } from './ChatAside.tsx'
 import { mergeTurnRailItems } from './turn-rail-items.ts'
@@ -64,7 +65,7 @@ const MOTION_TAIL_MS = 800
  */
 export function ChatView({
   useSession, useChat, useConversation, useSessions, renderSlot,
-  sessionId, openFile, openExternalLink, resolveFilePath, useContextMenu,
+  sessionId, openFile, openExternalLink, resolveFilePath, useContextMenu, prepareHtml, allowPrototype, covers,
   loadOlder, consumeOlder, loadThrough, loadImage, inspectCall, inspectRequest, chatScroll, forkAt,
   usePresentation, useProjection, useInteractionIds, dispatchInteraction, t, fileDrag,
 }: ChatViewSlotProps) {
@@ -116,6 +117,7 @@ export function ChatView({
       dialog: t('image.dialog'), close: t('image.close'),
     },
   }), [directory, t, fileDrag, sessionId])
+  const previews = useMemo(() => ({ prepareHtml, allowPrototype, covers }), [prepareHtml, allowPrototype, covers])
   const codeLabels = useMemo(() => markdownLabels(t).code, [t])
   // Every fence in the flow dispatches by language; the content is the plain
   // code block, so a language without a layer renders as code without diff rows.
@@ -294,10 +296,12 @@ export function ChatView({
               fileImages={fileImages}
               renderCode={renderCode}
             >
-              {renderSlot('conversation.chat.flow', {
-                entries, pendingInputs, lastInputTurn, deferCollapse,
-                cwd, openFile: requestOpenFile, inspectCall, inspectRequest, forkAt, loadImage,
-              }, { hookContext: flowContext })}
+              <PreviewContext.Provider value={previews}>
+                {renderSlot('conversation.chat.flow', {
+                  entries, pendingInputs, lastInputTurn, deferCollapse,
+                  cwd, openFile: requestOpenFile, inspectCall, inspectRequest, forkAt, loadImage,
+                }, { hookContext: flowContext })}
+              </PreviewContext.Provider>
             </MarkdownDelegateProvider>
             <div ref={interactionSurfaceRef} className={css.textInteraction} data-text-interaction-surface=""
               aria-hidden={textInteraction.active === null}>

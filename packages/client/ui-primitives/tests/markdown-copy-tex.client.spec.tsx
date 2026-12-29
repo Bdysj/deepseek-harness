@@ -57,6 +57,20 @@ describe('MarkdownText math copy', () => {
     expect(document.getSelection()!.getRangeAt(0).startContainer).toBe(inlineVisual.firstChild)
   })
 
+  it('omits formula controls from text and HTML while keeping the visible toolbar', () => {
+    const view = render(<MarkdownText text="value $x$" />)
+    const paragraph = view.container.querySelector('p')!
+    const toolbar = document.createElement('div')
+    toolbar.dataset.markdownToolbar = ''
+    toolbar.textContent = 'Zoom in'
+    paragraph.prepend(toolbar)
+    select(paragraph, 0, paragraph, paragraph.childNodes.length)
+    const { data } = copy(paragraph)
+    expect(data.get('text/plain')).toBe('value $x$')
+    expect(data.get('text/html')).not.toContain('Zoom in')
+    expect(toolbar.isConnected).toBe(true)
+  })
+
   it('extends a selection starting or ending inside a formula to the whole formula', () => {
     const view = render(<MarkdownText text={'Energy $E=mc^2$ tail'} />)
     const paragraph = view.container.querySelector('p')!

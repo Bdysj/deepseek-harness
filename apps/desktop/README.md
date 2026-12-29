@@ -29,6 +29,8 @@ Desktop runs the Harness workspace in a native application. This reference cover
 
 <a id="application-overview"></a>
 
+The desktop proxy preserves the byte length of unencoded `/api/file` responses and forwards single byte ranges for media seeking.
+
 ## Application overview
 
 The unofficial deepshit Harness fork shows a light or dark startup animation on macOS and Windows while Desktop prepares the first window. The animation closes automatically; press Escape to dismiss it sooner without interrupting startup. Desktop omits the animation when reduced motion or a screen reader is active. The welcome window uses matching light and dark artwork.

@@ -60,24 +60,25 @@ Remote methods and live-turn observation for the desktop and web composer.
 ```ts cordis-catalog
 /**
  * Read local preferences or apply a single validated change.
- * @param op - Optional edit of this user's local preferences.
- * @returns The resulting settings, phrases and counters.
+ * @param op - optional edit of this user's local preferences.
+ * @returns accepted settings and text-free counters.
  */
 @Remote preferences(op: PredictionEdit | undefined): PredictionSnapshot
 
 /**
- * Consume the short-lived completion opportunity once across connected clients.
- * @param sid - Active composer session.
- * @param signal - Client cancellation on typing or navigation.
- * @returns At most one suggestion per live completed turn.
+ * Spend at most one live completion opportunity or one qualified history review.
+ * @param sid - active composer session.
+ * @param focus - visible historical turn, omitted for a newly completed response.
+ * @param signal - cancelled on editing, navigation or loss of focus.
+ * @returns one uncommitted suggestion or null.
  */
-@Remote async suggest(sid: string, signal: AbortSignal): Promise<PredictionHint | null>
+@Remote async suggest(sid: string, focus: { turn: number; progress: number } | undefined, signal: AbortSignal): Promise<PredictionHint | null>
 
 /**
  * Record at most one gesture for an outstanding suggestion.
- * @param sid - Active session.
- * @param id - Current hint identity.
- * @param action - Explicit acceptance or dismissal.
+ * @param sid - active session.
+ * @param id - current hint identity.
+ * @param action - explicit acceptance or dismissal.
  */
 @Remote feedback(sid: string, id: string, action: string): void
 ```

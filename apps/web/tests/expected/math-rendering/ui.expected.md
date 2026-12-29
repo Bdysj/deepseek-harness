@@ -18,7 +18,17 @@
   - text: and backslash
   - math: 1 5
   - text: .
+- button "Copy"
+- button "Zoom out": −
+- button "Reset": 100%
+- button "Zoom in": +
+- button "Full screen": ⛶
 - math: π 4 < θ < π 2
+- button "Copy"
+- button "Zoom out": −
+- button "Reset": 100%
+- button "Zoom in": +
+- button "Full screen": ⛶
 - math: θ ∈ ( π 4 , π 2 ) . (1)
 - table:
   - rowgroup:
@@ -35,10 +45,25 @@
   - text: Amounts such as $5 and $10 or US$18 stay text, and
   - math: a 2 + b 2
   - text: within a line stays inline.
+- button "Copy"
+- button "Zoom out": −
+- button "Reset": 100%
+- button "Zoom in": +
+- button "Full screen": ⛶
 - math: a = b c = d
 - paragraph: "A formula that is one line of a paragraph:"
+- button "Copy"
+- button "Zoom out": −
+- button "Reset": 100%
+- button "Zoom in": +
+- button "Full screen": ⛶
 - math: e = f
 - paragraph: "ends that paragraph. A fence does too:"
+- button "Copy"
+- button "Zoom out": −
+- button "Reset": 100%
+- button "Zoom in": +
+- button "Full screen": ⛶
 - math: p = q
 - paragraph:
   - math: r = s

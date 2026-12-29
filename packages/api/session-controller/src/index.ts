@@ -23,6 +23,7 @@ import { StateController } from './state/controller.ts'
 import { WebController } from './web/controller.ts'
 import { ApiSessionList } from './list.ts'
 import { SessionSkillCatalog } from './skill-catalog.ts'
+import { LinkPreview } from './link-preview.ts'
 import { SessionMediaReferences } from './media-references.ts'
 import { ArchivedSessionGate } from './archived-session-gate.ts'
 import type {
@@ -149,6 +150,7 @@ export class SessionController extends TypertRemoteService {
     await this.listState.initialize()
     ctx.fiber.assertActive()
     ctx.plugin(SessionMediaReferences)
+    ctx.plugin(LinkPreview)
     ctx.plugin(SessionSkillCatalog)
     // An archived Session, or a subagent descendant of one, runs no model step
     // until it is restored; what it still runs is stopped by the owners that

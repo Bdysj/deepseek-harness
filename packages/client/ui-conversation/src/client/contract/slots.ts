@@ -1,6 +1,7 @@
 /** Target-neutral Conversation slot declarations and composed component props. */
 import type { ReactNode, RefObject } from 'react'
 import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/client'
 import type { FileDragActions, ImageLightboxLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -661,11 +662,34 @@ export interface ComposerFileIntakeTarget {
  */
 export type ComposerFileIntake = (target: ComposerFileIntakeTarget) => () => void
 
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    /**
+     * A reader paused or continued browsing above the bottom of a completed chat.
+     * @mode emit
+     * @param sessionId - viewed conversation.
+     * @param turn - visible turn number.
+     * @param progress - fraction of the sampled row above the reading line.
+     */
+    'conversation/history-review'(sessionId: SessionId, turn: number, progress: number): void
+  }
+}
+
+/** Shared preferences resolved by the host compaction settings plugin. */
+export type CompactPreferences = { enabled: boolean; thresholdPercent: number }
+
+/** A manual request can succeed with no history eligible for a summary. */
+export type ManualCompactOutcome = 'compacted' | 'empty' | 'unavailable' | { error: string }
+
 /** Package-private operations injected into the resident composer bar. */
 export interface ComposerBarInjected {
+  /** Write the shared trigger or disable it without clearing the saved percentage. */
+  setCompactThreshold?: (percent: number | null, revision: number) => Promise<boolean>
+  /** Run the current session's manual command without submitting composer contents. */
+  compactNow?: () => Promise<ManualCompactOutcome>
   /** Per-turn optional completion, separate from draft state. */
   prediction?: {
-    suggest(signal: AbortSignal): Promise<{ id: string; text: string } | null>
+    suggest(signal: AbortSignal, focus?: { turn: number; progress: number }): Promise<{ id: string; text: string } | null>
     feedback(id: string, action: 'accepted' | 'dismissed'): Promise<void>
   }
   /** Document paste routing across mounted composers. */
@@ -698,6 +722,10 @@ export interface ComposerBarInjected {
      * and the primary Send button use while the addressed agent is busy.
      */
     busyEnter: ObservableSnapshot<BusyEnterBehavior>
+    /** Profile-wide automatic compaction policy, shared with Models. */
+    compactPreferences: ObservableSnapshot<ConfigFormSnapshot<CompactPreferences> | undefined>
+    /** Latest deliberate reading gesture, scoped by the composer. */
+    historyReview: ObservableSnapshot<{ sid: SessionId; turn: number; progress: number } | undefined>
     /** Live per-draft upload states for drafts that upload when added. */
     fileUploads: ObservableSnapshot<DraftFileUploads>
     notices: ObservableSnapshot<InputNotice | null>

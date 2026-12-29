@@ -223,6 +223,14 @@ export interface MarkdownFileMentions {
  * numbering accumulated in document order while references render.
  */
 export interface MarkdownRenderContext {
+  /** Optional top-level decoration for settled assistant replies. */
+  readonly decorate?: (((kind: string, value: string, original: ReactNode, meta?: string) => ReactNode) & {
+    group?: (url: string) => string | undefined
+    cards?: (
+      links: readonly { url: string; label: string; address?: string; coordinates?: string }[],
+      original: ReactNode, sole: boolean,
+    ) => ReactNode
+  }) | undefined
   /** Streaming arm: fences highlight incrementally as they grow; TeX (including ```math fences) stays literal until the settled pass. */
   readonly streaming: boolean
   /** Localized fence copy-button labels. */
@@ -245,6 +253,38 @@ export interface MarkdownRenderContext {
   readonly footnoteCounts: Map<string, number>
 }
 
+// Keep formatted prose, task lists and inline citations in the Markdown tree.
+function linkRows(node: Md.RootContent): { url: string; label: string; address?: string; coordinates?: string }[] {
+  if (node.type === 'list') {
+    const rows = []
+    for (const item of node.children) {
+      const child = item.children[0]
+      if (item.checked != null || item.children.length !== 1 || child?.type !== 'paragraph') return []
+      const entries = linkRows(child)
+      if (!entries.length) return []
+      rows.push(...entries)
+    }
+    return rows
+  }
+  if (node.type !== 'paragraph') return []
+  const rows: { url: string; label: string; address?: string; coordinates?: string }[] = []
+  let prefix = ''
+  for (const part of node.children) {
+    if (part.type === 'break') continue
+    if (part.type === 'text') {
+      if (!part.value.trim()) continue
+      if (!/^[^\n。！？.!?]{1,48}[：:]\s*$/u.test(part.value) || rows.length) return []
+      prefix = part.value.trim().slice(0, -1)
+      continue
+    }
+    if (part.type !== 'link' || part.children.some(child => child.type !== 'text')) return []
+    const text = part.children.map(child => child.type === 'text' ? child.value : '').join('')
+    rows.push({ url: part.url, label: /^https?:\/\//iu.test(text) ? prefix : text })
+    prefix = ''
+  }
+  return rows
+}
+
 /**
  * Render top-level blocks. Nodes that render nothing (definitions, unmapped
  * types) are dropped rather than kept as null placeholders, matching the
@@ -257,8 +297,76 @@ export function renderBlocks(
   blocks: readonly PositionedBlock[],
   context: MarkdownRenderContext,
 ): ReactNode[] {
+  let covers = 0
+  let through = 0
+  const decorate = context.streaming ? undefined : context.decorate
+  const protectedBlocks = new Set<number>()
+  let references = 0
+  const groups = decorate?.cards && decorate.group ? blocks.map(({ node }, index) => {
+    const caption = node.type === 'heading' || node.type === 'paragraph' ? node.children[0] : undefined
+    const text = caption?.type === 'text' ? caption.value : caption?.type === 'strong' && caption.children[0]?.type === 'text'
+      ? caption.children[0].value : ''
+    if (node.type === 'heading' && node.depth <= references) references = 0
+    if (/^(?:参考(?:资料|文献|来源|链接)|引用(?:来源|文献)?|资料来源|来源|references?|sources?|bibliography|citations?)\s*[:：]?\s*$/iu.test(text)) {
+      references = node.type === 'heading' ? node.depth : 6
+    }
+    if (references || /^\s*\[\d+\]/u.test(text)) {
+      protectedBlocks.add(index)
+      return
+    }
+    const links = linkRows(node)
+    const group = links[0] && decorate.group?.(links[0].url)
+    if (group === 'map' && links.length === 1 && links[0]) {
+      for (let i = index - 1; i >= Math.max(index - 3, 0); i--) {
+        const prev = blocks[i]?.node
+        if (prev?.type !== 'paragraph') break
+        const line = prev.children.map(child => child.type === 'text' ? child.value
+          : child.type === 'strong' && child.children[0]?.type === 'text' ? child.children[0].value : '').join('').trim()
+        const address = /^(?:地址|address)\s*[:：]\s*(.{1,180})$/iu.exec(line)?.[1]
+        const coords = /^GPS\s*[:：]\s*(-?\d+(?:\.\d+)?)\s*[,，]\s*(-?\d+(?:\.\d+)?)$/iu.exec(line)
+        if (address) links[0].address ??= address
+        else if (coords && Math.abs(Number(coords[1])) <= 90 && Math.abs(Number(coords[2])) <= 180) {
+          links[0].coordinates ??= line
+        } else if (!/^(?:Google Maps|Google 地图|地图|Map)\s*[:：]$/iu.test(line)) break
+      }
+    }
+    return group && links.every(link => decorate.group?.(link.url) === group) ? { group, links } : undefined
+  }) : []
   return blocks
-    .map(block => renderNode(block.node, block.key, context))
+    .map(({ node, key }, index) => {
+      if (index < through) return null
+      const entry = groups[index]
+      if (entry && decorate?.cards) {
+        const links = [...entry.links]
+        const originals = [renderNode(node, key, context)]
+        through = index + 1
+        while (groups[through]?.group === entry.group) {
+          const next = groups[through]
+          const block = blocks[through]
+          if (!next || !block) break
+          originals.push(renderNode(block.node, block.key, context))
+          links.push(...next.links)
+          through++
+        }
+        return <Fragment key={key}>{decorate.cards(links, originals, index === 0 && through === blocks.length)}</Fragment>
+      }
+      const original = renderNode(node, key, context)
+      if (!context.decorate || context.streaming || protectedBlocks.has(index)) return original
+      if (node.type === 'math') return <Fragment key={key}>{context.decorate('formula', node.value, original)}</Fragment>
+      if (node.type === 'code' && node.lang && node.value) {
+        return <Fragment key={key}>{context.decorate('fence/' + node.lang.toLowerCase(), node.value, original, node.meta ?? undefined)}</Fragment>
+      }
+      if (node.type !== 'paragraph' || node.children.length !== 1) return original
+      const link = node.children[0]
+      if (link?.type !== 'link' || link.children.some(child => child.type === 'image')) return original
+      const file = parseFileLink(link.url)
+      if (file?.line !== undefined) return original
+      if (!file && /^https:\/\//iu.test(link.url)) {
+        const media = /\.(?:mp4|webm|m4v|mov|wav|mp3|ogg|oga|aac|m4a|flac|opus)(?:[?#]|$)/iu.test(link.url)
+        if (!media && ++covers > 3) return original
+      }
+      return <Fragment key={key}>{context.decorate(file ? 'file' : 'link', file?.path ?? link.url, original)}</Fragment>
+    })
     .filter(element => element !== null)
 }
 

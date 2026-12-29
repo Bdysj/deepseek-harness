@@ -23,8 +23,8 @@ import { collapseWhitespaceRule, trimWhitespaceRule } from './user-text/whitespa
 import type { ConversationFocus, ConversationFocusKind, ViewTab } from './contract/views.ts'
 import { inputBarChildren } from './contract/slots.ts'
 import type {
-  ComposerBarInjected, ConversationInjected, ConversationSessionHeaderInjected, ConversationShellInjected,
-  ConversationSessionInjected, DraftFileUploads, UserTextInjected,
+  CompactPreferences, ComposerBarInjected, ConversationInjected, ConversationSessionHeaderInjected, ConversationShellInjected,
+  ConversationSessionInjected, DraftFileUploads, ManualCompactOutcome, UserTextInjected,
 } from './contract/slots.ts'
 import type { InputNotice } from './contract/input.ts'
 import type { ReferenceInsert } from './contract/draft-editor.ts'
@@ -483,6 +483,24 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
     }),
   }, ConversationSessionHeader)
 
+  const historyReview = createSnapshotStore<{ sid: SessionId; turn: number; progress: number } | undefined>(undefined)
+  ctx.on('conversation/history-review', (sid, turn, progress) => { historyReview.set({ sid, turn, progress }) })
+  const manualRequests = new Map<SessionId, Promise<ManualCompactOutcome>>()
+  const compactSession = async (sessionId: SessionId): Promise<ManualCompactOutcome> => {
+    const remote = ctx.get('remote.commands') as Context['remote']['commands'] | undefined
+    if (!remote || !sessions.binding(sessionId)) return 'unavailable'
+    const response = await remote.execute(sessionId, '/compact', [])
+    if (!response.ok) return { error: response.error.message }
+    const outcome = response.value?.result
+    if (!outcome) return 'unavailable'
+    if (outcome.kind === 'error') return { error: outcome.text }
+    return outcome.sourceEventSeq === undefined ? 'empty' : 'compacted'
+  }
+  const compactForm = ctx.configForms.get<CompactPreferences>('compaction-settings')
+  const compactPreferences = {
+    getSnapshot: () => compactForm.getSnapshot(),
+    subscribe: (notify: () => void) => compactForm.subscribe(notify),
+  }
   const fileIntake = createComposerFileIntake()
   const registerComposerBar = () => slots.register({
     name: 'conversation.composer.bar',
@@ -503,6 +521,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
           hooks: {
             stopShortcut,
             busyEnter: submissionPolicy.busyEnter,
+            compactPreferences, historyReview,
             fileUploads: ABSENT_FILE_UPLOADS,
             notices: ABSENT_NOTICES,
             lexicon: ABSENT_LEXICON,
@@ -578,11 +597,24 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
               span: { ...selection, draftRev: snapshot.draftRev },
             })
           },
+        setCompactThreshold: (percent, revision) => compactForm.mutate(percent === null
+          ? [{ op: 'set', path: ['enabled'], value: false }]
+          : [
+            { op: 'set', path: ['enabled'], value: true },
+            { op: 'set', path: ['thresholdPercent'], value: percent },
+          ], revision),
+        compactNow: () => {
+          const pending = manualRequests.get(sessionId)
+          if (pending) return pending
+          const request = compactSession(sessionId).finally(() => { manualRequests.delete(sessionId) })
+          manualRequests.set(sessionId, request)
+          return request
+        },
         prediction: {
-          suggest: async (signal) => {
+          suggest: async (signal, focus) => {
             const remote = ctx.get('remote.promptPrediction') as Context['remote']['promptPrediction'] | undefined
             if (!remote) return null
-            const response = await remote.suggest(sessionId, signal)
+            const response = await remote.suggest(sessionId, focus, signal)
             return response.ok ? response.value : null
           },
           feedback: async (id, action) => {
@@ -595,6 +627,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
         hooks: {
           stopShortcut,
           busyEnter: submissionPolicy.busyEnter,
+          compactPreferences, historyReview,
           fileUploads: conversation.fileUploads,
           notices: shell.notices,
           lexicon: shell.lexicon,

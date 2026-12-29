@@ -27,7 +27,9 @@ Desktop and Web interactions follow the [product analytics policy](../product-an
 <a id="use-this-package"></a>
 ## Use this package
 
-Input prediction starts disabled. Local-first mode uses a configured model only when local rules find no reply. An empty model selection keeps all modes local. The owner can review and clear phrases and usage, and choose retention for learned replies.
+In **Settings → Models → Automatic context compaction**, choose whether to compact automatically and set a whole percentage from 20 to 100 (default 80). The threshold applies to all chats in the current profile. Output and safety reserves can trigger compaction earlier. Generating summaries uses tokens.
+
+Input prediction starts enabled for profiles without saved preferences. Each prediction uses a separate billable call to the current chat provider and model, preferring low reasoning effort. You can match chat reasoning, specify a level or pin a model. An unsupported level skips prediction. Upgrades preserve saved opt-outs and model selections. An optional local preference learns writing style by workspace. Set input and output limits to control the history and response budgets. Advanced settings show turns included, acceptance by budget, aggregate usage and the last outcome, set retention and clear learned data. The latest result includes the model, reasoning level when configured, usage and output limit. A low reasoning level can leave more space for a short suggestion.
 
 The team model editor lists catalog models and their supported reasoning efforts. Save writes all five optional levels and both change permissions together against the loaded settings revision.
 

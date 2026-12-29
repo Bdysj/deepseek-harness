@@ -10,7 +10,7 @@ function closestFormula(node: Node): Element | null {
  * Rewrite a copy whose selection lies inside one rendered Markdown document and
  * includes rendered math, so each formula becomes its trimmed TeX source,
  * delimited as `$…$` inline and `$$…$$` for display math, in both the
- * plain-text and HTML clipboard data. A selection endpoint inside a formula
+ * plain-text and HTML clipboard data. Omit Markdown toolbars. A selection endpoint inside a formula
  * extends to the whole formula in the clipboard only; the visible selection is
  * unchanged. A copy without math, a selection reaching outside `root`, and a
  * copy whose default an inner listener already prevented keep their data.
@@ -30,6 +30,7 @@ export function copyKatexAsTex(event: ClipboardEvent, root: HTMLElement): void {
   const fragment = range.cloneContents()
   const formulas = [...fragment.querySelectorAll('.katex')]
   if (formulas.length === 0) return
+  for (const toolbar of fragment.querySelectorAll('[data-markdown-toolbar]')) toolbar.remove()
   for (const formula of formulas) {
     const tex = formula.querySelector('annotation[encoding="application/x-tex"]')?.textContent.trim()
     if (tex === undefined) continue

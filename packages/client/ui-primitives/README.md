@@ -110,6 +110,8 @@ The catalog above lists what each export is for; this section covers the behavio
 
 <a id="rendering-agent-output"></a>
 
+The optional `MarkdownText` decorator receives settled top-level display math, code fences and standalone links alongside their original nodes. Optional grouping combines consecutive links and link-only lists, preserving inline citations. Streaming output keeps the existing render path.
+
 `HoverCardGroup` owns private state for one mounted physical list. A `HoverCard` with `grouped` shares the first actually displayed card's dwell: subsequent cards replace the current card immediately during the same pointer interaction. The list and its active portaled card form one pointer interaction: the pointer may enter the card to read or copy, then return to another list item for immediate replacement. After the pointer leaves both, the shared dwell resets when the active card closes through its existing pointer-grace and close lifecycle; the group adds no separate timer. Leaving a list with no active card resets the dwell immediately. Opening an inline card by keyboard focus while the pointer is outside the list does not warm the next pointer visit. Exclusive display includes fading previews: ordinary preview dismissal retains its fade, but a group replacement removes the previous card immediately. Cards without `grouped` remain independent. `as="span"` preserves an inline text container.
 
 An open hover card closes immediately when an ancestor of its anchor becomes inert or hidden.

@@ -94,6 +94,11 @@ export async function forwardWebRequest(request: Request, host: string, cookie: 
   const response = await fetch(target, init)
   const outgoing = new Headers(response.headers)
   for (const name of WITHHELD_RESPONSE_HEADERS) outgoing.delete(name)
+  // Media controls use the identity response length for duration and seeking.
+  if (source.pathname === '/api/file' && !response.headers.has('content-encoding')) {
+    const length = response.headers.get('content-length')
+    if (length !== null) outgoing.set('content-length', length)
+  }
   if (PLUGIN_BUNDLE_PATH.test(source.pathname)) outgoing.set('cache-control', 'no-store')
   return new Response(response.body, { status: response.status, headers: outgoing })
 }

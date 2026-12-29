@@ -64,6 +64,27 @@ describe('SessionMediaReferences /api/file', () => {
     }
   }
 
+  it('streams media ranges above the image cap and reports invalid seeks', async () => {
+    const route = await mount(4)
+    const path = join(root, 'sample.webm')
+    const bytes = Buffer.alloc(530000, 42)
+    bytes[7] = 3
+    await writeFile(path, bytes)
+    const call = (range: string) => route.call(path, { headers: { Range: range } })
+    const window = await call('bytes=6-8')
+    expect(window.status).toBe(206)
+    expect(window.headers.get('content-range')).toBe('bytes 6-8/530000')
+    expect([...await responseBytes(window)]).toEqual([42, 3, 42])
+    const suffix = await call('bytes=-5')
+    expect(suffix.headers.get('content-length')).toBe('5')
+    expect((await responseBytes(suffix)).length).toBe(5)
+    const end = await call('bytes=530000-')
+    expect(end.status).toBe(416)
+    expect((await call('bytes=0-1,3-4')).status).toBe(416)
+    const whole = await route.call(path)
+    expect(Buffer.from(await whole.arrayBuffer()).equals(bytes)).toBe(true)
+  })
+
   it('serves the inclusive image cap and refuses larger images for GET, HEAD and Range', async () => {
     const route = await mount(PNG_BYTES.length)
     const path = join(root, 'bounded.png')
@@ -119,7 +140,7 @@ describe('SessionMediaReferences /api/file', () => {
     expect(await responseBytes(response)).toEqual(PNG_BYTES)
   })
 
-  it.each(['mp4', 'mp3', 'bin'])('applies the attachment byte cap to .%s files', async (extension) => {
+  it.each(['pdf', 'png', 'bin'])('applies the attachment byte cap to .%s files', async (extension) => {
     const route = await mount(PNG_BYTES.length)
     const path = join(root, `file.${extension}`)
     await writeFile(path, PNG_BYTES)
@@ -152,9 +173,9 @@ describe('SessionMediaReferences /api/file', () => {
     expect((await responseBytes(await route.raw(next.href))).at(-1)).toBe(9)
   })
 
-  it('ignores Range headers and returns complete bodies without advertising ranges', async () => {
+  it('retains whole-file delivery for non-streaming attachments', async () => {
     const route = await mount()
-    const path = join(root, 'clip.mp4')
+    const path = join(root, 'image.png')
     await writeFile(path, PNG_BYTES)
     for (const range of ['bytes=0-3', 'bytes=-4', 'bytes=999-', 'bytes=abc', 'items=0-0', 'bytes=0-1,3-4']) {
       const response = await route.call(path, { headers: { range } })
@@ -202,8 +223,10 @@ describe('SessionMediaReferences /api/file', () => {
       const path = join(outside, 'image.png')
       await writeFile(path, PNG_BYTES)
       expect(await responseBytes(await route.call(path))).toEqual(PNG_BYTES)
-      const link = join(root, 'linked.png')
-      await symlink(path, link)
+      const directory = join(root, 'linked')
+      const link = process.platform === 'win32' ? join(directory, 'image.png') : join(root, 'linked.png')
+      if (process.platform === 'win32') await symlink(outside, directory, 'junction')
+      else await symlink(path, link)
       expect(await responseBytes(await route.call(link))).toEqual(PNG_BYTES)
     } finally {
       await rm(outside, { recursive: true, force: true })

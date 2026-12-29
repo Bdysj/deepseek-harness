@@ -50,7 +50,7 @@ import {
   CHAT_SETTINGS_NAMESPACE, DEFAULT_DELETE_EFFECT, DEFAULT_DELETE_EFFECT_SOUND, DEFAULT_LINK_OPENING, DEFAULT_TOKEN_GOAL,
   DEFAULT_TRANSCRIPT_VIEW_MODE, DEFAULT_TURN_TOKEN_GOAL, type ChatSettings,
 } from '../chat-settings.ts'
-import { LinkOpeningRow, type LinkOpeningRowInjected } from './settings/LinkOpeningRow.tsx'
+import { CoverSetting, LinkOpeningRow, type LinkOpeningRowInjected } from './settings/LinkOpeningRow.tsx'
 import { PerformanceUsageRow, type PerformanceUsageRowInjected } from './settings/PerformanceUsageRow.tsx'
 import { EffectsSection, type EffectsSectionInjected } from './settings/EffectsSection.tsx'
 import { EffectsNavIcon } from './settings/EffectsNavIcon.tsx'
@@ -200,11 +200,24 @@ export function apply(ctx: Context): void {
       sound: accepted?.deleteEffectSound ?? DEFAULT_DELETE_EFFECT_SOUND,
     }
   }), 'ui-chat: Session deletion effect choice')
+  const covers = createSnapshotStore<NonNullable<ChatSettings['linkCovers']>>(chatSettings.getSnapshot().value?.linkCovers ?? 'visible')
   const linkOpening = createSnapshotStore(chatSettings.getSnapshot().value?.linkOpening ?? DEFAULT_LINK_OPENING)
   ctx.effect(() => chatSettings.subscribe(() => {
+    covers.set(chatSettings.getSnapshot().value?.linkCovers ?? 'visible')
     const accepted = chatSettings.getSnapshot().value?.linkOpening
     if (accepted !== undefined) linkOpening.set(accepted)
   }))
+  ctx.slots.inject('settings.general.group.interaction.item', () => ctx.slots.register({
+    name: 'settings.general.group.interaction.item', id: 'link-covers', order: 11, locale: NS,
+    inject: () => ({
+      hooks: { covers },
+      change: (value: string) => {
+        if (value === 'visible' || value === 'click' || value === 'off') {
+          void chatSettings.set('linkCovers', value).catch(() => { ctx.logger.warn('Could not save link preview settings') })
+        }
+      },
+    }),
+  }, CoverSetting))
   ctx.inject(['sidebarRightTabs'], (scope) => {
     const tabs = scope.sidebarRightTabs
     const browserAvailable: ObservableSnapshot<boolean> = {
@@ -313,6 +326,9 @@ export function apply(ctx: Context): void {
         const chat = chatSource(binding)
         return {
           ...nodeSources(binding),
+          covers,
+          prepareHtml: data => ctx.get('documentPreviews')?.candidates('preview.html').find(item => item.staticDocument)?.staticDocument?.(data),
+          allowPrototype: () => ctx.configForms.developerTools.enabled.getSnapshot(),
           fileDrag: ctx.fileDrag.actions,
           hooks: { presentation, interactionIds: ctx.uiConversation.interactions },
           dispatchInteraction: gesture => ctx.uiConversation.interactions.dispatch(sessionId, gesture),
@@ -352,6 +368,11 @@ export function apply(ctx: Context): void {
             { peek: (attachment: ImageAttachmentRef) => ctx.uiConversation.peekImageUrl(sessionId, attachment) },
           ),
           chatScroll: {
+            review: (turn, latest, progress) => {
+              const end = chat.getSnapshot().timeline.turns.get(latest)?.end
+              if (!end || end.data.reason.kind !== 'completed' || Date.now() - end.time < 600_000) return
+              ctx.emit('conversation/history-review', sessionId, turn, progress)
+            },
             save: (position) => {
               if (position === null) chatScrollPositions.delete(sessionId)
               else chatScrollPositions.set(sessionId, position)

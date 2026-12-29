@@ -23,7 +23,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-仅所有者可以访问 promptPrediction。偏好保存在当前 DSH 用户目录下的 storages/prompt-prediction/preferences.sqlite。全局和工作区学习可分别启用。仅记录所有者发送的符合条件的短回复，删除会话时撤销其贡献。固定常用语由用户修改或清空。
+仅所有者可访问 promptPrediction。当前用户目录下的 `storages/prompt-prediction/preferences.sqlite` 保存偏好、统计和可选的工作区学习记录。删除会话会清除该会话的贡献。旧版仅本地模式保持关闭，直至用户主动启用模型。
 
 请把本包作为 Loader entry 挂载到提供浏览器配置的 profile 中。本 entry 不依赖提供方是否存在而注册 settings 与 credentials namespace，因此缺少提供方会在调用时产生具名配置错误。它生成的 descriptor 进入严格 Typert 注册表，而 settings 与凭据 Definition 仍是普通 Cordis 服务，自身不承担任何 wire 义务。
 
@@ -54,11 +54,11 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-用户显式选择的模型收到一条指令和一条包含所有者本轮提问与最终回复摘录的用户消息。调用前通过 `session/prompt-prediction-request` 事件记录辅助请求。请求不含工具，短语库留在本地。
+首次使用默认跟随当前会话模型。固定模型优先，未解析到当前模型或不支持指定的推理强度时跳过请求。所选模型收到系统指令，以及最近一次用户提问和最终回复的脱敏片段。回顾历史时可附加当前阅读轮次的片段。可选的本地表达风格统计不含历史短语原文。请求不含工具，在调用前通过 `session/prompt-prediction-request` 记录。
 
 #### Token 影响
 
-本地预测不消耗 token。模型预测每轮最多调用一次，提问与回复分别截取最多 220 和 560 个 UTF-8 字节，输出上限 64 个 token，超时为三秒。本地优先模式命中规则时跳过模型调用。
+回复完成或主动回顾空闲十分钟的会话时最多请求一次。输入默认上限 2,000 token，输出默认上限 300 token。按 UTF-8 字节数保守估算输入并预留消息封装空间，结合模型容量选取当前会话已完成的问答，优先保留最近内容、用户限制与回顾位置。请求超时为 8 到 30 秒，不自动重试。每轮用户消息的回复和回顾共用一次预测机会。内存中的建议保留至采纳、忽略或发送新消息，重启后由请求日志避免重复付费。本机保存不含正文的诊断和按预算分组的采纳统计。
 
 #### KV Cache 影响
 

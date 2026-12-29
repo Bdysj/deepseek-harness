@@ -15,8 +15,8 @@
   en: 3a654e12f423946b
   zh: 4e3a19aaee58f8a7
 /settings-controller/use-this-package:
-  en: 3e2f765d9fd1fc19
-  zh: 5bb3cd529ec88579
+  en: 21df2663c66b9739
+  zh: 62b54dbf436ab69d
 /settings-controller/configuration:
   en: e0297f144b649af7
   zh: e70ed56edffd97f0
@@ -27,11 +27,11 @@
   en: d6c6feec9fb164ac
   zh: 38b4415fd1f4119e
 /settings-controller/model-experience/input-prediction/what-the-model-sees:
-  en: e2d76f124b54581b
-  zh: 6d9216ebefd48612
+  en: d906dd1dc2fafe11
+  zh: d7deeb9a0cfa7497
 /settings-controller/model-experience/input-prediction/token-effect:
-  en: 71cedc07a0f100fe
-  zh: 9c35d66c1dbbb190
+  en: ff209f336ad11fcc
+  zh: 4563dafbd906352c
 /settings-controller/model-experience/input-prediction/kv-cache-effect:
   en: 5401c6dc2888d1ed
   zh: fb891360795a6000

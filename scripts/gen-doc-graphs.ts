@@ -1052,6 +1052,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'tool-fs executes read/write/edit through ctx.fs; fs-sandbox fences mutations by the shared sandbox mode; fs-observation-policy contributes observed-state checks through the fs/* event gate.',
   },
   {
+    key: 'compactionSettings',
+    pkg: 'compaction-basic',
+    title: 'Automatic compaction settings',
+    mode: 'service',
+    note: 'The host supplies live preferences to preset-local compaction engines.',
+  },
+  {
     key: 'compaction',
     pkg: 'compaction',
     title: 'Compaction seam',

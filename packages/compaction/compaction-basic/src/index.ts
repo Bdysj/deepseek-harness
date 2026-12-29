@@ -17,6 +17,7 @@ import type { Agent, ModelSelection, PreStepDecision } from '@deepseek-ai/dsh-ag
 import type { CommandId } from '@deepseek-ai/dsh-commands/types'
 // Type-only: makes the optional sibling service available to `ctx.get()`.
 import type {} from '@deepseek-ai/dsh-compaction-tool-result-pruner'
+import type {} from './settings.ts'
 import { answeredRouteProjectionDefinition } from './answered-route.ts'
 import type { AnsweredRoute } from './answered-route.ts'
 import {
@@ -154,6 +155,7 @@ export class BasicCompactionEngine extends CompactionEngine {
   /** Resolved and validated compaction configuration. */
   readonly config: ResolvedConfig
 
+  private readonly presetThreshold: number | undefined
   private readonly warnedPressureConfigTargets = new Set<string>()
   private readonly overflowRetries = new WeakMap<Agent, number>()
   private readonly overflowAgents = new WeakMap<Session, Agent>()
@@ -163,6 +165,7 @@ export class BasicCompactionEngine extends CompactionEngine {
   constructor(ctx: Context, config: BasicCompactionConfig = {}) {
     super(ctx)
     this.config = resolveConfig(config)
+    this.presetThreshold = config.thresholdRatio
     this.answeredRoute = this.ctx.sessionProjections.register(answeredRouteProjectionDefinition)
     if (this.config.auto) this._registerAutomaticCompaction()
   }
@@ -192,7 +195,7 @@ export class BasicCompactionEngine extends CompactionEngine {
       { agent, signal, modelSelection },
       next,
     ): Promise<PreStepDecision> => {
-      if (signal.aborted) return next()
+      if (signal.aborted || ctx.get('compactionSettings')?.enabled === false) return next()
       const switched = switchedHeader(agent.session.requestHeader(), modelSelection)
       if (switched !== undefined) {
         // The step's route is fixed here, and the claimed input is still
@@ -241,7 +244,8 @@ export class BasicCompactionEngine extends CompactionEngine {
       { agent, failure, signal },
       next,
     ) => {
-      if (failure.code !== CONTEXT_WINDOW_EXCEEDED_CODE || signal.aborted) return next()
+      if (failure.code !== CONTEXT_WINDOW_EXCEEDED_CODE || signal.aborted
+        || ctx.get('compactionSettings')?.enabled === false) return next()
       this.overflowAgents.set(agent.session, agent)
       const target = routedTarget(agent.session)
       if (target === undefined) return next()
@@ -350,7 +354,8 @@ export class BasicCompactionEngine extends CompactionEngine {
     requireBelowThreshold: boolean,
   ): Promise<CompactionResult | null> {
     const target = header.config
-    const policy = resolveTargetPolicy(this.config, target)
+    const threshold = this.presetThreshold ?? this.ctx.get('compactionSettings')?.thresholdRatio
+    const policy = resolveTargetPolicy(this.config, target, threshold)
     const meter = this.ctx.tokenMeter
     let measurement = meter.measure(agent.session, header)
     const prune = this.ctx.get('toolResultPruner')

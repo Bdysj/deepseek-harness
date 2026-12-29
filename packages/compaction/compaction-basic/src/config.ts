@@ -113,11 +113,13 @@ export function resolveConfig(config: BasicCompactionConfig = {}): ResolvedConfi
  * Merge the exact provider/model override over the validated default policy.
  * @param config - validated service defaults and override table.
  * @param target - exact durable provider/model route to match.
+ * @param thresholdRatio - current default for routes without their own threshold.
  * @returns detached immutable policy before model-capacity scaling.
  */
 export function resolveTargetPolicy(
   config: ResolvedConfig,
   target: Pick<LlmCallConfig, 'provider' | 'model'>,
+  thresholdRatio = config.thresholdRatio,
 ): ResolvedTargetPolicy {
   const override = config.modelPolicies.find(policy => (
     policy.provider === target.provider && policy.model === target.model
@@ -127,7 +129,7 @@ export function resolveTargetPolicy(
     : { retainTokens: config.retainTokens }
   return deepFreeze({
     target: { provider: target.provider, model: target.model },
-    thresholdRatio: override?.thresholdRatio ?? config.thresholdRatio,
+    thresholdRatio: override?.thresholdRatio ?? thresholdRatio,
     headroomTokens: override?.headroomTokens ?? config.headroomTokens,
     ...resolveRetention(override ?? {}, inheritedRetention),
     summarizationProvider: override?.summarizationProvider ?? config.summarizationProvider,

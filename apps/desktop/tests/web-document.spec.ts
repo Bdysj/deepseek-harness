@@ -92,3 +92,18 @@ it('removes only legacy Host authentication cookies for the Host hostname', asyn
   expect(cookies.get).toHaveBeenCalledExactlyOnceWith({ url: 'http://127.0.0.1:1234' })
   expect(removed).toEqual([['http://127.0.0.1:1234', 'dsh-auth-old'], ['http://127.0.0.1:1234', 'dsh-auth-older']])
 })
+
+it('keeps byte ranges and identity file sizes available to media controls', async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response('data', { status: 206, headers: {
+    'content-length': '4', 'content-range': 'bytes 3-6/90', 'accept-ranges': 'bytes',
+  } }))
+  vi.stubGlobal('fetch', fetch)
+  const request = new Request('dsh-app://app/api/file?path=demo.webm', { headers: { range: 'bytes=3-6' } })
+  const response = await forwardWebRequest(request, 'http://127.0.0.1:1234/', 'session=owned')
+  const [, init] = fetch.mock.calls[0] as [URL, RequestInit]
+  expect(new Headers(init.headers).get('range')).toBe('bytes=3-6')
+  expect(response.status).toBe(206)
+  expect(response.headers.get('content-length')).toBe('4')
+  expect(response.headers.get('content-range')).toBe('bytes 3-6/90')
+  expect(await response.text()).toBe('data')
+})

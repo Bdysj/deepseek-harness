@@ -34,6 +34,10 @@ File-mention providers receive the viewed Session ID with the closing-turn owner
 <a id="reference-previews"></a>
 ## Reference previews
 
+Completed Assistant replies add zoom and TeX copy to display math. Use fenced `mermaid`, `svg`, or `html preview` for diagrams and self-contained layouts. Plain `html` opens on source. A `chart` fence accepts JSON such as `{"type":"line","x":["A","B"],"series":[{"name":"Visits","data":[3,5]}]}`. Bar and single-series pie charts use the same fields. Charts also accept Chart.js `data.labels` and `data.datasets`. Diagrams fit both axes by default and after a zoom reset. HTML starts in static mode. With developer tools enabled, a separate action runs inline scripts in an opaque sandbox. Only run trusted prototypes.
+
+Local media and HTML open on demand. Adjacent videos and posts share a horizontal row. Standalone public links and compact maps load when visible by default. Select click or off in general settings to restrict external requests. Media playback requires a click. Public metadata may provide covers and durations. Map cards show addresses and coordinates when supplied. References stay as links. Preview data stays in memory and adds no model calls.
+
 Image drag actions arrive through the image entry’s inject face from [ui-file-drag](../ui-file-drag/README.md).
 
 Sent generic-file attachments retain the draft's [file-card radius](../../../docs/ui-radius.md#radius-scale).
@@ -163,6 +167,8 @@ Process rows share one text and icon color in every Work details mode: tertiary 
 
 <a id="scroll-ownership"></a>
 ## Scroll ownership
+
+History review uses the existing scroll sample and row bounds. Upward reader movement must reach half the viewport, clamped to 240–480 pixels. A pause of 600 ms or continued movement for 1.5 seconds qualifies once per view. Restoring the saved position does not request a suggestion.
 
 Chat waits for initial history before automatic content, scroll, or size updates initialize reading state. Running Sessions restore their initial visibility and position before fold animations become eligible.
 

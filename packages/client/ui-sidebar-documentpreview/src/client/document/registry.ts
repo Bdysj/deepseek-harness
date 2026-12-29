@@ -25,6 +25,8 @@ export interface DocumentPreviewDefinition {
   readonly loading: DocumentLoadMode
   /** Whether the implementation consumes the document's wrap preference. */
   readonly wrap?: boolean
+  /** Prepare a script-free preview of a single file. */
+  readonly staticDocument?: (bytes: Uint8Array<ArrayBuffer>) => string
   /**
    * Whether a `text-pages` body exposes source-line anchors for line navigation;
    * without it, a navigation to a line is answered without moving the body.

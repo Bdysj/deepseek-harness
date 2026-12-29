@@ -33,6 +33,7 @@ import type { Session as SessionInterface } from '@deepseek-ai/dsh-session'
 import SessionStore, { Session } from '@deepseek-ai/dsh-session-store'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import CompactionSettings from '../src/settings.ts'
 import TokenMeter from '@deepseek-ai/dsh-token-meter'
 import { agentEvents, type Agent, type RequestErrorAction } from '@deepseek-ai/dsh-agent'
 import ToolResultPruner from '@deepseek-ai/dsh-compaction-tool-result-pruner'
@@ -2136,6 +2137,48 @@ describe('automatic listener and loader composition', () => {
   function overflow(message = 'provider overflow'): Error & { code: string } {
     return Object.assign(new Error(message), { code: CONTEXT_WINDOW_EXCEEDED_CODE })
   }
+
+  it('samples live thresholds and stops both automatic triggers without blocking manual compaction', async () => {
+    const ctx = fixtureCtx
+    let enabled = false
+    let percent = 50
+    new CompactionSettings(ctx, {
+      enabled: { get: () => enabled },
+      thresholdPercent: { get: () => percent },
+    })
+    const compact = service({ retainTokens: 180 }, ctx)
+    const session = await conversation(ctx, 4)
+    const owner = agent(session, MODEL)
+    await preStep(ctx, owner)
+    expect(await recover(ctx, owner, overflow())).toBe(false)
+    expect(compact.calls).toHaveLength(0)
+    enabled = true
+    percent = 100
+    await preStep(ctx, owner)
+    expect(compact.calls).toHaveLength(0)
+    percent = 50
+    await preStep(ctx, owner)
+    expect(compact.calls).toHaveLength(1)
+    enabled = false
+    const manual = await conversation(ctx, 3)
+    const nodes = manual.surface.nodes
+    await compact.compactRegion(nodes[0]!, nodes[3]!, agent(manual, MODEL), SIGNAL)
+    expect(compact.calls).toHaveLength(2)
+  })
+
+  it.each([
+    { thresholdRatio: 0.5 },
+    { modelPolicies: [{ provider: MODEL, model: MODEL, thresholdRatio: 0.5 }] },
+  ])('preserves an explicit threshold over the shared default %j', async (config) => {
+    const ctx = fixtureCtx
+    new CompactionSettings(ctx, {
+      enabled: { get: () => true },
+      thresholdPercent: { get: () => 100 },
+    })
+    const compact = service({ ...config, retainTokens: 180 }, ctx)
+    await preStep(ctx, agent(await conversation(ctx, 4), MODEL))
+    expect(compact.calls).toHaveLength(1)
+  })
 
   it('compacts before a step above threshold using the durable routed model and remains idle below it', async () => {
     const ctx = createContext()

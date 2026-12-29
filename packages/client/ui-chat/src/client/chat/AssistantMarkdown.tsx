@@ -7,6 +7,7 @@ import type { MarkdownFileMentions, MarkdownPathImages } from '@deepseek-ai/dsh-
 import type { ChatNodeOwnerProps, ChatViewSlotProps, UseDisclosure, UsePresentation, UseGroupAction } from '../contract/slots.ts'
 import type { AssistantBlock } from '../contract/snapshot.ts'
 import { markdownLabels } from '../markdown-labels.ts'
+import { decorateReply } from '../visual/decorate.tsx'
 import { ReasoningRow } from './ReasoningRow.tsx'
 import css from './AssistantMarkdown.module.css'
 
@@ -61,6 +62,7 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
 }: AssistantMarkdownProps) {
   // Stable per locale revision (t identity changes on switch): a fresh object
   // per render would rebuild MarkdownText's component table every chunk.
+  const decorate = useMemo(() => decorateReply(t), [t])
   const labels = useMemo(() => markdownLabels(t), [t])
   // MarkdownText memoizes its vocabulary; keep its identity stable across renders.
   const pathImages = useMemo<MarkdownPathImages>(() => {
@@ -87,6 +89,7 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
           <MarkdownText
             key={i}
             text={block.text}
+            decorate={interrupted ? undefined : decorate}
             streaming={streaming}
             labels={labels}
             fileMentions={mentions}

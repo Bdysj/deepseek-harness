@@ -741,6 +741,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'compactionSettings',
+    summary: 'Shared across preset-local compaction engines and independent of manual requests.',
+    description: 'Shared across preset-local compaction engines and independent of manual requests.',
+    methods: [],
+  },
+  {
     key: 'computerUse',
     summary: 'Owns one optional provider registration in the shared computer-use service.',
     description: 'Owns one optional provider registration in the shared computer-use service.',
@@ -3906,19 +3912,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: '@Remote preferences(op: PredictionEdit | undefined): PredictionSnapshot',
         description: 'Read local preferences or apply a single validated change.',
-        parameters: [{ name: 'op', description: 'Optional edit of this user\'s local preferences.' }],
-        returns: 'The resulting settings, phrases and counters.',
+        parameters: [{ name: 'op', description: 'optional edit of this user\'s local preferences.' }],
+        returns: 'accepted settings and text-free counters.',
       },
       {
-        signature: '@Remote async suggest(sid: string, signal: AbortSignal): Promise<PredictionHint | null>',
-        description: 'Consume the short-lived completion opportunity once across connected clients.',
-        parameters: [{ name: 'sid', description: 'Active composer session.' }, { name: 'signal', description: 'Client cancellation on typing or navigation.' }],
-        returns: 'At most one suggestion per live completed turn.',
+        signature: '@Remote async suggest(sid: string, focus: { turn: number; progress: number } | undefined, signal: AbortSignal): Promise<PredictionHint | null>',
+        description: 'Spend at most one live completion opportunity or one qualified history review.',
+        parameters: [{ name: 'sid', description: 'active composer session.' }, { name: 'focus', description: 'visible historical turn, omitted for a newly completed response.' }, { name: 'signal', description: 'cancelled on editing, navigation or loss of focus.' }],
+        returns: 'one uncommitted suggestion or null.',
       },
       {
         signature: '@Remote feedback(sid: string, id: string, action: string): void',
         description: 'Record at most one gesture for an outstanding suggestion.',
-        parameters: [{ name: 'sid', description: 'Active session.' }, { name: 'id', description: 'Current hint identity.' }, { name: 'action', description: 'Explicit acceptance or dismissal.' }],
+        parameters: [{ name: 'sid', description: 'active session.' }, { name: 'id', description: 'current hint identity.' }, { name: 'action', description: 'explicit acceptance or dismissal.' }],
       },
     ],
   },
@@ -8550,7 +8556,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ContextPressureProjection',
-    declaration: 'export interface ContextPressureProjection {\n    pressureTokens?: number;\n    projectedTokens?: number;\n    contextWindow?: number;\n}',
+    declaration: 'export interface ContextPressureProjection {\n    compacting?: boolean;\n    pressureTokens?: number;\n    projectedTokens?: number;\n    contextWindow?: number;\n}',
   },
   {
     name: 'CordisDynamicPackageId',
@@ -11454,11 +11460,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PredictionConfig',
-    declaration: 'export interface PredictionConfig {\n    enabled: boolean;\n    mode: \'local\' | \'hybrid\' | \'model\';\n    route?: {\n        provider: string;\n        model: string;\n        reasoningEffort?: string | undefined;\n    } | undefined;\n    global: boolean;\n    workspace: boolean;\n    days: number;\n}',
+    declaration: 'export interface PredictionConfig {\n    enabled: boolean;\n    followEffort?: string | undefined;\n    route?: {\n        provider: string;\n        model: string;\n        reasoningEffort?: string | undefined;\n    } | undefined;\n    learning: boolean;\n    days: number;\n}',
   },
   {
     name: 'PredictionEdit',
-    declaration: 'export type PredictionEdit = {\n    action: \'save\';\n    config: PredictionConfig;\n} | {\n    action: \'clear\';\n} | {\n    action: \'delete\';\n    text: string;\n} | {\n    action: \'pin\';\n    text: string;\n    intent: string;\n    previous?: string;\n};',
+    declaration: 'export type PredictionEdit = {\n    action: \'save\';\n    config: PredictionConfig;\n} | {\n    action: \'clear\';\n};',
   },
   {
     name: 'PredictionHint',
@@ -11466,7 +11472,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PredictionSnapshot',
-    declaration: 'export interface PredictionSnapshot {\n    config: PredictionConfig;\n    phrases: {\n        text: string;\n        intent: string;\n        manual: boolean;\n        count: number;\n    }[];\n    counts: Record<string, number>;\n}',
+    declaration: 'export interface PredictionSnapshot {\n    config: PredictionConfig;\n    counts: Record<string, number>;\n    last?: {\n        source: \'review\' | \'reply\';\n        status: \'generated\' | \'skipped\' | \'timeout\' | \'cancelled\' | \'error\' | \'filtered\' | \'cooldown\' | \'noSuggestion\' | \'private\' | \'recent\' | \'budget\' | \'completeAtLimit\' | \'emptyResponse\' | \'unsupportedEffort\';\n        route: NonNullable<PredictionConfig[\'route\']>;\n        following?: boolean | undefined;\n        maxTokens: number;\n        duration: number;\n        input: number;\n        output: number;\n    };\n}',
   },
   {
     name: 'PreparedAdapterCall',

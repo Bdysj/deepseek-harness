@@ -28,7 +28,9 @@ kind: "package-reference"
 <a id="conversation-assembly"></a>
 ## Conversation 组装
 
-实时回答结束后，当前输入框可显示一条建议。按 Tab 或点击可把剩余文本填入草稿。按 Esc 忽略。输入不同内容、切换对话或开始新一轮时取消待处理的建议。
+客户端事件 `conversation/history-review` 提供会话、可见轮次和估计的阅读位置。前台空输入框可在回复结束 300 毫秒后或用户主动回顾历史时显示建议。输入其他内容时隐藏建议，清空草稿时恢复。重新聚焦或滚动时复用同一结果。Tab 将建议填入草稿，Esc 忽略，Enter 发送编辑后的草稿。
+
+实时回答结束后，当前输入框可显示一条建议。按 Tab 或点击可把剩余文本填入草稿。按 Esc 忽略。在本次应用运行期间，每个会话只保留一条建议，直到用户采纳、忽略或发送下一条消息。
 
 `UiConversation.events` 是 event Definition 的唯一 registry，`UiConversation.views` 是 target snapshot builder 的唯一 registry。两者都拒绝重复 key、保持注册顺序、返回幂等 disposer，并在 contribution roster 变化时重建现有 binding。`UiConversation.binding(bindingOrSessionId)` 为当前 Session Controller binding 返回 identity 稳定的 Conversation binding，不会另开事件源。View Definition 可以在 `accepts` 中列出自己接受的焦点类型；焦点是以 `kind` 区分的 `ConversationFocus` 值，例如 `{ kind: 'tool-call', callId }` 或 `{ kind: 'request', turn, step }`。仅当接受该类型的目标拥有可见的 View 条目时，Conversation 才提供对应的 Inspect 回调；Chat 直接使用这些回调，不选择目标。
 
@@ -103,6 +105,10 @@ composer 在挂载、切换 Session 和解除锁定时使用共享的[文字输�
 候选菜单未处理按键且光标位于草稿末尾时，不带修饰键的 ArrowUp 和 ArrowDown 会召回已加载的 Session 历史中用户发出的消息文本。只有草稿为空时才能开始浏览，只有草稿仍是上一次显示且未修改的消息时才能继续浏览；任何修改（包括撤销）都会结束浏览，草稿变成普通草稿，因此已输入或改过的文字不会被替换。浏览期间光标不在末尾时，方向键在当前消息内移动光标。按键时从 Session 的事件窗口由新到旧读取消息；没有文字的消息和连续重复的消息会被跳过，越过最新一条时回到空草稿。每次切换都是一次普通的、可撤销的编辑：撤销回到切换前显示的草稿。
 
 上下文占用按钮在输入卡片下方、会话统计右侧显示带动画角色的圆环和百分比。点击按钮可在受布局视口约束的 CSS 锚定面板中查看压力罐和 token 构成，没有统计项时也可打开；上下文用量和容量尚不可用时，按钮保持隐藏。占用达到 90% 时，图标和压力罐显示溢出状态。减少动态效果时使用静态画面。浏览器缩放和平移时面板随页面移动，因此可以超出视觉视口。Hero 之外，这一行为空时仍保留一项读数的高度，因此会话统计和上下文用量稍后到达不会改变 composer 的高度；Hero 不显示空行。
+
+面板按系统提示词、系统工具、MCP 工具、技能、运行环境和对话消息展示估算用量，可展开工具及技能名称。最近一次主模型请求单独显示提供方上报的未缓存输入、缓存读取、缓存写入和输出。
+
+面板中的下拉框为当前配置下的所有对话设置自动压缩阈值。选择**关闭**会保留原有阈值。**立即压缩当前对话**在当前会话空闲时执行一次 `/compact`，关闭自动压缩后仍然可用。输入框中未发送的文字与附件会保留。当前对话压缩期间按钮保持禁用，重新打开面板或从其他客户端发起压缩时也一样。
 
 关闭代码工作工具时，外壳仅隐藏 Trajectory；其他插件贡献的 View 仍然可用。可用 View 少于两个时隐藏 View 标签栏。在 Trajectory 激活时关闭代码工作工具会返回 Chat；已保存的 View 偏好和 Session 记录保持不变。开启后，Trajectory 恢复可用。View 所有者接收可用列表，使导航操作跟随相同的可见性。
 

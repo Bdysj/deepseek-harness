@@ -228,6 +228,8 @@ function bench(over?: BenchOptions) {
       return attachment === undefined ? [] : [attachment]
     }),
     toggleCommandMenu: over?.toggleCommandMenu ?? vi.fn(),
+    useCompactPreferences: bindSnapshotSelector(createSnapshotStore(undefined)),
+    useHistoryReview: bindSnapshotSelector(createSnapshotStore(undefined)),
     useBusyEnter: bindSnapshotSelector(busyEnter),
     retry,
     useStopShortcut: bindSnapshotSelector(stopShortcut),

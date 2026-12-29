@@ -143,6 +143,8 @@ export interface ChatSettings {
   turnTokenGoal?: number
   /** Default destination for Chat HTTP(S) links. */
   linkOpening: LinkOpening
+  /** External metadata is opt-in and never fetched for inline citations. */
+  linkCovers?: 'off' | 'click' | 'visible'
   /** Animation played over the window while a Session is deleted. */
   deleteEffect?: DeleteEffect
   /** Whether the deletion effect plays its sound. */
@@ -153,6 +155,7 @@ export interface ChatSettings {
 export const ChatSettingsFields = {
   [COLLAPSE_TIMING_FIELD]: z.union([...COLLAPSE_TIMINGS]).default(DEFAULT_COLLAPSE_TIMING),
   [FOLDED_REPLIES_FIELD]: z.union([...FOLDED_REPLIES]).default(DEFAULT_FOLDED_REPLIES),
+  linkCovers: z.union(['off', 'click', 'visible']).default('visible'),
   linkOpening: z.union(['sidebar', 'new-tab']).default(DEFAULT_LINK_OPENING),
   deleteEffect: z.union([...DELETE_EFFECTS]).default(DEFAULT_DELETE_EFFECT),
   deleteEffectSound: z.boolean().default(DEFAULT_DELETE_EFFECT_SOUND),

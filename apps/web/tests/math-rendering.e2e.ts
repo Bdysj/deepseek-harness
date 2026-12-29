@@ -138,6 +138,7 @@ describe('web e2e: settled Markdown math rendering', () => {
     await sessionRow.waitFor({ timeout: 10_000 })
     await sessionRow.click()
     await page.getByText(DONE, { exact: true }).waitFor({ timeout: 15_000 })
+    await page.locator('[data-markdown-toolbar]').nth(4).waitFor({ state: 'attached', timeout: 10_000 })
   }, 120_000)
 
   afterAll(async () => {

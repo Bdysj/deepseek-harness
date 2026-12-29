@@ -23,7 +23,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-The owner-only promptPrediction namespace stores preferences in storages/prompt-prediction/preferences.sqlite under the active DSH home. Global and workspace learning are independent opt-ins. Eligible short owner replies contribute per session. Deletion retracts the session contribution, while pinned phrases survive until edited or cleared.
+The owner-only promptPrediction namespace keeps settings, counts and optional workspace learning in `storages/prompt-prediction/preferences.sqlite` under the active user directory. Removing a chat removes its contributions. Existing local-only profiles stay off until a model is explicitly enabled.
 
 Mount this package as a Loader entry in a profile that serves browser configuration. The entry registers the settings and credentials namespaces independently of their providers so a missing provider produces a named configuration error at invocation. Its generated descriptors enter the strict Typert registry, while the settings and credential Definitions remain plain Cordis Services with no wire obligations of their own.
 
@@ -54,11 +54,11 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 
 #### What the model sees
 
-An explicitly selected model receives one instruction and one user message containing excerpts of the most recent owner prompt and final answer. The `session/prompt-prediction-request` event records this tool-free request before dispatch. The phrase database stays local.
+New profiles follow the current chat model by default. A saved model takes precedence. Missing routes or unsupported reasoning levels skip prediction. The chosen model gets a system instruction and one message with short, redacted excerpts of the latest user request and final answer. When reviewing history it can also receive a passage from the visible turn. Optional local style statistics contain no stored phrases. The tool-free call is logged as `session/prompt-prediction-request` before dispatch.
 
 #### Token effect
 
-Local suggestions use no tokens. Model prediction permits one call per completed turn, with up to 220 UTF-8 bytes of prompt and 560 bytes of reply, a 64-token output limit and a three-second timeout. Local-first mode skips the model on a local match.
+One prediction can follow a completed reply or deliberate review of a chat idle for ten minutes. Input defaults to 2,000 tokens and output to 300. The host uses UTF-8 bytes as a conservative token bound, reserves framing space, and fits selected completed exchanges from the current chat to available model capacity. Recent messages, constraints and the reviewed turn take priority. Requests time out after 8 to 30 seconds without automatic retry. Live completion and review share one attempt per user turn. The host keeps a pending suggestion in memory until accepted, dismissed or superseded. After restart the logged request prevents another paid review. The profile stores text-free diagnostics and acceptance counts by budget.
 
 #### KV Cache effect
 

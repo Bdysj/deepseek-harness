@@ -387,6 +387,8 @@ export interface LaunchOptions {
    * recorded chunks; replay/refresh only.
    */
   replayOverride?: string
+  /** Exercise predictions only when the scenario supplies the auxiliary model calls. */
+  predictionEnabled?: boolean
   /**
    * Retry policy registered on every replay provider route, for failure-
    * injection scenarios that must exhaust recovery quickly instead of walking
@@ -859,6 +861,9 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     await mountRootInclude(ctx, rootConfig, readProfilePatches('dsh', profileContext))
     await ctx.loader.await()
     await auditStartupEntries(ctx, 'web e2e scaffold')
+    if (!options.predictionEnabled && ctx.get('predictionController') && ctx.get('profileContext')?.home) {
+      ctx.predictionController.preferences({ action: 'save', config: { enabled: false, followEffort: 'auto', learning: false, days: 90 } })
+    }
     const advertised = new URL(ctx.webApp.getAdvertisedUrl())
     const entries: WebEntryUrl[] = []
     ctx.emit(ctx.webServer, 'webserver/entry-url', advertised.href, entries)

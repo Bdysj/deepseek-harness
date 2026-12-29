@@ -1,9 +1,7 @@
 /**
  * Heuristic composition of the current retained surface, independent of route
- * image pricing and provider usage. The state keeps the surviving system
- * prompts and one running surface total; every other node is
- * priced only as a delta, so state size follows the system prompts, not the
- * message count.
+ * image pricing. Only system and environment reminders retain per-node
+ * prices so a compaction can subtract them without replaying messages.
  */
 
 import { z } from 'zod'
@@ -14,6 +12,7 @@ import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 // Type-only: the `compaction/*` SessionEventMap merges (shadow-price events).
 import type {} from '@deepseek-ai/dsh-compaction'
 import { estimateMessage, estimateToolsTokens } from './estimate.ts'
+import { settlementUsage } from './usage-projection.ts'
 // Type-only: the client projection key and value declaration.
 import type {} from './projection.ts'
 
@@ -24,12 +23,19 @@ const breakdownSchema = z.object({
   systemTokens: tokenCount,
   toolsTokens: tokenCount,
   messageTokens: tokenCount,
+  tools: z.object({ native: z.array(z.string()), mcp: z.array(z.string()), mcpTokens: tokenCount }).optional(),
+  reminders: z.object({ skills: z.array(z.string()), skillTokens: tokenCount, runtimeTokens: tokenCount }).optional(),
+  latestUsage: z.object({
+    uncachedInputTokens: tokenCount, cacheReadTokens: tokenCount, cacheWriteTokens: tokenCount, outputTokens: tokenCount,
+  }).optional(),
 }).strict()
 
 /** One surviving `system/message` node and its heuristic price. */
 const systemNodeSchema = z.object({
   seq: sessionSeq,
   tokens: tokenCount,
+  kind: z.enum(['skills', 'runtime']).optional(),
+  skills: z.array(z.string()).optional(),
 }).strict()
 
 /**
@@ -80,8 +86,18 @@ function placeSurfaceEvent(
   const op = event.surfaceOp
   const node: SystemNode = { seq: event.seq, tokens }
   const isSystem = event.type === 'system/message'
+  if (event.type === 'user/message') {
+    const source = event.data.source
+    const kind: string = source.kind
+    if (kind === 'skill-catalog' && 'entries' in source && Array.isArray(source.entries)) {
+      node.kind = 'skills'
+      node.skills = source.entries.flatMap((item: unknown) =>
+        typeof item === 'object' && item !== null && 'name' in item && typeof item.name === 'string' ? [item.name] : [])
+    } else if (kind === 'runtime-context' || kind === 'time-context') node.kind = 'runtime'
+  }
+  const track = isSystem || node.kind !== undefined
   if (op === 'append') {
-    return { systems: isSystem ? [...state.systems, node] : state.systems, surfaceTokens: state.surfaceTokens + tokens }
+    return { systems: track ? [...state.systems, node] : state.systems, surfaceTokens: state.surfaceTokens + tokens }
   }
   if (claim !== undefined) {
     if (claim.start !== op.startSeq || claim.end !== op.endSeq) {
@@ -110,7 +126,7 @@ function placeSurfaceEvent(
     return { systems: state.systems, surfaceTokens: state.surfaceTokens }
   }
   return {
-    systems: isSystem ? state.systems.with(index, node) : state.systems.toSpliced(index, 1),
+    systems: track ? state.systems.with(index, node) : state.systems.toSpliced(index, 1),
     surfaceTokens: state.surfaceTokens + tokens - replaced.tokens,
   }
 }
@@ -118,11 +134,24 @@ function placeSurfaceEvent(
 /** Publish totals, keeping the previous breakdown object when its figures are unchanged. */
 function withTotals(state: ContextBreakdownState, totals: SurfaceTotals): ContextBreakdownState {
   const surfaceTokens = Math.max(0, totals.surfaceTokens)
-  const systemTokens = totals.systems.reduce((sum, system) => sum + system.tokens, 0)
+  let { systemTokens, reminders } = state.breakdown
+  if (totals.systems !== state.systems) {
+    systemTokens = 0
+    let skillTokens = 0
+    let runtimeTokens = 0
+    const skills = new Set<string>()
+    for (const node of totals.systems) {
+      if (node.kind === 'skills') {
+        skillTokens += node.tokens
+        for (const name of node.skills ?? []) skills.add(name)
+      } else if (node.kind === 'runtime') runtimeTokens += node.tokens
+      else systemTokens += node.tokens
+    }
+    reminders = skillTokens || runtimeTokens ? { skills: [...skills], skillTokens, runtimeTokens } : undefined
+  }
   const messageTokens = Math.max(0, surfaceTokens - systemTokens)
   const breakdown = systemTokens === state.breakdown.systemTokens && messageTokens === state.breakdown.messageTokens
-    ? state.breakdown
-    : { systemTokens, toolsTokens: state.breakdown.toolsTokens, messageTokens }
+    && reminders === state.breakdown.reminders ? state.breakdown : { ...state.breakdown, systemTokens, messageTokens, reminders }
   return { ...state, systems: totals.systems, surfaceTokens, breakdown }
 }
 
@@ -144,7 +173,7 @@ function withoutClaim(state: ContextBreakdownState): ContextBreakdownState {
  */
 export const contextBreakdownProjectionDefinition = {
   key: 'contextBreakdown',
-  stateVersion: 7,
+  stateVersion: 8,
   stateSchema: contextBreakdownStateSchema,
   init: (): ContextBreakdownState => ({
     systems: [],
@@ -165,12 +194,23 @@ export const contextBreakdownProjectionDefinition = {
       }
     }
     // A claim prices only the event immediately after its metering event.
-    const unclaimed = withoutClaim(state)
+    let unclaimed = withoutClaim(state)
     if (event.type === 'request/header') {
-      const toolsTokens = estimateToolsTokens(canonicalHeader(event.data.header))
-      return toolsTokens === unclaimed.breakdown.toolsTokens
-        ? unclaimed
-        : { ...unclaimed, breakdown: { ...unclaimed.breakdown, toolsTokens } }
+      const header = canonicalHeader(event.data.header)
+      const toolsTokens = estimateToolsTokens(header)
+      const all = header.tools ?? []
+      const mcp = all.filter(tool => tool.name.startsWith('mcp__'))
+      const tools = all.length ? {
+        native: all.filter(tool => !tool.name.startsWith('mcp__')).map(tool => tool.name),
+        mcp: mcp.map(tool => tool.name),
+        mcpTokens: estimateToolsTokens({ ...header, tools: mcp }),
+      } : undefined
+      if (toolsTokens === unclaimed.breakdown.toolsTokens
+        && JSON.stringify(tools) === JSON.stringify(unclaimed.breakdown.tools)) return unclaimed
+      return { ...unclaimed, breakdown: { ...unclaimed.breakdown, toolsTokens, tools } }
+    }
+    if (event.type === 'assistant/message' || event.type === 'assistant/attempt') {
+      unclaimed = { ...unclaimed, breakdown: { ...unclaimed.breakdown, latestUsage: settlementUsage(event) } }
     }
     if (!isSurfaceEvent(event)) return unclaimed
     const message = deriveEventMessage(event)

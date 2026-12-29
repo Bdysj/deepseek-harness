@@ -1363,6 +1363,15 @@ select.input {
   }
 }
 
+.predictLast {
+  display: grid;
+  gap: 3px;
+  padding-block: 8px;
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
 .predictDetails summary {
   cursor: pointer;
 }
@@ -1382,11 +1391,24 @@ select.input {
   text-overflow: ellipsis;
 }
 
-.predictRow select.input:nth-child(2) {
+.predictRow select.input:first-child {
   flex-grow: 2;
   flex-basis: 200px;
+}
+
+.tierToggle input[type="number"] {
+  width: 84px;
 }
 
 .tierToggle select.input {
   width: auto;
 }
+
+.budgetField {
+  display: grid;
+  flex: 1 1 130px;
+  min-width: 0;
+  gap: 6px;
+  font-size: 12px;
+}
+.budgetField input { width: 100%; min-width: 0; }

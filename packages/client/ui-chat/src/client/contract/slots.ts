@@ -331,6 +331,10 @@ export interface PerformanceUsageInjected {
 
 /** Business callbacks injected into the Chat view. */
 export interface ChatViewInjected {
+  /** Document preview support for a settled assistant reply. */
+  covers?: ObservableSnapshot<'off' | 'click' | 'visible'>
+  prepareHtml?: (data: Uint8Array<ArrayBuffer>) => string | undefined
+  allowPrototype?: () => boolean
   /** File preparation and failure callbacks owned by the file-drag plugin. */
   readonly fileDrag: FileDragActions
   /** Resolve the reference against this Session and its current path base when the gesture begins. */
@@ -364,6 +368,8 @@ export interface ChatViewInjected {
   loadThrough: (seq: SessionSeq) => Promise<void>
   loadImage: MessageImageLoader
   chatScroll: {
+    /** Publish a qualified history review for the currently visible turn. */
+    review?: (turn: number, latest: number, progress: number) => void
     save: (position: ChatScrollPosition | null) => void
     read: () => ChatScrollPosition | null
   }

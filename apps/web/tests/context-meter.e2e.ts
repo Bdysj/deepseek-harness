@@ -84,7 +84,8 @@ describe.skipIf(webSnapshotMode() === 'record').each([
         await panel.waitFor({ state: 'hidden' })
         await trigger.click()
         await panel.waitFor()
-        await page.mouse.click(1260, 400)
+        const bounds = (await panel.boundingBox())!
+        await page.mouse.click(bounds.x > 640 ? bounds.x - 10 : bounds.x + bounds.width + 10, bounds.y + 20)
         await panel.waitFor({ state: 'hidden' })
         const panels = [
           { trigger, name: 'of context used' },

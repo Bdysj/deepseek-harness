@@ -89,7 +89,8 @@ function fixture(layout: { earlier: number; later: number; top: number; followin
   const viewport = new ChatViewport()
   viewport.attach(list, column)
   const follow = new ScrollFollow(layout.following, 25)
-  const reading = new ChatReading(viewport, { read: () => null, save: vi.fn() }, {
+  const review = vi.fn()
+  const reading = new ChatReading(viewport, { read: () => null, save: vi.fn(), review }, {
     initialized: true, followingTail: layout.following, activeTurn: 1,
   }, vi.fn(), follow)
   const unbind = reading.bindFolds()
@@ -108,7 +109,7 @@ function fixture(layout: { earlier: number; later: number; top: number; followin
     frames.clear()
   })
   return {
-    list, spacer, row, viewport, follow, reading, scrollTo,
+    list, spacer, row, viewport, follow, reading, scrollTo, review,
     grow: (height: number) => { contentHeight = height },
     close: async () => {
       viewport.motion.collapse(row, () => {
@@ -281,4 +282,39 @@ it('does not measure geometry to interrupt an idle follow controller', () => {
     vi.spyOn(h.list, property, 'get'))
   h.viewport.interruptFollow(h.follow)
   for (const read of reads) expect(read).not.toHaveBeenCalled()
+})
+
+it.each(['pause', 'continuous', 'dispose'])('gates a review on deliberate upward movement and %s', (action) => {
+  const h = fixture(VISIBLE_ROW)
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  vi.spyOn(h.viewport, 'latestTurn', 'get').mockReturnValue(3)
+  vi.spyOn(h.viewport, 'readVisibleTurn').mockReturnValue(2)
+  let clock = 0
+  vi.spyOn(Date, 'now').mockImplementation(() => clock)
+  const tick = (ms: number) => { clock += ms; vi.advanceTimersByTime(ms) }
+  const move = (to: number) => {
+    h.reading.interruptFollow()
+    h.scroll(to)
+    h.reading.onScrollEnd(true)
+  }
+  h.reading.followTail()
+  move(1950)
+  tick(700)
+  expect(h.review).not.toHaveBeenCalled()
+  move(1690)
+  if (action === 'dispose') h.reading.dispose()
+  if (action === 'continuous') {
+    tick(400)
+    move(1550)
+    tick(400)
+    move(1450)
+    tick(1)
+    expect(h.review).toHaveBeenCalledTimes(1)
+  } else {
+    tick(599)
+    expect(h.review).not.toHaveBeenCalled()
+    tick(1)
+  }
+  tick(2000)
+  expect(h.review).toHaveBeenCalledTimes(action === 'dispose' ? 0 : 1)
 })

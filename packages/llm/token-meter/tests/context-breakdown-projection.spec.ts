@@ -124,6 +124,21 @@ describe('contextBreakdown session projection', () => {
     expect(projected(ctx, session)).toEqual({ systemTokens: 0, toolsTokens: 0, messageTokens: 0 })
   })
 
+  it('splits MCP tools and tracks one settlement independently of context estimates', async () => {
+    const { ctx, session } = await harness()
+    const external = [{ ...TOOLS[0]!, name: 'mcp__docs__find' }]
+    session.append('request/header', { header: { config: CONFIG, tools: [...TOOLS, ...external] }, reason: 'initial' })
+    const usage = { inputTokens: 2, cacheWriteTokens: 25135, outputTokens: 39 }
+    session.append('assistant/attempt', {
+      turn: 1, step: 1, stream: [{ type: 'chunk', time: 0, chunk: { type: 'usage', usage } }],
+    })
+    expect(projected(ctx, session)).toMatchObject({
+      tools: { native: ['bash'], mcp: ['mcp__docs__find'], mcpTokens: estimateToolsTokens({ config: CONFIG, tools: external }) },
+      latestUsage: { uncachedInputTokens: 2, cacheWriteTokens: 25135, cacheReadTokens: 0, outputTokens: 39 },
+      messageTokens: 0,
+    })
+  })
+
   it('prices the system node and the newest envelope last-wins and pushes no change for a restated envelope', async () => {
     const { ctx, session } = await harness()
     const systemNode = appendSystem(session, 'You are terse.')
@@ -136,6 +151,7 @@ describe('contextBreakdown session projection', () => {
     expect(projected(ctx, session)).toEqual({
       systemTokens: 8,
       toolsTokens: estimateToolsTokens({ config: CONFIG, tools: TOOLS }),
+      tools: { native: ['bash'], mcp: [], mcpTokens: 0 },
       messageTokens: 0,
     })
 
@@ -450,7 +466,7 @@ describe('contextBreakdown session projection', () => {
     expect(projected(ctx, session)).toMatchObject({ systemTokens: 1009, messageTokens: 10 })
     const checkpoint = JSON.parse(JSON.stringify(checkpointRowsOf(ctx, session))) as CheckpointRows
     const row = checkpoint['contextBreakdown']!
-    expect(row.ver).toBe(7)
+    expect(row.ver).toBe(8)
     // Rows at the log end are viewed as they are: nothing folds past them.
     expect(restoreCheckpoint(ctx, checkpoint, logOf(session)).snapshot.values.contextBreakdown).toEqual(projected(ctx, session))
     appendSummaryMeter(ctx, session, first, last)
@@ -464,7 +480,7 @@ describe('contextBreakdown session projection', () => {
     const stale = { ...checkpoint, contextBreakdown: { ...row, ver: 2, val: { systemTokens: 1004, toolsTokens: 0, messageTokens: -989 } } }
     const replayed = restoreCheckpoint(ctx, stale, logOf(session))
     expect(replayed.snapshot.values.contextBreakdown).toEqual(projected(ctx, session))
-    expect(replayed.checkpoint['contextBreakdown']?.ver).toBe(7)
+    expect(replayed.checkpoint['contextBreakdown']?.ver).toBe(8)
     // A current-version row whose state fails the schema is discarded: the key refolds from init, not from the row.
     const invalid = {
       ...checkpoint,
@@ -494,9 +510,10 @@ describe('contextBreakdown session projection', () => {
       const restored = restoreCheckpoint(ctx, checkpoint, logOf(session))
       expect(restored.snapshot.values.contextBreakdown).toEqual({
         systemTokens: 8, toolsTokens: staleValue.toolsTokens, messageTokens: 9,
+        tools: { native: ['bash'], mcp: [], mcpTokens: 0 },
       })
       expect(restored.checkpoint).toEqual(current)
-      expect(restored.checkpoint['contextBreakdown']?.ver).toBe(7)
+      expect(restored.checkpoint['contextBreakdown']?.ver).toBe(8)
     } finally {
       await ctx.fiber.dispose()
     }

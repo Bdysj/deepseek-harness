@@ -30,6 +30,7 @@ import type { InjectFace, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-sl
 import type { LlmNativeAuth, SettingsNamespaceView } from '@deepseek-ai/dsh-api-remotes/client'
 // Type-only: pulls this package's SlotMap merge (the two Models child slots).
 import type {} from './slot-contract.ts'
+import { CompactionSettings } from './CompactionSettings.tsx'
 import { PredictionSettings } from './PredictionSettings.tsx'
 import { TeamRouting } from './TeamRouting.tsx'
 import { CustomProviderCard } from './CustomProviderCard.tsx'
@@ -784,6 +785,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
           </div>
         )}
       </div>
+      <CompactionSettings state={state} operations={operations} t={t} refresh={refreshModels} />
       <PredictionSettings operations={operations} t={t} candidates={state.tierCandidates ?? []} />
       <TeamRouting state={state} operations={operations} t={t} refresh={refreshModels} />
       {renderSlot('settings.models.footer', {})}

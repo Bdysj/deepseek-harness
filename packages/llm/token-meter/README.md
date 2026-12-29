@@ -72,6 +72,8 @@ Occupancy is a reference figure, not a billing record: nothing in the harness ma
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
+The context meter reports `compacting` only between `compaction/start` and its matching `compaction/end`. A new `session/end-seed` clears an interrupted run. Version 7 of the pressure checkpoint rebuilds older rows from session events.
+
 <details>
 <summary>Implementation internals — click to expand</summary>
 
@@ -103,7 +105,7 @@ Each `measure()` call synchronizes the fold to the current durable tail, then re
 
 ### Projection semantics
 
-`contextBreakdown` retains only the surviving `system/message` nodes with their heuristic prices, one running surface total, and at most one armed shadow-price claim; a replacement subtracts the adjacent claim, whose `shadowedSeqs` also name the system prompts it removes, or the retained price of the one system prompt it rewrites. Its state follows the number of surviving system prompts, not the message count. `contextPressure` is the other scalar shadow-price consumer: replacements without adjacent claims contribute zero delta. The usage fold retains one last-sample slot because legal logs never report usage for an earlier step after a later step reports usage.
+`contextBreakdown` retains prices and sequence numbers for surviving system messages, skill catalogs and runtime reminders, the latest tool inventory and prices, the last model usage, the surface total and at most one adjacent replacement claim. Replacements remove entries named by `shadowedSeqs`. Tool names starting with `mcp__` count as MCP tools. Skill catalogs and runtime reminders are included in the message total and must be subtracted when displayed separately. Unmetered replacements contribute zero delta to `contextPressure`.
 
 `./estimate` exports the stateless text/content estimators used by tool-result retention. Model adapters supply request-image costs through `imageRequestPricing`.
 

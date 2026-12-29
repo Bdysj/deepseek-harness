@@ -210,6 +210,14 @@ Types: [CommandId](commands.md) · [SessionSeq](session.md)
 
 Source: [`packages/compaction/compaction/src/index.ts`](../../packages/compaction/compaction/src/index.ts)
 
+<a id="ctxcompactionsettings--compactionsettings"></a>
+
+### `ctx.compactionSettings` — `CompactionSettings`
+
+Shared across preset-local compaction engines and independent of manual requests.
+
+Source: [`packages/compaction/compaction-basic/src/settings.ts`](../../packages/compaction/compaction-basic/src/settings.ts)
+
 <a id="ctxtoolresultpruner--toolresultpruner"></a>
 
 ### `ctx.toolResultPruner` — `ToolResultPruner`

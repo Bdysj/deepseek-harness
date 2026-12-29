@@ -15,11 +15,13 @@ describe('ui-chat Host settings', () => {
     const { fiber } = configuration
 
     expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({
-      performanceUsage: 'detailed', linkOpening: 'sidebar', collapseTiming: 'completion', foldedReplies: 'all',
+      performanceUsage: 'detailed', linkOpening: 'sidebar', linkCovers: 'visible', collapseTiming: 'completion', foldedReplies: 'all',
+      deleteEffect: 'flush', deleteEffectSound: true, tokenGoal: 100_000_000, turnTokenGoal: 10_000_000,
     })
     await configuration.update({ transcriptView: 'normal' })
     expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({
-      transcriptView: 'normal', performanceUsage: 'detailed', linkOpening: 'sidebar', collapseTiming: 'completion', foldedReplies: 'all',
+      transcriptView: 'normal', performanceUsage: 'detailed', linkOpening: 'sidebar', linkCovers: 'visible', collapseTiming: 'completion', foldedReplies: 'all',
+      deleteEffect: 'flush', deleteEffectSound: true, tokenGoal: 100_000_000, turnTokenGoal: 10_000_000,
     })
     for (const mode of ['expanded', 'compact', 'standard', 'detailed', 'verbose']) {
       await configuration.update({ transcriptView: mode })
@@ -32,6 +34,9 @@ describe('ui-chat Host settings', () => {
     await configuration.update({ performanceUsage: 'compact' })
     expect(plainConfig(configuration.fiber.effectiveConfig)).toMatchObject({ performanceUsage: 'compact' })
     await expect(configuration.update({ performanceUsage: 'hidden' })).rejects.toThrow()
+    await configuration.update({ linkCovers: 'visible' })
+    expect(plainConfig(configuration.fiber.effectiveConfig)).toMatchObject({ linkCovers: 'visible' })
+    await expect(configuration.update({ linkCovers: 'always' })).rejects.toThrow()
     await configuration.update({ linkOpening: 'new-tab' })
     expect(plainConfig(configuration.fiber.effectiveConfig)).toMatchObject({ linkOpening: 'new-tab' })
     await expect(configuration.update({ linkOpening: 'popup' })).rejects.toThrow()

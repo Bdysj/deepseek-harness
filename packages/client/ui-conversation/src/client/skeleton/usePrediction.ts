@@ -1,4 +1,4 @@
-/** Offer a completion only on the live running-to-idle transition. */
+/** Suggestions follow completed turns and deliberate reviews of idle chats. */
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import type { InputActions } from '../contract/input.ts'
 import type { ComposerBarInjected } from '../contract/slots.ts'
@@ -12,49 +12,54 @@ import type { ComposerBarInjected } from '../contract/slots.ts'
  * @param actions - Revision-checked editor operations.
  * @param card - Composer visibility and focus owner.
  * @param eligible - Plain idle editor with no pending input or menus.
+ * @param review - new object only when the reader qualifies for a history suggestion.
  * @returns Uncommitted suffix and editor gestures.
  */
 export function usePrediction(
   sid: string | undefined, running: boolean, draft: string, api: ComposerBarInjected['prediction'],
   actions: InputActions | undefined, card: RefObject<HTMLDivElement | null>, eligible: boolean,
+  review?: { turn: number; progress: number },
 ): { text: string; accept: () => boolean; keyDown: (event: KeyboardEvent) => void } {
-  const previous = useRef({ sid, running })
   const [hint, setHint] = useState<{ id: string; text: string; sid: string }>()
   const enabled = eligible && !running && Boolean(api)
   const request = useRef(api)
   request.current = api
+  const previous = useRef<{ sid: string | undefined; review: typeof review } | undefined>(undefined)
+  const started = useRef(false)
+  const generation = useRef(0)
   useEffect(() => {
-    const last = previous.current
-    previous.current = { sid, running }
-    if (!enabled || !sid || last.sid !== sid) {
+    if (running || previous.current?.sid !== sid) {
+      generation.current++
+      started.current = false
       setHint(undefined)
-      return
     }
-    if (!last.running || draft) return
-    const controller = new AbortController()
-    const cancel = () => { controller.abort(); setHint(undefined) }
-    const visible = () => !document.hidden && document.hasFocus() && Boolean(card.current?.getClientRects().length)
+    const freshReview = previous.current?.sid === sid && review && review !== previous.current?.review
+    previous.current = { sid, review }
+    if (!enabled || !sid || (started.current && !freshReview)) return
+    const focus = freshReview ? { turn: review.turn, progress: review.progress } : undefined
+    const run = () => {
+      if (document.hidden || !document.hasFocus() || !card.current?.getClientRects().length) return
+      const version = generation.current
+      started.current = true
+      window.removeEventListener('focus', run)
+      // Let the host finish this round even when the composer unmounts or a draft is edited.
+      void request.current?.suggest(new AbortController().signal, focus).then((value) => {
+        if (value && generation.current === version && previous.current?.sid === sid && started.current) setHint({ ...value, sid })
+      }, () => { /* A failed round stays spent until the next send. */ })
+    }
     const timer = window.setTimeout(() => {
-      if (!visible() || controller.signal.aborted) return
-      void request.current?.suggest(controller.signal).then((value) => {
-        if (value && visible() && !controller.signal.aborted) setHint({ ...value, sid })
-      }, cancel)
-    }, 300)
-    window.addEventListener('blur', cancel)
-    document.addEventListener('visibilitychange', cancel)
+      window.addEventListener('focus', run)
+      run()
+    }, focus ? 0 : 300)
     return () => {
       window.clearTimeout(timer)
-      controller.abort()
-      window.removeEventListener('blur', cancel)
-      document.removeEventListener('visibilitychange', cancel)
+      window.removeEventListener('focus', run)
     }
-  }, [sid, running, enabled, draft, card])
+  }, [sid, running, enabled, card, review])
 
   const text = enabled && hint && hint.sid === sid && hint.text.startsWith(draft) ? hint.text.slice(draft.length) : ''
-  useEffect(() => {
-    if (!text && hint) setHint(undefined)
-  }, [text, hint])
   function finish(action: 'accepted' | 'dismissed') {
+    generation.current++
     if (hint) void api?.feedback(hint.id, action)
     setHint(undefined)
   }
@@ -66,6 +71,8 @@ export function usePrediction(
     return true
   }
   function keyDown(event: KeyboardEvent) {
+    // Some IMEs report only legacy keyCode 229 during composition.
+    // oxlint-disable-next-line typescript/no-deprecated
     if (!text || event.nativeEvent.isComposing || event.keyCode === 229 || event.defaultPrevented
       || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey
       || !(event.target instanceof Element) || !event.target.closest('[data-composer-input]')) return

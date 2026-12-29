@@ -10,6 +10,7 @@ export type { ViewportMetrics } from './use-scroll-follow.ts'
 export interface ViewportScroll {
   readonly metrics: ViewportMetrics
   readonly movedByReader: boolean
+  readonly upward?: number
 }
 
 /** Actual clamped scroll result, including any known semantic anchor and turn. */
@@ -75,6 +76,8 @@ const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home
 
 /** Owns one Chat scrollport's DOM operations, event listeners, and size observer. */
 export class ChatViewport {
+  /** Last sampled position within the visible row, reused without another layout read. */
+  readingFraction = 0
   private elements: ViewportElements | null = null
   private observer: ResizeObserver | null = null
   private events: ViewportEvents | null = null
@@ -657,6 +660,7 @@ export class ChatViewport {
     return {
       metrics,
       movedByReader: Math.abs(metrics.top - Math.min(this.observation.top, metrics.floor)) > 0.5,
+      upward: Math.min(this.observation.top, metrics.floor) - metrics.top,
     }
   }
 
@@ -744,14 +748,19 @@ export class ChatViewport {
     let low = 0
     let high = rows.length
     let reading = first.turn
+    this.readingFraction = 0
     while (low < high) {
       const middle = (low + high) >>> 1
       const row = rows[middle] as Element
-      if (row.getBoundingClientRect().top > line) high = middle
+      const bounds = row.getBoundingClientRect()
+      if (bounds.top > line) high = middle
       else {
         const value = row.getAttribute('data-chat-turn')
         const turn = value === null ? NaN : Number(value)
-        if (Number.isSafeInteger(turn)) reading = turn
+        if (Number.isSafeInteger(turn)) {
+          reading = turn
+          this.readingFraction = bounds.height > 0 ? Math.min(1, (line - bounds.top) / bounds.height) : 0
+        }
         low = middle + 1
       }
     }

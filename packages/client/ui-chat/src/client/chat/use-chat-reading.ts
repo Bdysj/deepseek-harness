@@ -25,6 +25,12 @@ type PositionStore = ChatViewSlotProps['chatScroll']
 
 /** Owns reading policy and its cancellable sampling work, without DOM access. */
 export class ChatReading {
+  private reviewTimer: number | undefined
+  private intentAt = -Infinity
+  private firstMovement = 0
+  private lastMovement = 0
+  private distance = 0
+  private reviewed = false
   private sampleTimer: number | null = null
   private probeFrame: number | null = null
   private sampled: ((sample: ReadingSample) => void) | null = null
@@ -68,6 +74,7 @@ export class ChatReading {
   dispose(): void {
     this.cancelPending()
     this.sampled = null
+    window.clearTimeout(this.reviewTimer)
   }
 
   /** Release bottom follow and pending sampling for an explicit navigation. */
@@ -114,11 +121,16 @@ export class ChatReading {
 
   /** Stop a native follow animation where it is; the next sampled position decides follow intent. */
   interruptFollow(): void {
+    this.intentAt = Date.now()
     this.viewport.interruptFollow(this.follow)
   }
 
   /** Restore the Session's semantic position, or follow the tail when none is saved. */
   restore(): void {
+    this.distance = 0
+    this.reviewed = false
+    this.intentAt = -Infinity
+    window.clearTimeout(this.reviewTimer)
     const saved = this.store.read()
     if (saved === null) { this.followTail(); return }
     const landing = this.viewport.restore(saved)
@@ -159,6 +171,14 @@ export class ChatReading {
   readonly onScroll = (scroll: ViewportScroll): void => {
     // Native follow animation progress is not reader movement; scrollend settles it.
     if (this.follow.animating) return
+    if (scroll.movedByReader && !this.reviewed) {
+      this.lastMovement = Date.now()
+      if (this.distance === 0 && this.sampleTimer === null) this.firstMovement = this.lastMovement
+      if (Math.abs(scroll.metrics.top - scroll.metrics.floor) < 1) {
+        this.distance = 0
+        window.clearTimeout(this.reviewTimer)
+      }
+    }
     if ((!scroll.movedByReader && this.state.followingTail)
       || (scroll.movedByReader && Math.abs(scroll.metrics.top - scroll.metrics.floor) < 1)) {
       this.followTail()
@@ -254,6 +274,21 @@ export class ChatReading {
       if (followingTail || position !== null) this.store.save(position)
       const activeTurn = this.follow.nearBottom(scroll.metrics) ? this.viewport.latestTurn : this.viewport.readVisibleTurn(scroll.metrics)
       this.publish({ initialized: true, followingTail, activeTurn })
+      if (!this.reviewed && this.store.review && scroll.movedByReader && this.lastMovement - this.intentAt < 1200) {
+        this.distance = followingTail ? 0 : Math.max(0, this.distance + (scroll.upward ?? 0))
+        window.clearTimeout(this.reviewTimer)
+        if (this.distance >= Math.min(480, Math.max(240, scroll.metrics.height / 2))) {
+          const elapsed = this.lastMovement - this.firstMovement
+          const wait = elapsed >= 1500 ? 0 : Math.max(0, this.lastMovement + 600 - Date.now())
+          this.reviewTimer = window.setTimeout(() => {
+            if (this.reviewed || this.state.followingTail || this.state.activeTurn === null
+              || this.viewport.latestTurn === null || document.hidden || !document.hasFocus()) return
+            if (this.pending && Date.now() - this.firstMovement < 1500) return
+            this.reviewed = true
+            this.store.review?.(this.state.activeTurn, this.viewport.latestTurn, this.viewport.readingFraction)
+          }, wait)
+        }
+      }
     }
     this.sampled?.({ position, movedByReader: scroll.movedByReader, followingTail })
   }

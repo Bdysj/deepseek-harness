@@ -74,6 +74,78 @@ describe('ContextMeter', () => {
     expect(view.queryByRole('dialog')).toBeNull()
   })
 
+  it('separates estimates, expandable inventories and provider cache usage', () => {
+    const view = meter({
+      contextPressure: { pressureTokens: 25137, contextWindow: 128000 },
+      contextBreakdown: {
+        systemTokens: 51, toolsTokens: 340, messageTokens: 420,
+        tools: { native: ['read'], mcp: ['mcp__docs__find'], mcpTokens: 110 },
+        reminders: { skills: ['review'], skillTokens: 45, runtimeTokens: 23 },
+        latestUsage: { uncachedInputTokens: 2, cacheWriteTokens: 25135, cacheReadTokens: 0, outputTokens: 39 },
+      },
+    })
+    fireEvent.click(view.getByRole('button'))
+    const panel = view.getByRole('dialog')
+    expect(panel.textContent).toContain('对话消息~352')
+    expect(panel.textContent).toContain('~230')
+    expect(panel.textContent).toContain('~110')
+    expect(panel.textContent).toContain((25135).toLocaleString())
+    expect(Array.from(panel.querySelectorAll('details li'), node => node.textContent))
+      .toEqual(['read', 'mcp__docs__find', 'review'])
+    expect(panel.getElementsByClassName(segmentClass)).toHaveLength(6)
+  })
+
+  it('blocks another command when mounting during a compaction started elsewhere in the same chat', () => {
+    const compactNow = vi.fn(async () => 'compacted' as const)
+    const values = { pressureTokens: 32_000, contextWindow: 128_000 }
+    const component = (compacting: boolean) => <ContextMeter
+      useProjection={projections({ contextPressure: { ...values, compacting } })} t={t} Portal={Portal} compactNow={compactNow} />
+    const view = render(component(true))
+    fireEvent.click(view.getByRole('button', { name: '上下文已用 25%' }))
+    const button = view.getByRole('button', { name: '正在压缩…' })
+    expect(button.hasAttribute('disabled')).toBe(true)
+    fireEvent.click(button)
+    expect(compactNow).not.toHaveBeenCalled()
+    view.rerender(component(false))
+    expect(view.getByRole('button', { name: '立即压缩当前对话' }).hasAttribute('disabled')).toBe(false)
+  })
+
+  it('keeps a pending manual request disabled when reopened and explains empty history', async () => {
+    const pending = Promise.withResolvers<'empty'>()
+    const compactNow = vi.fn(() => pending.promise)
+    const useProjection = projections({ contextPressure: { pressureTokens: 32_000, contextWindow: 128_000 } })
+    const view = render(<ContextMeter useProjection={useProjection} t={t} Portal={Portal} compactNow={compactNow} />)
+    const trigger = view.getByRole('button', { name: '上下文已用 25%' })
+    fireEvent.click(trigger)
+    fireEvent.click(view.getByRole('button', { name: '立即压缩当前对话' }))
+    fireEvent.click(trigger)
+    fireEvent.click(trigger)
+    const progress = view.getByRole('button', { name: '正在压缩…' })
+    expect(progress.hasAttribute('disabled')).toBe(true)
+    fireEvent.click(progress)
+    expect(compactNow).toHaveBeenCalledTimes(1)
+    await act(async () => { pending.resolve('empty'); await pending.promise })
+    expect(view.getByRole('status').textContent).toContain('暂无可压缩')
+  })
+
+  it('blocks manual compaction while busy and never reports a refused change as saved', async () => {
+    const setCompactThreshold = vi.fn(async () => false)
+    const compactNow = vi.fn(async () => 'compacted' as const)
+    const useProjection = projections({ contextPressure: { pressureTokens: 32_000, contextWindow: 128_000 } })
+    const view = render(<ContextMeter useProjection={useProjection} t={t} Portal={Portal} busy
+      compactNow={compactNow} setCompactThreshold={setCompactThreshold}
+      preferences={{ status: 'ready', writable: true, revision: 7, base: {}, user: {},
+        value: { enabled: true, thresholdPercent: 77 } }} />)
+    fireEvent.click(view.getByRole('button', { name: '上下文已用 25%' }))
+    fireEvent.click(view.getByRole('button', { name: '立即压缩当前对话' }))
+    expect(compactNow).not.toHaveBeenCalled()
+    const selector = view.getByRole('combobox') as HTMLSelectElement
+    fireEvent.change(selector, { target: { value: 'off' } })
+    expect((await view.findByRole('alert')).textContent).toContain('保存失败')
+    expect(setCompactThreshold).toHaveBeenCalledWith(null, 7)
+    expect(selector.value).toBe('77')
+  })
+
   it('renders its reading tooltip outside the composer subtree', () => {
     vi.useFakeTimers()
     try {

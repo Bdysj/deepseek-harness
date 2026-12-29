@@ -47,3 +47,15 @@ export function LinkOpeningRow({ useLinkOpening, useBrowserAvailable, setLinkOpe
     />
   )
 }
+
+/** @param props - The persisted metadata policy. @returns Link cover consent settings. */
+export function CoverSetting({ useCovers, change, t }: PropsRuntime<'settings.general.group.interaction.item'>
+  & PropsLocale<'chat'> & InjectFace<{
+    hooks: { covers: ObservableSnapshot<'off' | 'click' | 'visible'> }
+    change: (value: string) => void
+  }>) {
+  const mode = useCovers(value => value)
+  return <PreferenceRow title={t('visual.covers')} description={t('visual.privacy')}
+    value={mode} selectedLabel={t(`visual.${mode}`)}
+    options={(['off', 'click', 'visible'] as const).map(id => ({ id, label: t(`visual.${id}`) }))} onSelect={change} />
+}

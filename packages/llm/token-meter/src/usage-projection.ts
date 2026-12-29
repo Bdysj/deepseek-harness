@@ -65,10 +65,12 @@ const tokenUsageStateSchema = z.object({
 type TokenUsageState = z.infer<typeof tokenUsageStateSchema>
 
 const pressureSchema: z.ZodType<ContextPressureProjection> = z.object({
+  compacting: z.literal(true).optional(),
   pressureTokens: z.number().int().nonnegative().optional(),
   projectedTokens: z.number().int().nonnegative().optional(),
   contextWindow: z.number().int().positive().optional(),
-}).strict().transform(({ pressureTokens, projectedTokens, contextWindow }) => ({
+}).strict().transform(({ compacting, pressureTokens, projectedTokens, contextWindow }) => ({
+  ...compacting ? { compacting } : {},
   ...pressureTokens === undefined ? {} : { pressureTokens },
   ...projectedTokens === undefined ? {} : { projectedTokens },
   ...contextWindow === undefined ? {} : { contextWindow },
@@ -85,8 +87,19 @@ function usageOf(event: SessionEvent): TokenUsage | undefined {
   return lastAssistantStreamChunk(event.data.stream, 'usage')?.usage
 }
 
+/**
+ * Read just one assistant settlement, independent of the running totals.
+ * @param event - Current session event.
+ * @returns The reported buckets, absent when no usage was provided.
+ */
+export function settlementUsage(event: SessionEvent): TokenUsageProjection | undefined {
+  const sample = usageOf(event)
+  return sample === undefined ? undefined : bucketsFrom(sample)
+}
+
 /** The context-pressure state schema and source of its inferred type. */
 const contextPressureStateSchema = z.object({
+  compactionId: z.string().optional(),
   contextWindow: z.number().int().positive().optional(),
   pressureTokens: z.number().int().nonnegative().optional(),
   surfaceTokens: z.number().int().nonnegative(),
@@ -166,12 +179,19 @@ export const tokenUsageProjectionDefinition = {
  */
 export const contextPressureProjectionDefinition = {
   key: 'contextPressure',
-  stateVersion: 6,
+  stateVersion: 7,
   stateSchema: contextPressureStateSchema,
   init: () => ({ surfaceTokens: 0 }),
   apply: (state, event) => {
     const fold = foldSurfaceProjection(state.claim, event)
     let next = state
+    if (event.type === 'compaction/start') {
+      next = { ...next, compactionId: event.data.compactionId }
+    } else if (state.compactionId !== undefined && (event.type === 'session/end-seed'
+      || (event.type === 'compaction/end' && event.data.compactionId === state.compactionId))) {
+      const { compactionId: _closed, ...idle } = next
+      next = idle
+    }
     if (event.type === 'request/context') {
       const contextWindow = event.data.contextWindow
       if (contextWindow !== state.contextWindow) {
@@ -201,7 +221,8 @@ export const contextPressureProjectionDefinition = {
   },
   wire: {
     viewSchema: pressureSchema,
-    view: ({ contextWindow, pressureTokens, surfaceTokens, sampledSurfaceTokens }) => ({
+    view: ({ compactionId, contextWindow, pressureTokens, surfaceTokens, sampledSurfaceTokens }) => ({
+      ...compactionId === undefined ? {} : { compacting: true },
       ...contextWindow === undefined ? {} : { contextWindow },
       ...pressureTokens === undefined ? {} : { pressureTokens },
       ...pressureTokens === undefined || sampledSurfaceTokens === undefined

@@ -30,6 +30,8 @@ export interface Config {
   turnTokenGoal: Volatile<number>
   /** Default destination for Chat HTTP(S) links. */
   linkOpening: Volatile<LinkOpening>
+  /** Remote metadata policy for standalone links. */
+  linkCovers: Volatile<NonNullable<ChatSettings['linkCovers']>>
   /** Animation played over the window while a Session is deleted. */
   deleteEffect: Volatile<DeleteEffect>
   /** Whether the deletion effect plays its sound. */
@@ -44,6 +46,7 @@ export const Config = z.object({
   performanceUsage: ChatSettingsFields['performanceUsage'].volatile(),
   tokenGoal: ChatSettingsFields.tokenGoal.volatile(),
   turnTokenGoal: ChatSettingsFields.turnTokenGoal.volatile(),
+  linkCovers: ChatSettingsFields.linkCovers.volatile(),
   linkOpening: ChatSettingsFields.linkOpening.volatile(),
   deleteEffect: ChatSettingsFields.deleteEffect.volatile(),
   deleteEffectSound: ChatSettingsFields.deleteEffectSound.volatile(),

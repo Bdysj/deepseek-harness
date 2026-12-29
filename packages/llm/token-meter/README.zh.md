@@ -72,6 +72,8 @@ token-meter 通过必需的 `ctx.sessionProjections` 服务注册三个客户端
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
+上下文用量只在 `compaction/start` 与匹配的 `compaction/end` 之间报告 `compacting`。新的 `session/end-seed` 会清除中断的压缩状态。上下文压力检查点升级到版本 7，旧检查点按会话事件重建。
+
 <details>
 <summary>实现细节——点击展开</summary>
 
@@ -103,7 +105,7 @@ token-meter 通过必需的 `ctx.sessionProjections` 服务注册三个客户端
 
 ### 投影语义
 
-`contextBreakdown` 只保留存活的 `system/message` 节点及其启发式价格、一个 surface 运行总量，以及至多一个已武装的影子价 claim；替换减去紧邻的 claim（其 `shadowedSeqs` 同时列出被移除的系统提示词），或减去被改写的那个系统提示词的保留价格。其状态取决于存活系统提示词的数量，而非消息数。`contextPressure` 是另一个标量影子价消费方：没有相邻 claim 的替换贡献零增量。用量 fold 保留一个最后样本槽，因为合法日志不会在更晚步骤报告用量后再次报告更早步骤的用量。
+`contextBreakdown` 保留存活的系统消息、技能目录和环境提醒的序号与估价、最近一次请求的工具名称及估价、最近一次模型用量、可见总量和至多一条相邻替换的计量记录。替换时根据 `shadowedSeqs` 移除被覆盖的条目。工具名以 `mcp__` 开头的归入 MCP，其余归入系统工具。技能与环境提醒属于消息总量，分类展示时须先扣除。`contextPressure` 对没有相邻计量记录的替换按零增量处理。
 
 `./estimate` 导出无服务状态的文字与内容估算函数，供工具结果保留复用。图片的实际请求成本由模型适配器的 `imageRequestPricing` 提供。
 

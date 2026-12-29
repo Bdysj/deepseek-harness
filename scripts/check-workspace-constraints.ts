@@ -251,6 +251,7 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@deepseek-ai/dsh-session-persistence-sqlite': ['lib/worker.cjs', 'resources/sql/**/*.sql'],
   // The Web Host mounts the default-off settings owner independently of the
   // delegation-tool instances.
+  '@deepseek-ai/dsh-compaction-basic': ['lib/settings.js'],
   '@deepseek-ai/dsh-tool-subagent': ['lib/model-selection-settings.js'],
   // A provider row is a separate Loader entry of the adapter package.
   '@deepseek-ai/dsh-llm-pi-ai': ['lib/provider-row.js'],

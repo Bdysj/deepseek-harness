@@ -189,6 +189,8 @@ async function scopedBench(register?: (inputTriggers: InputTriggerService) => vo
       file: new File([Uint8Array.of(1)], `${id}.png`, { type: 'image/png' }),
       previewUrl: `blob:${id}`,
     })),
+    useCompactPreferences: bindSnapshotSelector(createSnapshotStore(undefined)),
+    useHistoryReview: bindSnapshotSelector(createSnapshotStore(undefined)),
     useBusyEnter: bindSnapshotSelector(createSnapshotStore<'queue' | 'steer'>('queue')),
     toggleCommandMenu: (selection) => {
       const snapshot = shell.snapshot
