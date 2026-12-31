@@ -27,7 +27,8 @@ export class SystemInputControl {
     if (agent.session.header.origin === 'subagent') {
       throw new NativeError('SYSTEM_INPUT_UNAVAILABLE', 'Delegated tasks cannot control the system keyboard or mouse. Use a window-directed action or report the required system input to the main task.')
     }
-    if (!this.requireApproval || this.decisions.get(agent) === true) return { useSystemInput: true }
+    const automatic = this.ctx.get('cuaInputPreference')?.automatic?.get() === true && !this.decisions.has(agent)
+    if (!this.requireApproval || automatic || this.decisions.get(agent) === true) return { useSystemInput: true }
     return { useSystemInput: true, prepare: signal => this.approve(agent, signal) }
   }
 

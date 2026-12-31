@@ -129,7 +129,7 @@ export function CustomServersSection(props: CustomServersSectionProps): ReactNod
   }
   return (
     <section className={css.section} data-custom-servers>
-      <h3 className={css.heading}>{t('custom.title')}</h3>
+
       {notices}
       {state.status === 'ready' && state.servers.length === 0 ? <p className={css.empty}>{t('custom.empty')}</p> : null}
       <ul className={css.list}>
@@ -165,7 +165,9 @@ function ServerRow({ server, t, account, setView, switchServer }: {
   const toggle = useCallback((next: boolean): void => { switchServer(server, next) }, [server, switchServer])
   return (
     <li className={css.server} data-custom-server={server.name}>
-      <span className={css.icon} aria-hidden="true"><PluginArtworkDefault size={36} /></span>
+      <span className={css.icon} aria-hidden="true">{typeof raw?.icon === 'string' && raw.icon.trim()
+        ? <span style={{ fontSize: 22 }}>{Array.from(raw.icon.trim()).slice(0, 4).join('')}</span>
+        : <PluginArtworkDefault size={36} />}</span>
       <div className={css.main}>
         <span className={css.name}>{server.name}</span>
         <span className={css.summary}>{summary(server, t)}</span>

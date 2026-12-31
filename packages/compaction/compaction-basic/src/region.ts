@@ -501,6 +501,7 @@ function commitCompactionBody(
       : { sourceCommandId: startEvent.data.sourceCommandId },
     summary,
     ...callRecord,
+    ...summarized.reasoningEffort === undefined ? {} : { reasoningEffort: summarized.reasoningEffort },
     shadowedRange: { start, end },
     shadowedSeqs: [...shadowedSeqs],
     shadowedTokenCount,

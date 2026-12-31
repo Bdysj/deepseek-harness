@@ -1,6 +1,6 @@
-/** Effects Settings page: the Session deletion effect, its sound, a preview, and the token level thresholds. */
+/** Effects Settings page: the Session deletion effect, its sound, its switch, and the token level thresholds. */
 import { useCallback, useId, useState } from 'react'
-import { Button, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   DEFAULT_DELETE_EFFECT, DEFAULT_DELETE_EFFECT_SOUND, DELETE_EFFECTS, type DeleteEffect,
@@ -9,14 +9,14 @@ import { TokenGoalRow, type TokenGoalRowInjected } from './TokenGoalRow.tsx'
 import rowCss from './PreferenceRow.module.css'
 import css from './EffectsSection.module.css'
 
-/** Settings binding, token writes, effect writes, and the preview player. */
+/** Settings binding, token writes, effect writes, and the animation switch. */
 export interface EffectsSectionInjected extends TokenGoalRowInjected {
   /** Save the deletion effect; resolves false when the write is refused. */
   setDeleteEffect: (effect: DeleteEffect) => Promise<boolean>
   /** Save whether the deletion effect plays sound; resolves false when the write is refused. */
   setDeleteEffectSound: (enabled: boolean) => Promise<boolean>
-  /** Play an effect over the window with sample content; deletes nothing. */
-  previewDeleteEffect: (effect: DeleteEffect, sound: boolean) => void
+  /** Enable or disable animation and sound together. */
+  setDeleteEffectEnabled: (enabled: boolean) => Promise<boolean>
 }
 
 type Write = 'idle' | 'pending' | 'failed'
@@ -27,7 +27,7 @@ type Write = 'idle' | 'pending' | 'failed'
  */
 export function EffectsSection(props:
   PropsRuntime<'settings.section'> & PropsLocale<'chat'> & InjectFace<EffectsSectionInjected>) {
-  const { useSettings, setDeleteEffect, setDeleteEffectSound, previewDeleteEffect, t } = props
+  const { useSettings, setDeleteEffect, setDeleteEffectSound, setDeleteEffectEnabled, t } = props
   const { value, status, writable } = useSettings(snapshot => snapshot)
   const [write, setWrite] = useState<Write>('idle')
   const headingId = useId()
@@ -43,7 +43,8 @@ export function EffectsSection(props:
       .then(setWrite)
   }, [])
   const changeSound = useCallback((next: boolean): void => { save(() => setDeleteEffectSound(next)) }, [save, setDeleteEffectSound])
-  const preview = useCallback((): void => { previewDeleteEffect(effect, sound) }, [previewDeleteEffect, effect, sound])
+  const enabled = value?.deleteEffectEnabled ?? true
+  const toggle = useCallback((next: boolean) => { save(() => setDeleteEffectEnabled(next)) }, [save, setDeleteEffectEnabled])
 
   return (
     <div className={css.section}>
@@ -51,50 +52,46 @@ export function EffectsSection(props:
       <section className={css.group} aria-labelledby={`${headingId}-delete`}>
         <h3 id={`${headingId}-delete`} className={css.groupTitle}>{t('settings.effects.deleteGroup')}</h3>
         <div className={css.card}>
-          <div className={css.choiceRow}>
+          <div className={rowCss.row}>
             <div className={rowCss.rowText}>
               <div id={effectTitleId} className={rowCss.title}>{t('settings.effects.effect.title')}</div>
               <div className={rowCss.desc}>{t('settings.effects.effect.description')}</div>
               {write === 'failed' && <div role="alert" className={rowCss.desc}>{t('settings.effects.failed')}</div>}
             </div>
-            <div className={css.choices} role="radiogroup" aria-labelledby={effectTitleId}>
-              {DELETE_EFFECTS.map(id => (
-                <button
-                  key={id}
-                  type="button"
-                  role="radio"
-                  aria-checked={id === effect}
-                  className={css.choice}
-                  disabled={disabled}
-                  onClick={() => { if (id !== effect) save(() => setDeleteEffect(id)) }}
-                >
-                  <span className={css.choiceName}>{t(`settings.effects.${id}.name`)}</span>
-                  <span className={css.choiceDesc}>{t(`settings.effects.${id}.description`)}</span>
-                </button>
-              ))}
-            </div>
+            <Switch checked={enabled} disabled={disabled} onChange={toggle} label={t('settings.effects.effect.title')} />
           </div>
-          <div className={rowCss.row}>
-            <div className={rowCss.rowText}>
-              <div className={rowCss.title}>{t('settings.effects.sound.title')}</div>
-              <div className={rowCss.desc}>{t('settings.effects.sound.description')}</div>
+          {enabled && <>
+            <div className={css.choiceRow}>
+              <div className={css.choices} role="radiogroup" aria-labelledby={effectTitleId}>
+                {DELETE_EFFECTS.map(id => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={id === effect}
+                    className={css.choice}
+                    disabled={disabled}
+                    onClick={() => { if (id !== effect) save(() => setDeleteEffect(id)) }}
+                  >
+                    <span className={css.choiceName}>{t(`settings.effects.${id}.name`)}</span>
+                    <span className={css.choiceDesc}>{t(`settings.effects.${id}.description`)}</span>
+                  </button>
+                ))}
+              </div>
             </div>
-            <Switch
-              label={t('settings.effects.sound.title')}
-              checked={sound}
-              disabled={disabled}
-              onChange={changeSound}
-            />
-          </div>
-          <div className={`${rowCss.row} ${css.lastRow}`}>
-            <div className={rowCss.rowText}>
-              <div className={rowCss.title}>{t('settings.effects.preview.title')}</div>
-              <div className={rowCss.desc}>{t('settings.effects.preview.description')}</div>
+            <div className={rowCss.row}>
+              <div className={rowCss.rowText}>
+                <div className={rowCss.title}>{t('settings.effects.sound.title')}</div>
+                <div className={rowCss.desc}>{t('settings.effects.sound.description')}</div>
+              </div>
+              <Switch
+                label={t('settings.effects.sound.title')}
+                checked={sound}
+                disabled={disabled}
+                onChange={changeSound}
+              />
             </div>
-            <Button variant="outline" onClick={preview}>
-              {t('settings.effects.preview.action')}
-            </Button>
-          </div>
+          </>}
         </div>
       </section>
       <section className={css.group} aria-labelledby={`${headingId}-token`}>

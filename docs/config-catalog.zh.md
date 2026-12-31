@@ -1121,6 +1121,8 @@ export interface Config {
   enabled: Volatile<boolean>
   /** Hide and reject explicit requests for the system mouse or keyboard. */
   blockSystemInput: Volatile<boolean>
+  /** Allow unattended desktop operations after explicit opt-in. */
+  autoAllow?: Volatile<boolean>
   /** Stop the window previews that other plugins display for CUA operations. */
   blockPreview: Volatile<boolean>
   /** Switch the border and pointer animations that other plugins display for CUA operations to static reduced motion. */

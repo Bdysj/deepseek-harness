@@ -36,6 +36,8 @@ export interface Config {
   deleteEffect: Volatile<DeleteEffect>
   /** Whether the deletion effect plays its sound. */
   deleteEffectSound: Volatile<boolean>
+  /** Play deletion animations. */
+  deleteEffectEnabled: Volatile<boolean>
 }
 
 /** Live preferences projected to the browser. */
@@ -49,6 +51,7 @@ export const Config = z.object({
   linkCovers: ChatSettingsFields.linkCovers.volatile(),
   linkOpening: ChatSettingsFields.linkOpening.volatile(),
   deleteEffect: ChatSettingsFields.deleteEffect.volatile(),
+  deleteEffectEnabled: ChatSettingsFields.deleteEffectEnabled.volatile(),
   deleteEffectSound: ChatSettingsFields.deleteEffectSound.volatile(),
 })
 

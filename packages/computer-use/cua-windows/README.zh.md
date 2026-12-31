@@ -29,6 +29,8 @@ Windows x64 的 Desktop 和 npm 安装包在 `native/bin/win-x64` 下自带 help
 
 `buildTimeoutMs` 默认 300000，`connectTimeoutMs` 默认 600000，`pollIntervalMs` 默认 25。辅助功能树默认最多读取 2000 个节点、深度 25。一次读取可传入 `maxElements` 和 `maxDepth`。组合包仅在原生 Windows 上加载此提供方。显式在 WSL 中配置提供方时，`windowsPowerShellPath` 默认是 `powershell.exe`。目前 WSL 缓存只复制 exe，多文件发布目录不能直接从该缓存启动。
 
+辅助程序操作前同时检查 Windows 会话锁定标志和输入桌面。锁屏过渡期间，系统仍可能返回默认桌面。
+
 <a id="interface-semantics"></a>
 ## 接口语义
 
@@ -59,7 +61,7 @@ Windows x64 的 Desktop 和 npm 安装包在 `native/bin/win-x64` 下自带 help
 - 通过 `getActionSchema(action)` 查询动作的参数 JSON Schema。
 - `window.getScreenshot()` 截取明确指定的窗口，不读取或替换辅助功能树。辅助功能读取失败时，截图仍可能可用。
 - `app.launch()` 请求启动应用的新实例，等待所选应用的 HWND 集合变化或启动等待时限到达。单例程序可能仅激活已有实例，启动的实例也可能归属于另一个应用 ID。
-- `app.activate()` 显式请求前台激活。`app.show()` 恢复默认窗口而不请求激活；`window.show()` 恢复指定窗口。没有默认窗口时返回 `WINDOW_NOT_FOUND`，无法唯一确定默认窗口时返回 `AMBIGUOUS_WINDOW`。
+- `app.activate()` 显式请求前台激活。`app.show()` 恢复默认窗口而不请求激活；`window.show()` 恢复指定窗口。没有默认窗口时返回 `WINDOW_NOT_FOUND`，无法唯一确定默认窗口时返回 `AMBIGUOUS_WINDOW`。聊天工具在获得前台输入授权后，把选定的窗口 ID 传给 Windows 辅助程序，使其在多个窗口同时打开时也能激活刚才观察的窗口。
 
 <a id="permission-attributes"></a>
 ### 权限属性

@@ -149,6 +149,9 @@ Refuses(() => NativeRequest.Parse(WireJson.Parse("""{"id":"one","method":"getSta
 Refuses(() => NativeRequest.Parse(WireJson.Parse("""{"id":"one","method":"getState","params":{"appHandle":"app","maxElements":10001,"maxDepth":100}}""")), "INVALID_ARGUMENT");
 Refuses(() => NativeRequest.Parse(WireJson.Parse("""{"id":"one","method":"getState","params":{"appHandle":"app","maxElements":10000,"maxDepth":101}}""")), "INVALID_ARGUMENT");
 Refuses(() => NativeRequest.Parse(WireJson.Parse("""{"id":"one","method":"typeText","params":{"appHandle":"app","text":"hello","unowned":1}}""")), "INVALID_ARGUMENT");
+var activation = NativeRequest.Parse(WireJson.Parse("""{"id":"one","method":"activate","params":{"appHandle":"app","windowId":"12"}}"""));
+Check(activation.Params.GetProperty("windowId").GetString() == "12", "Explicit activation retains the observed window");
+Refuses(() => NativeRequest.Parse(WireJson.Parse("""{"id":"one","method":"activate","params":{"appHandle":"app","windowId":""}}""")), "INVALID_ARGUMENT");
 foreach (var query in new string?[] { "", null, " \t\n", "Editor" })
 {
     var search = NativeRequest.Parse(WireJson.Parse(System.Text.Json.JsonSerializer.Serialize(new

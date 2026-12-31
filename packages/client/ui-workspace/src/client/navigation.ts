@@ -114,7 +114,7 @@ export interface UiWorkspace {
    * @param read - current effect and sound choice.
    * @returns the disposer that withdraws this supplier.
    */
-  provideDeleteEffect(read: () => SessionDeleteEffectPreference): () => void
+  provideDeleteEffect(read: () => SessionDeleteEffectPreference | undefined): () => void
   /**
    * Read the current deletion effect choice.
    * @returns the choice of the latest supplier, or undefined when none is registered.
@@ -222,7 +222,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   private mainReference: SessionReference | undefined
   private readonly recentViews: RecentSessionViews
   private restorationNavigation: AbortSignal | undefined
-  private deleteEffectSuppliers: readonly (() => SessionDeleteEffectPreference)[] = []
+  private deleteEffectSuppliers: readonly (() => SessionDeleteEffectPreference | undefined)[] = []
 
   /**
    * @param ctx - Client root Context.
@@ -259,7 +259,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     }, 'ui-workspace: Workspace navigation policy')
   }
 
-  provideDeleteEffect(read: () => SessionDeleteEffectPreference): () => void {
+  provideDeleteEffect(read: () => SessionDeleteEffectPreference | undefined): () => void {
     this.deleteEffectSuppliers = [...this.deleteEffectSuppliers, read]
     return () => { this.deleteEffectSuppliers = this.deleteEffectSuppliers.filter(entry => entry !== read) }
   }

@@ -224,7 +224,8 @@ export class ApplicationAccess {
   async confirmFirstUse(agent: Agent, signal: AbortSignal): Promise<boolean> {
     signal.throwIfAborted()
     this.lifetime.signal.throwIfAborted()
-    if (agent.session.header.origin === 'subagent' || this.firstUseDismissed()) return false
+    if (agent.session.header.origin === 'subagent' || this.firstUseDismissed()
+      || this.ctx.get('cuaInputPreference')?.automatic?.get()) return false
     const questions = this.ctx.get('userQuestions')
     if (questions === undefined || this.ctx.get('cuaInputPreference') === undefined) return false
     const completed = await this.options.store.withState(AbortSignal.any([signal, this.lifetime.signal]), ({ state }) =>
@@ -348,6 +349,11 @@ export class ApplicationAccess {
         const saved = allowSavedGrants && app.always !== undefined
         const decision = app.sessions[sessionId]
         if (!saved && decision?.decision === 'deny') throw this.denied(identity)
+        if (!saved && decision?.decision !== 'allow' && agent.session.header.origin !== 'subagent'
+          && this.ctx.get('cuaInputPreference')?.automatic?.get()) {
+          requireOpenClient()
+          return { authorized: await grantSession(transaction, app, false) }
+        }
         if (!saved && decision?.decision !== 'allow') {
           return {
             revision: decision?.revision,

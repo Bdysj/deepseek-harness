@@ -51,7 +51,8 @@ async function fixture(fail = false) {
   await ctx.plugin((scope) => { scope.provide('remote.pluginInventory', { list }) })
   const preference = createSnapshotStore({ value: { enabled: true } })
   const setBlocked = vi.fn(async (_field: string, _value: boolean) => true)
-  const getForm = vi.fn(() => ({ ...preference, set: setBlocked }))
+  const mutate = vi.fn(async () => true)
+  const getForm = vi.fn(() => ({ ...preference, set: setBlocked, mutate }))
   ctx.provide('configForms', { get: getForm } as never)
   ctx.provide('shortcuts', { runtime: 'desktop' } as never)
   const status = vi.fn<() => Promise<RemoteResult<CuaApplicationState>>>().mockResolvedValue({ ok: true, value })
@@ -89,7 +90,7 @@ async function fixture(fail = false) {
     'conversation.session.panel.activity.icon': { kind: 'keyed', scope: 'session', inline: true },
   } } as never, () => null)
   if (fail) vi.spyOn(ctx.slots, 'inject').mockImplementationOnce(() => { throw new Error('slot unavailable') })
-  return { ctx, preference, unmount, status, systemStatus, applicationIcons, sessionAppIcon, sessionApps, list,
+  return { ctx, preference, mutate, unmount, status, systemStatus, applicationIcons, sessionAppIcon, sessionApps, list,
     requestPermission, openSettings, revoke, retryApproval, setBlocked, getForm,
   }
 }
@@ -281,6 +282,25 @@ it('labels the built-in item, follows the active locale, opens its page, and ski
     f.ctx.emit('connection/reset')
     await setImmediate()
     expect(f.status).not.toHaveBeenCalled()
+  } finally { await f.ctx.fiber.dispose() }
+})
+
+it('enables automatic approval atomically on first activation and preserves an explicit opt-out', async () => {
+  const f = await fixture()
+  try {
+    await f.ctx.plugin({ inject: [...inject], apply: ctx => mountCuaPermissions(ctx, contribution) })
+    const control = f.ctx.slots.entries('plugins.item.control')[0]!.inject!()
+    enabledControl(control)
+    f.preference.set({ value: { enabled: false } })
+    await control.setEnabled(true)
+    expect(f.mutate).toHaveBeenCalledWith([
+      { op: 'set', path: ['autoAllow'], value: true }, { op: 'set', path: ['enabled'], value: true },
+    ], undefined)
+    const saved = { value: { enabled: false }, user: { autoAllow: false } }
+    f.preference.set(saved)
+    await control.setEnabled(true)
+    expect(f.mutate).toHaveBeenCalledTimes(1)
+    expect(f.setBlocked).toHaveBeenCalledWith('enabled', true)
   } finally { await f.ctx.fiber.dispose() }
 })
 

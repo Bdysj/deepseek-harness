@@ -47,6 +47,17 @@ function fixture() {
   }
 }
 
+it('offers persistent approval independently of the system input block', async () => {
+  const f = fixture()
+  const write = vi.fn(async (_allowed: boolean) => true)
+  render(<PermissionPanel {...f.props} setAutoAllow={write} />)
+  const control = screen.getByRole('switch', { name: en.automaticTitle })
+  expect(control.getAttribute('aria-checked')).toBe('false')
+  fireEvent.click(control)
+  await waitFor(() => { expect(write).toHaveBeenCalledExactlyOnceWith(true) })
+  expect(f.props.setSystemInputBlocked).not.toHaveBeenCalled()
+})
+
 it('shows whether requests are allowed and saves the inverse block policy when toggled', async () => {
   const f = fixture()
   render(<PermissionPanel {...f.props} />)
@@ -549,7 +560,7 @@ it('retains a known query failure throughout management and refresh', () => {
   expect(f.state.getSnapshot().changing).toBe(true)
 })
 
-it.each([en, zh])('shows the intro caution above the PTC recommendation and outside the system permissions section', (dictionary) => {
+it.each([en, zh])('shows the intro caution above the desktop hint and outside the system permissions section', (dictionary) => {
   const f = fixture()
   f.publish({ ...observe(value) })
   render(<PermissionPanel {...f.props} t={makeTranslate(dictionary)} />)
@@ -558,13 +569,13 @@ it.each([en, zh])('shows the intro caution above the PTC recommendation and outs
   expect(caution.tagName).toBe('STRONG')
   const introParagraph = caution.closest('p')!
   expect(introParagraph.textContent).toBe(dictionary.intro.replace('{caution}', dictionary.introCaution))
-  const ptc = screen.getByText(dictionary.ptcRecommendation)
+  const hint = screen.getByText(dictionary.desktopHint)
   const heading = screen.getByRole('heading', { name: dictionary.title })
   const requirements = screen.getByRole('region', { name: dictionary.title })
   expect(within(requirements).queryByText(dictionary.introCaution)).toBeNull()
-  expect(within(requirements).queryByText(dictionary.ptcRecommendation)).toBeNull()
-  expect(introParagraph.compareDocumentPosition(ptc) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(ptc.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(within(requirements).queryByText(dictionary.desktopHint)).toBeNull()
+  expect(introParagraph.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(hint.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 it('lets a Windows user allow system input requests without macOS permission controls', async () => {
@@ -621,10 +632,10 @@ it.each([true, false, null] as const)('omits system permissions on Windows and p
   const intro = screen.getByText(en.introCaution)
   const instructions = screen.getByText(en.windowsInstructions)
   const privileges = screen.getByText(en.standardPrivileges)
-  const ptc = screen.getByText(en.ptcRecommendation)
+  const hint = screen.getByText(en.desktopHint)
   expect(intro.compareDocumentPosition(instructions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(instructions.compareDocumentPosition(privileges) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(privileges.compareDocumentPosition(ptc) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(privileges.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   if (sessionLocked === true) {
     const note = screen.getByText(en.windowsLockedTitle).closest('[role="note"]')!
     expect(within(note as HTMLElement).getByText(en.windowsLockedBody)).toBeTruthy()

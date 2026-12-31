@@ -4,6 +4,12 @@ English | [中文](README.zh.md)
 
 **DeepShit Harness** is an unofficial visual fork of DeepSeek Harness. The [fork releases](https://github.com/Bdysj/deepseek-harness/releases) are not published or endorsed by DeepSeek AI. The `@deepseek-ai` commands below refer to upstream packages.
 
+**[Desktop 0.3.52](https://github.com/Bdysj/deepseek-harness/releases/tag/desktop-v0.3.52)** · [Windows x64](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.52/Deepshit-Harness-win-x64.exe) · [macOS Apple Silicon](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.52/Deepshit-Harness-mac-arm64.dmg)
+
+- Context summaries reuse the last successful reply’s reasoning effort when the same model and provider still support it. This helps providers reuse cached input. Cache hits depend on the provider.
+- On OpenAI Responses routes with an explicit API key, sibling agents that inherited the same session can share identical concurrent summary requests. Each agent keeps its own history and can cancel independently.
+- Windows Computer Use can interact with supported desktop apps. Foreground actions may take control of your mouse and keyboard.
+
 Download the Windows x64 EXE or Apple Silicon DMG from the fork’s [versioned releases](https://github.com/Bdysj/deepseek-harness/releases). Installed desktop builds check the fork for a newer version. Choose Update in the lower-left corner to download it with a progress ring; after you restart, the new version replaces the old one and the downloaded installer is deleted.
 
 Upstream DeepSeek Harness (`dsh`) is an open-source agent harness developed by [DeepSeek AI](https://deepseek.com).

@@ -10,7 +10,7 @@ import { CompactionEngine, ManualCompactionError } from '@deepseek-ai/dsh-compac
 import type { CompactionResult, CompactionTrigger } from '@deepseek-ai/dsh-compaction'
 import type { EpochHeader, Session, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
-import { CONTEXT_WINDOW_EXCEEDED_CODE, LlmError } from '@deepseek-ai/dsh-llm'
+import { CONTEXT_WINDOW_EXCEEDED_CODE, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { LlmCallConfig } from '@deepseek-ai/dsh-llm'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type { Agent, ModelSelection, PreStepDecision } from '@deepseek-ai/dsh-agent'
@@ -50,10 +50,15 @@ export type {
 } from './types.ts'
 
 /** Detach a route that names both provider and model; any other value is no route. */
-function completeRoute(route: { provider?: string; model?: string } | undefined): SummaryRoute | undefined {
+function completeRoute(
+  route: { provider?: string; model?: string; reasoningEffort?: string | undefined } | undefined,
+): SummaryRoute | undefined {
   if (route?.provider === undefined || route.provider.length === 0
     || route.model === undefined || route.model.length === 0) return undefined
-  return { provider: route.provider, model: route.model }
+  return {
+    provider: route.provider, model: route.model,
+    ...route.reasoningEffort === undefined ? {} : { reasoningEffort: ReasoningEffortId(route.reasoningEffort) },
+  }
 }
 
 /**
@@ -93,14 +98,14 @@ function reservedCompletionTokens(header: EpochHeader, defaultMaxTokens: number 
  * override. The route that last answered already accepted this history; the
  * latest header may name a route whose only request overflowed.
  * @param agent - supplies the latest header and the live fallback options.
- * @param answered - route recorded on the latest assistant message; `null` before the first one.
+ * @param state - requested route and last successfully answered route.
  * @returns the first complete route among `answered`, the latest header, and the agent options.
  */
 function conversationTarget(
   agent: Agent,
-  answered: AnsweredRoute,
+  state: AnsweredRoute,
 ): SummaryRoute | undefined {
-  return completeRoute(answered ?? undefined) ?? routedTarget(agent.session) ?? completeRoute(agent.options)
+  return completeRoute(state.answered ?? undefined) ?? routedTarget(agent.session) ?? completeRoute(agent.options)
 }
 
 const thresholdRatioSchema = z.number()

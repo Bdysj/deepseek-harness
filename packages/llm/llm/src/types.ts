@@ -592,6 +592,8 @@ export interface GenerateOptions<Purpose extends string = LlmRequestPurpose> {
    * to separate cursors; adapters may map it to model-hidden transport metadata.
    */
   sessionId?: Branded<'SessionId'>
+  /** Direct parent authorizing equivalent, stateless sibling requests to share an in-flight calculation. */
+  sharedRequestParent?: Branded<'SessionId'>
   /**
    * Provider-neutral classification for an auxiliary model call. Adapters may
    * map the purpose to model-hidden transport metadata. Ordinary conversation

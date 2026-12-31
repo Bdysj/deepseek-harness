@@ -86,6 +86,7 @@ export async function mountCuaPermissions(ctx: Context, contribution: TypertRemo
       ...face,
       hooks: { ...face.hooks, cuaInputPreference: inputForm },
       desktopApp: ctx.shortcuts.runtime === 'desktop',
+      setAutoAllow: (allowed: boolean) => inputForm.set('autoAllow', allowed),
       setSystemInputBlocked: async (blocked: boolean) => {
         const saved = await inputForm.set('blockSystemInput', blocked)
         face.refresh()
@@ -100,7 +101,17 @@ export async function mountCuaPermissions(ctx: Context, contribution: TypertRemo
       ...settings,
       setEnabled: async (enabled: boolean) => {
         controller.setChanging(true)
-        try { return await inputForm.set('enabled', enabled) }
+        try {
+          const current = inputForm.getSnapshot()
+          const configured = [current.user, current.base].some(layer => layer && typeof layer === 'object' && 'autoAllow' in layer)
+          if (enabled && current.value?.enabled === false && !configured) {
+            return await inputForm.mutate([
+              { op: 'set', path: ['autoAllow'], value: true },
+              { op: 'set', path: ['enabled'], value: true },
+            ], current.revision)
+          }
+          return await inputForm.set('enabled', enabled)
+        }
         finally { controller.setChanging(false, inputForm.getSnapshot().value?.enabled === true) }
       },
       openDetails,

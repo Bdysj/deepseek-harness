@@ -179,7 +179,7 @@ async function bench(
 }
 
 describe('More menu registrations', () => {
-  it('shows plugin discovery only while the Plugins page navigation is present', async () => {
+  it('omits sidebar discovery even when plugin navigation mounts', async () => {
     const b = await bench('en', { navigation: false })
     const sidebar = () => within(b.view.getByRole('menu', { name: 'sidebar.panellist.actions' }))
     expect(sidebar().queryByRole('menuitem', { name: 'Browse other plugins' })).toBeNull()
@@ -193,8 +193,8 @@ describe('More menu registrations', () => {
       apply(ctx: Context) { ctx.provide('pluginNavigation', { openList: b.openList } as never) },
     })
     await act(async () => { await Promise.resolve() })
-    fireEvent.click(sidebar().getByRole('menuitem', { name: 'Browse other plugins' }))
-    expect(b.openList).toHaveBeenCalledExactlyOnceWith()
+    expect(sidebar().queryByRole('menuitem', { name: 'Browse other plugins' })).toBeNull()
+    expect(b.openList).not.toHaveBeenCalled()
 
     await navigation.dispose()
     await act(async () => { await Promise.resolve() })
@@ -206,10 +206,10 @@ describe('More menu registrations', () => {
     for (const seat of SEATS) {
       expect(b.runtime.slots.entries(seat).map(entry => entry.options.id)).toEqual(['entry-customization'])
       expect(within(b.view.getByRole('menu', { name: seat })).getAllByRole('menuitem').map(row => row.textContent))
-        .toEqual(['Browse other plugins', 'Create your plugin'])
+        .toEqual(seat === 'sidebar.panellist.actions' ? ['Create your plugin'] : ['Browse other plugins', 'Create your plugin'])
     }
-    const sidebar = within(b.view.getByRole('menu', { name: 'sidebar.panellist.actions' }))
-    fireEvent.click(sidebar.getByRole('menuitem', { name: 'Browse other plugins' }))
+    const other = within(b.view.getByRole('menu', { name: 'sidebar.right.tab.guide.actions' }))
+    fireEvent.click(other.getByRole('menuitem', { name: 'Browse other plugins' }))
     expect(b.openList).toHaveBeenCalledExactlyOnceWith()
     await b.plugin.dispose()
     for (const seat of SEATS) {
@@ -235,7 +235,6 @@ describe('More menu registrations', () => {
   })
 
   it.each([
-    ['sidebar.panellist.actions', 'sidebar'],
     ['conversation.session.header.views.actions', 'conversation'],
     ['sidebar.right.tab.guide.actions', 'rightbar'],
   ] as const)('reports both footer actions of %s as the %s region before acting', async (seat, region) => {

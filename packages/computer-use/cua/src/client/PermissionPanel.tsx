@@ -19,6 +19,7 @@ export type PermissionSetupProps = PermissionProps & { onDismiss: () => void; on
 /** Fields of the ui-cua profile entry that the permission page edits. */
 export interface CuaPreferences {
   enabled: boolean
+  autoAllow?: boolean
   blockSystemInput: boolean
   blockPreview: boolean
   blockAnimations: boolean
@@ -29,6 +30,7 @@ export type PermissionPanelProps = PermissionProps & InjectFace<{
   hooks: { cuaInputPreference: ConfigForm<CuaPreferences> }
   /** Whether this Client runs in the Desktop application, the only place live previews are cast. */
   desktopApp: boolean
+  setAutoAllow?: (allowed: boolean) => Promise<boolean>
   setSystemInputBlocked: (blocked: boolean) => Promise<boolean>
   setPreviewBlocked: (blocked: boolean) => Promise<boolean>
   setAnimationsBlocked: (blocked: boolean) => Promise<boolean>
@@ -102,7 +104,7 @@ function SystemInputSetting({ t, useCuaPermissions, useCuaInputPreference, setSy
   const failure = systemInput.error ?? error
   return <div>
     <div className={css.permission}>
-      <div><strong>{t('allowInputTitle')}</strong><p>{t('allowInputBody')}</p></div>
+      <div><strong>{t('allowInputTitle')}</strong><p>{t(form.value?.autoAllow ? 'autoInputBody' : 'allowInputBody')}</p></div>
       <Switch checked={systemInput.value?.blocked === false} label={t('allowInputTitle')}
         className={systemInput.value === null ? css.pendingHint : undefined}
         disabled={form.status !== 'ready' || !form.writable || !systemInput.value?.writable || changing || saving || systemInput.busy || systemInput.error !== null}
@@ -115,11 +117,26 @@ function SystemInputSetting({ t, useCuaPermissions, useCuaInputPreference, setSy
   </div>
 }
 
+function AutomaticSetting({ t, useCuaInputPreference, setAutoAllow }: PermissionPanelProps) {
+  const form = useCuaInputPreference(value => value)
+  const write = useCallback((value: boolean) => setAutoAllow?.(value) ?? Promise.resolve(false), [setAutoAllow])
+  const { saving, save, error } = usePreferenceWrite(write, t)
+  const toggle = useCallback((allowed: boolean) => { void save(allowed) }, [save])
+  return <div>
+    <div className={css.permission}>
+      <div><strong>{t('automaticTitle')}</strong><p>{t('automaticBody')}</p></div>
+      <Switch label={t('automaticTitle')} checked={form.value?.autoAllow === true}
+        disabled={!form.writable || form.status !== 'ready' || saving} onChange={toggle} />
+    </div>
+    {error && <span role="alert" className={css.error}>{error}</span>}
+  </div>
+}
+
 function PreferencesSection(props: PermissionPanelProps) {
   const state = props.useCuaPermissions(value => value)
   const showPreview = props.desktopApp && featureShown(state.previewAvailable)
   const showAnimations = featureShown(state.animationsAvailable)
-  if (!showPreview && !showAnimations && !systemInputShown(state)) return null
+  if (!showPreview && !showAnimations && !systemInputShown(state) && !props.setAutoAllow) return null
   return <section className={css.panel} aria-label={props.t('preferencesTitle')}>
     <h3>{props.t('preferencesTitle')}</h3>
     <div className={css.card}>
@@ -128,6 +145,7 @@ function PreferencesSection(props: PermissionPanelProps) {
       {showAnimations && <TogglePreference {...props} availability="animationsAvailable" field="blockAnimations"
         titleKey="showAnimationsTitle" bodyKey="showAnimationsBody" write={props.setAnimationsBlocked} />}
       <SystemInputSetting {...props} />
+      {props.setAutoAllow && <AutomaticSetting {...props} />}
     </div>
   </section>
 }
@@ -269,7 +287,7 @@ function WindowsGuidance({ system, error, busy, refresh, t }: Pick<PermissionPro
     <IntroParagraph t={t} />
     <p>{t('windowsInstructions')}</p>
     {error === null && system !== null && !system.elevated && <p>{t('standardPrivileges')}</p>}
-    <p>{t('ptcRecommendation')}</p>
+    <p>{t('desktopHint')}</p>
   </div>
 }
 
@@ -311,7 +329,7 @@ export function PermissionPanel(props: PermissionPanelProps) {
     {!windows && <>
       <div className={css.guidance} data-cua-guidance>
         <IntroParagraph t={t} />
-        <p>{t('ptcRecommendation')}</p>
+        <p>{t('desktopHint')}</p>
       </div>
       <section className={css.panel} aria-label={t('title')}>
         <h3>{t('title')}</h3>

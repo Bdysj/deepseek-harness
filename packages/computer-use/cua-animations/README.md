@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-cua-animations` marks the window that Computer Use operates with a click-through cobalt border and shows the target of pointer actions. A separate native process, the animator, draws both overlays. You can keep the indicators visible with reduced motion or disable the component to hide both. Computer Use continues to work without the plugin or a built animator.
+In the desktop app, Electron draws the monitor-edge gradient and this plugin skips the window animator. In standalone profiles, `dsh-cua-animations` marks the window that Computer Use operates with a click-through cobalt border and shows the target of pointer actions. A separate native process, the animator, draws both overlays. You can keep the indicators visible with reduced motion or disable the component to hide both. Computer Use continues to work without the plugin or a built animator.
 
 ## Table of Contents
 

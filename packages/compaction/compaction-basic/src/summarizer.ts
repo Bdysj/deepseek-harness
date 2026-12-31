@@ -19,7 +19,7 @@ interface SummaryConfig {
 }
 
 /** Exact provider/model pair that receives one summarization request. */
-export type SummaryRoute = Pick<GenerateOptions, 'provider' | 'model'>
+export type SummaryRoute = Pick<GenerateOptions, 'provider' | 'model' | 'reasoningEffort'>
 
 /** Tags wrapping the structured summary inside the landed checkpoint node. */
 const SUMMARY_OPEN_TAG = '<compacted-summary>'
@@ -70,6 +70,7 @@ export type SummaryResult = {
   summary: ContentBlock[]
   provider: string
   model: string
+  reasoningEffort?: GenerateOptions['reasoningEffort']
   maxTokens?: number
   /** Provider-reported usage for this summarization request. */
   usage?: TokenUsage
@@ -126,18 +127,24 @@ export async function summarizeWithLlm(
       content: [{ type: 'text', text: COMPACTION_INSTRUCTION }],
     }),
   ]
+  const effort = conversation?.provider === target.provider && conversation.model === target.model
+    ? conversation.reasoningEffort : undefined
+  const base = { provider: target.provider, model: target.model, maxTokens: config.maxTokens }
+  const call = effort === undefined ? undefined : await ctx.llm.prepareCall(base, signal, (controls, info) =>
+    info.reasoning?.efforts.some(item => item.id === effort) ? { ...controls, reasoningEffort: effort } : controls)
+  const { header } = agent.session
   const options: GenerateOptions = {
-    provider: target.provider,
-    model: target.model,
+    ...call?.config ?? base,
     messages,
     toolHistory: agent.session.toolHistory(),
     ...input.tools === undefined ? {} : { tools: [...input.tools] },
-    maxTokens: config.maxTokens,
     sessionId: agent.session.id,
+    ...header.origin === 'subagent' && header.isSeeded && header.parentSession !== undefined
+      ? { sharedRequestParent: header.parentSession } : {},
     purpose: 'compaction',
     ...signal === undefined ? {} : { signal },
   }
-  for await (const chunk of ctx.llm.stream(options)) assembler.push(chunk)
+  for await (const chunk of (call ?? ctx.llm).stream(options)) assembler.push(chunk)
   const error = finishError(assembler.finish)
   if (error !== undefined) throw error
 
@@ -152,6 +159,7 @@ export async function summarizeWithLlm(
     llmStreamCall: true,
     provider: options.provider,
     model: options.model,
+    ...options.reasoningEffort === undefined ? {} : { reasoningEffort: options.reasoningEffort },
     maxTokens: config.maxTokens,
     ...(assembler.usage === undefined ? {} : { usage: assembler.usage }),
   }

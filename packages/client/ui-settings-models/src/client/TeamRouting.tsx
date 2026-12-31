@@ -7,7 +7,14 @@ import type { ModelsKey } from './locales.ts'
 import styles from './ModelsSection.module.css'
 
 type Tier = { level: number; provider: string; model: string; reasoningEffort?: string }
-type Policy = { tierRouting: boolean; tierUpgrade: boolean; tierDowngrade: boolean; modelTiers: Tier[] }
+type Policy = {
+  maxDepth: number
+  maxActiveSubagents: number
+  tierRouting: boolean
+  tierUpgrade: boolean
+  tierDowngrade: boolean
+  modelTiers: Tier[]
+}
 
 interface Props {
   state: ModelsSettingsState
@@ -39,6 +46,8 @@ export function TeamRouting({ state, operations, t, refresh }: Props) {
   const policy = useMemo(() => {
     const current = namespace?.value as Partial<Policy> | undefined
     return draft?.policy ?? {
+      maxDepth: current?.maxDepth ?? 1,
+      maxActiveSubagents: current?.maxActiveSubagents ?? 8,
       tierRouting: current?.tierRouting ?? false,
       tierUpgrade: current?.tierUpgrade ?? true,
       tierDowngrade: current?.tierDowngrade ?? false,
@@ -47,12 +56,14 @@ export function TeamRouting({ state, operations, t, refresh }: Props) {
   }, [draft, namespace])
   const choices = new Map(state.tierCandidates?.map(candidate => [key(candidate), candidate]))
   const locked = saving || !state.writable || state.status !== 'ready'
-  const invalid = policy.tierRouting && (!policy.modelTiers.length || policy.modelTiers.some((tier) => {
-    const candidate = choices.get(key(tier))
-    if (!candidate) return true
-    if (!candidate.efforts.length) return tier.reasoningEffort !== undefined
-    return !candidate.efforts.some(e => e.id === tier.reasoningEffort)
-  }))
+  const invalid = !Number.isSafeInteger(policy.maxDepth) || policy.maxDepth < 0
+    || !Number.isSafeInteger(policy.maxActiveSubagents) || policy.maxActiveSubagents < 1
+    || policy.tierRouting && (!policy.modelTiers.length || policy.modelTiers.some((tier) => {
+      const candidate = choices.get(key(tier))
+      if (!candidate) return true
+      if (!candidate.efforts.length) return tier.reasoningEffort !== undefined
+      return !candidate.efforts.some(e => e.id === tier.reasoningEffort)
+    }))
   const change = useCallback((patch: Partial<Policy>) => {
     if (!namespace) return
     setSaved(false)
@@ -100,6 +111,15 @@ export function TeamRouting({ state, operations, t, refresh }: Props) {
     <section className={styles['rowCard']} aria-label={t('teamRouting')}>
       {toggle('tierRouting', t('teamRouting'))}
       <p className={styles['advancedHint']}>{t('tierHint')}</p>
+      {(['maxDepth', 'maxActiveSubagents'] as const).map(field => (
+        <label key={field} className={styles['tierToggle']}>
+          <span className={styles['fieldLabel']}>{t(field)}</span>
+          <input type="number" className={styles['input']} style={{ maxWidth: 112 }} disabled={locked}
+            min={field === 'maxDepth' ? 0 : 1} step={1}
+            value={Number.isNaN(policy[field]) ? '' : policy[field]}
+            onChange={(event) => { change({ [field]: event.currentTarget.valueAsNumber }) }} />
+        </label>
+      ))}
       {policy.tierRouting && <>
         {[1, 2, 3, 4, 5].map((level) => {
           const tier = policy.modelTiers.find(item => item.level === level)

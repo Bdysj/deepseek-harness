@@ -269,6 +269,7 @@ export function ServerDetail({ initial, status, entry, taken, saving, t, account
     onSave(draft)
   }, [draft, onSave])
   const dismissRemoval = useCallback((): void => { setRemoving(false) }, [])
+  const editIcon = useCallback((icon: string): void => { set({ icon: Array.from(icon).slice(0, 4).join('') }) }, [set])
   const editName = useCallback((name: string): void => { set({ name }) }, [set])
   const editCommand = useCallback((command: string): void => { set({ command }) }, [set])
   const editCwd = useCallback((cwd: string): void => { set({ cwd }) }, [set])
@@ -293,6 +294,7 @@ export function ServerDetail({ initial, status, entry, taken, saving, t, account
       {account}
       <div className={css.form}>
         <Field label={t('form.name')} value={draft.name} disabled={!isNew} onChange={editName} />
+        <Field label={t('form.icon')} value={draft.icon ?? ''} onChange={editIcon} />
         <div className={css.field}>
           <span className={css.label}>{t('form.transport')}</span>
           <SegmentedControl<Transport> id="connectors-server-transport" className={css.segments} label={t('form.transport')}

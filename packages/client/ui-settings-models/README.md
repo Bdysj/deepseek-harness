@@ -31,7 +31,7 @@ In **Settings → Models → Automatic context compaction**, choose whether to c
 
 Input prediction starts enabled for profiles without saved preferences. Each prediction uses a separate billable call to the current chat provider and model, preferring low reasoning effort. You can match chat reasoning, specify a level or pin a model. An unsupported level skips prediction. Upgrades preserve saved opt-outs and model selections. An optional local preference learns writing style by workspace. Set input and output limits to control the history and response budgets. Advanced settings show turns included, acceptance by budget, aggregate usage and the last outcome, set retention and clear learned data. The latest result includes the model, reasoning level when configured, usage and output limit. A low reasoning level can leave more space for a short suggestion.
 
-The team model editor lists catalog models and their supported reasoning efforts. Save writes all five optional levels and both change permissions together against the loaded settings revision.
+The team model editor lists catalog models and their supported reasoning efforts. Save writes all five optional levels, both change permissions, maximum recursion depth (default 1) and parallel subagent limit (default 8) against the loaded settings revision. The two limits remain editable when dynamic routing is off.
 
 The section title and introduction form one group above the provider list. Expanded model fields separate adjacent field groups more than labels from their controls, and model-list actions follow the shared control-radius scale.
 

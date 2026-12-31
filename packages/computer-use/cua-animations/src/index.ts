@@ -72,6 +72,7 @@ export function apply(ctx: Context, config: Config): void {
     return animator.request(message)
   }
   ctx.effect(() => () => animator.dispose(), 'dsh-cua-animations.animator')
+  if (process.env.DSH_DESKTOP_CONTROL === '1') return
   ctx.on('cua/operation-prepare', ({ sessionId, windowId, input }) => {
     if (input === undefined) return
     switch (input.type) {

@@ -12,6 +12,7 @@ import { parsePluginOperationRecord, type PluginOperationRecord, type PluginOper
 export interface DesktopHostChild {
   readonly pid?: number | undefined
   readonly connected: boolean
+  once?(event: 'exit', listener: () => void): unknown
   send(message: Serializable, callback?: (error: Error | null) => void): boolean
   kill(signal?: NodeJS.Signals): boolean
 }

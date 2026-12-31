@@ -149,6 +149,8 @@ export interface ChatSettings {
   deleteEffect?: DeleteEffect
   /** Whether the deletion effect plays its sound. */
   deleteEffectSound?: boolean
+  /** Play the selected animation when deleting a session. */
+  deleteEffectEnabled?: boolean
 }
 
 /** Durable Chat schema; also the wire envelope the browser scope validates against. */
@@ -158,6 +160,7 @@ export const ChatSettingsFields = {
   linkCovers: z.union(['off', 'click', 'visible']).default('visible'),
   linkOpening: z.union(['sidebar', 'new-tab']).default(DEFAULT_LINK_OPENING),
   deleteEffect: z.union([...DELETE_EFFECTS]).default(DEFAULT_DELETE_EFFECT),
+  deleteEffectEnabled: z.boolean().default(true),
   deleteEffectSound: z.boolean().default(DEFAULT_DELETE_EFFECT_SOUND),
   performanceUsage: z.union([...PERFORMANCE_USAGE_MODES]).default(DEFAULT_PERFORMANCE_USAGE),
   tokenGoal: z.number().step(1).min(TOKEN_GOAL_MIN).max(TOKEN_GOAL_MAX).default(DEFAULT_TOKEN_GOAL),

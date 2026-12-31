@@ -37,6 +37,8 @@ export const inject = ['mcpManager']
 export interface Config extends Omit<McpManagedServerEntry, 'enabled'> {
   /** Server name and tool namespace, unique among the manager's servers. */
   serverName: string
+  /** Display-only server icon. */
+  icon?: string
 }
 
 /**
@@ -44,6 +46,7 @@ export interface Config extends Omit<McpManagedServerEntry, 'enabled'> {
  * registration is enabled while it exists, so an `enabled: false` copied from a `servers` entry would start the server.
  */
 const rowFields: Record<string, z> = {
+  icon: z.string(),
   serverName: z.string().required(),
   ...ServerEntrySchema.dict,
   enabled: z.never().description('Not accepted on a server row. Switch the server off with the row\'s "disabled" field.'),
@@ -59,6 +62,6 @@ export const Config = z.object(rowFields) as z<McpServerRegistration & Pick<Conf
  * @throws when the manager refuses the registration.
  */
 export function apply(ctx: Context, config: Config): void {
-  const { serverName, ...entry } = config
+  const { serverName, icon: _icon, ...entry } = config
   ctx.mcpManager.register(serverName, entry)
 }

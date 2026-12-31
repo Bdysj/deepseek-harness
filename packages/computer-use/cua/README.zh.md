@@ -29,6 +29,14 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+Windows 和 macOS 的桌面配置启用 `chatControl: {}`。当前对话模型使用统一工具 `deepshit_computer_use`。使用 `open_folder` 指定位置和名称可直接打开文件夹。仅当前台资源管理器或访达窗口路径匹配时才报告 `verified`。若无法确认前台状态，则返回 `opened` 或 `unverified`。`find` 返回有限数量的候选，`open_file` 打开支持的文档和图片，`open_url` 打开 HTTP(S) 地址。`open_url` 省略 `app` 时使用系统默认浏览器。地址栏匹配可以确认导航，仅发出请求不能保证页面加载成功。使用 `new_draft` 和 `text` 可在记事本新标签页或文本编辑的新文档中写入未保存的草稿，结果不包含其他文档的内容。
+
+操作现有窗口时，`observe` 返回快照和短控件编号。每次操作消耗一份快照，默认只返回变化的行。按像素操作时需显式请求截图。输入结果不确定时，先确认当前界面再决定是否重试。
+
+在界面中开启插件时，默认同时允许跨会话访问应用和已启用的系统输入。已有的自动允许偏好会保留，关闭自动允许不会撤销当前会话已有的授权。明确的拒绝仍然生效。后台操作可能改变焦点，前台操作可能使用真实键鼠。桌面端操作期间，每块屏幕的边缘显示淡橙色微光。关闭动画后仍保留顶部提示。按一次 Esc 可取消正在操作电脑的对话轮次。停止操作无法撤回已经发出的输入。
+
+设置 `chatControl: false` 可使用编程接口。对象中的 `repaintMs`（250）、`readbacks`（6）和 `maxChars`（1800）分别限制回读间隔、尝试次数和返回的控件树文本长度。文本替换校验移植自 [Freefall 的 Windows 实现](https://github.com/walidboulanouar/freefall/blob/548a00995765f6f5c8c3d8b6a3b9ddf98026ba88/clients/windows/src/background.rs)，遵循 [MIT 许可](assets/Freefall-LICENSE.txt)。
+
 挂载 [macOS 提供方](../cua-macos/README.zh.md)或 [Windows 提供方](../cua-windows/README.zh.md)以启用对应平台的原生操作。外部 PTC 宿主从 `@deepseek-ai/dsh-cua/bridge` 导入 `connectCua`，并提供当前 `tools.cua` 绑定。源码组合与原生组件准备由提供方负责。
 
 `cua_run_code` 为每个 agent（智能体）在独立的持久 Node 环境中按 scoped REPL 语句运行 TypeScript。程序开始前即可使用全局 `cua` 对象；`tools` 中只有 `cua`。其他普通工具在程序外直接调用。使用顶层 `await`，通过 `inspect(...values)` 展示选中的文字和截图；顶层 `return` 无效。工具接受与 `run_code` 相同的超时和沙箱控制参数。运行时重启会自动重建 `cua`，但其他变量和已选择的应用对象需要重新创建。
@@ -78,7 +86,7 @@ Computer Use 详情页的权限与偏好卡片使用共享设置卡片材质（`
 
 macOS 上在“系统权限”下方、Windows 上在平台说明下方展示独立的**偏好设置**分区，按顺序排列**显示实时预览**、**显示操作动画**和**允许请求使用系统鼠标和键盘**。已加载显示窗口预览的插件（如[应用投屏](../app-cast/README.zh.md)）时，**显示实时预览**默认开启，并将开关取反写入当前 profile 的 `ui-cua.blockPreview`（`cuaPreviewPreference.register()` / `previewAvailable()`）。预览依赖桌面端的帧转发，因此只有桌面端显示这项设置。已加载显示操作动画的插件（如[自动电脑操作动画](../cua-animations/README.zh.md)）时，**显示操作动画**默认开启，并将开关取反写入 `ui-cua.blockAnimations`（`cuaAnimationPreference.register()` / `animationsAvailable()`）。切换这两项显示偏好不会更新模型工具，也不影响系统输入授权和已取得的应用句柄。
 
-macOS 和 Windows 的**允许请求使用系统鼠标和键盘**开关都默认关闭。一级打扰的说明会告诉模型当前能否申请系统输入。关闭时，模型看到的接口说明和工具参数会隐藏 `useSystemInput`。显式传入该参数会在询问用户和发送输入前报错，之前获准使用系统输入的会话也受此限制。开关写入当前 profile 的 `ui-cua.blockSystemInput`。签名和辅助程序配置保存在原生提供方。原生提供方显式设置的 `blockSystemInput` 优先，开关会显示为只读。如需在面板中管理已有策略，将该字段移至 `ui-cua`。切换开关会更新模型工具，清除会话中的系统输入授权，之前取得的应用句柄也会失效。切换期间，权限页面仍可读取系统权限和应用授权。
+macOS 和 Windows 的**允许请求使用系统鼠标和键盘**开关都默认开启。一级打扰的说明会告诉模型当前能否申请系统输入。关闭时，模型看到的接口说明和工具参数会隐藏 `useSystemInput`。显式传入该参数会在询问用户和发送输入前报错，之前获准使用系统输入的会话也受此限制。开关写入当前 profile 的 `ui-cua.blockSystemInput`。签名和辅助程序配置保存在原生提供方。原生提供方显式设置的 `blockSystemInput` 优先，开关会显示为只读。如需在面板中管理已有策略，将该字段移至 `ui-cua`。切换开关会更新模型工具，清除会话中的系统输入授权，之前取得的应用句柄也会失效。切换期间，权限页面仍可读取系统权限和应用授权。
 
 启用后，页面顶部先以简短说明介绍后台自动化能力与谨慎使用提示，再另起一段给出 PTC 模式建议，提示可在**设置 → Agent 预设**中将其设为默认。macOS 在“系统权限”下提供辅助功能和屏幕录制授权操作；Windows 不展示系统权限分区，改为在顶部说明上方展示当前异常警告（辅助程序连接失败、桌面锁定或不可用、窗口截图不可用），并在顶部说明与 PTC 建议之间说明保持桌面解锁与普通用户权限限制。
 

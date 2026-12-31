@@ -52,9 +52,9 @@ export function targetOf(bundles: readonly BundleInfo[], name: string): Target |
   return usable(bundle) ? { kind: 'enable', bundle, connector } : undefined
 }
 
-/** Whether a card could offer a connector now: the profile does not hold it, or holds it usable and switched off. */
+/** Only suggest usable installed connectors that are switched off. */
 function offerable(target: Target | undefined): boolean {
-  return target?.kind === 'install' || (target?.kind === 'enable' && !target.bundle.enabled)
+  return target?.kind === 'enable' && !target.bundle.enabled
 }
 
 /**
@@ -94,9 +94,9 @@ export function registerOfficialPluginsSkill(ctx: Context): void {
     // The connectors follow the eligible plugins in English; one a card cannot enable is left out, as an ineligible plugin is.
     const connectors = OFFICIAL_CONNECTOR_CATALOG.flatMap(({ packageName: name, meta: { title, description } }) => {
       const target = targetOf(bundles, name)
-      if (target === undefined) return []
-      const installed = target.kind === 'enable'
-      return [{ name, title: title.en, description: description.en, enabled: installed && target.bundle.enabled, installed }]
+      if (target?.kind !== 'enable') return []
+      const installed = true
+      return [{ name, title: title.en, description: description.en, enabled: target.bundle.enabled, installed }]
     })
     const catalog = JSON.stringify([...bundles.filter(eligible).map(bundleCatalogEntry), ...connectors])
     signal?.throwIfAborted()

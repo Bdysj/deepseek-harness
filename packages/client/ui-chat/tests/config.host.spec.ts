@@ -16,12 +16,12 @@ describe('ui-chat Host settings', () => {
 
     expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({
       performanceUsage: 'detailed', linkOpening: 'sidebar', linkCovers: 'visible', collapseTiming: 'completion', foldedReplies: 'all',
-      deleteEffect: 'flush', deleteEffectSound: true, tokenGoal: 100_000_000, turnTokenGoal: 10_000_000,
+      deleteEffect: 'flush', deleteEffectEnabled: true, deleteEffectSound: true, tokenGoal: 100_000_000, turnTokenGoal: 10_000_000,
     })
     await configuration.update({ transcriptView: 'normal' })
     expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({
       transcriptView: 'normal', performanceUsage: 'detailed', linkOpening: 'sidebar', linkCovers: 'visible', collapseTiming: 'completion', foldedReplies: 'all',
-      deleteEffect: 'flush', deleteEffectSound: true, tokenGoal: 100_000_000, turnTokenGoal: 10_000_000,
+      deleteEffect: 'flush', deleteEffectEnabled: true, deleteEffectSound: true, tokenGoal: 100_000_000, turnTokenGoal: 10_000_000,
     })
     for (const mode of ['expanded', 'compact', 'standard', 'detailed', 'verbose']) {
       await configuration.update({ transcriptView: mode })

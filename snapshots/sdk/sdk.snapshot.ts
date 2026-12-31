@@ -518,10 +518,12 @@ async function fixtureFiles(scenario: CorpusScenario): Promise<string[]> {
 
 async function hydrateReplayFixtures(scenario: CorpusScenario, cwd: string): Promise<string[]> {
   const root = join(cwd, '.replay-fixtures')
+  // The token occurs inside JSON strings. A raw Windows path breaks the replay adapter's input.
+  const escapedCwd = JSON.stringify(cwd).slice(1, -1)
   await mkdir(root, { recursive: true })
   return Promise.all((await fixtureFiles(scenario)).map(async (source) => {
     const destination = join(root, basename(source))
-    await writeFile(destination, (await readFile(source, 'utf8')).replaceAll('{{cwd}}', cwd))
+    await writeFile(destination, (await readFile(source, 'utf8')).replaceAll('{{cwd}}', () => escapedCwd))
     return destination
   }))
 }
@@ -1564,6 +1566,8 @@ describe('TypeScript SDK snapshots over the jsonrpc runtime', () => {
         const initialMessages = initialRequest.messages as JsonObject[]
         const summaryMessages = summaryRequest.messages as JsonObject[]
         const continuationMessages = continuationRequest.messages as JsonObject[]
+        expect(summaryRequest.reasoningEffort).toBe(initialRequest.reasoningEffort)
+        expect(summary.data.reasoningEffort).toBe(summaryRequest.reasoningEffort)
         expect(summaryRequest.tools).toEqual(initialRequest.tools)
         expect(continuationRequest.tools).toEqual(initialRequest.tools)
         expect(continuationRequest.provider).toBe(initialRequest.provider)

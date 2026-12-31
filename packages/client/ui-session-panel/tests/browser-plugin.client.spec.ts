@@ -381,6 +381,22 @@ describe('ui-session-panel browser half', () => {
     for (const dispose of disposers) dispose()
   })
 
+  it('shows an app count for multiple ongoing computer-use apps only', () => {
+    const hub = new SessionPanelActivityHub()
+    const apps = activityFixture('computer-use-apps')
+    const unregister = hub.register(apps.activity)
+    const release = hub.hold(SID)
+    const island = islandSource(hub)
+    const stop = island.subscribe(vi.fn())
+    apps.publish(SID, 'running')
+    expect(island.getSnapshot().get(SID)?.[0]?.count).toBeUndefined()
+    apps.publish(SID, 'running', 'running')
+    expect(island.getSnapshot().get(SID)?.[0]?.count).toBe(2)
+    stop()
+    release()
+    unregister()
+  })
+
   it('derives standalone island snapshots with or without a section roster and shares one upstream subscription across listeners', () => {
     const hub = new SessionPanelActivityHub()
     const solo = activityFixture('solo')

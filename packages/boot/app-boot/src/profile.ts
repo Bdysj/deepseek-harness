@@ -786,7 +786,10 @@ export function loadProfileDirectory(
 ): Profile {
   const manifest = dropRetiredBundles(dir, migrateCuaBundle(dir, readProfileManifest(binName, dir),
     () => resolveBundleDir(binName, '@deepseek-ai/dsh-web-app', installAnchor, dir)))
-  const bundles = manifest.dsh?.profile?.bundles ?? []
+  const configured = manifest.dsh?.profile?.bundles ?? []
+  const connectors = '@deepseek-ai/dsh-client-ui-connectors'
+  const bundles = configured.includes('@deepseek-ai/dsh-web-app') && !configured.includes(connectors)
+    ? [...configured, connectors] : configured
   const layers: ProfileLayer[] = []
   const skippedBundles: SkippedBundle[] = []
   const exemptions = bundles.length === 0 ? {} : readProfileVersionExemptions(dir)

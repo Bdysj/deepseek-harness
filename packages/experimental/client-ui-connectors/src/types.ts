@@ -16,6 +16,8 @@ export interface DraftRow {
 
 /** Every field the form edits. */
 export interface ServerDraft {
+  /** Optional emoji or short label shown beside the server. */
+  readonly icon?: string
   readonly name: string
   readonly transport: Transport
   readonly url: string

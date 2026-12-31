@@ -10,6 +10,8 @@ Desktop and Web interactions follow the [product analytics policy](../product-an
 
 ## Summary
 
+Deletion effects are enabled by default. Turning them off skips both animation and audio and retains the selected effect.
+
 Use this package to render a browser chat from recorded Session conversations, including historical images, localized actions, and restored scroll position. Work-details modes control reasoning previews and process visibility without hiding Assistant replies; Verbose keeps completed-turn process rows visible. Local transcript and steering submissions appear immediately, remain in their original surface, and disappear atomically when authoritative Session records arrive, while queued submissions stay outside Chat. The package does not assemble or modify model requests.
 
 File-mention providers receive the viewed Session ID with the closing-turn owner, so links into inherited history can address the fork itself.

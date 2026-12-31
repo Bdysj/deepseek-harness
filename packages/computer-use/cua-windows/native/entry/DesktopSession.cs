@@ -15,6 +15,15 @@ internal static class DesktopSession
         if (!Win32.WTSQuerySessionInformation(0, process.SessionId, 8, out var state, out var bytes)) return null;
         try { if (bytes < sizeof(int) || Marshal.ReadInt32(state) != 0) return true; }
         finally { Win32.WTSFreeMemory(state); }
+        // The lock screen can still expose the Default desktop during a transition.
+        // WTSINFOEX_LEVEL1.SessionFlags follows the aligned union header and the two session fields.
+        if (!Win32.WTSQuerySessionInformation(0, process.SessionId, 25, out var details, out var length)) return null;
+        try
+        {
+            if (length < 20 || Marshal.ReadInt32(details) != 1) return null;
+            if (Marshal.ReadInt32(details, 16) != 1) return true;
+        }
+        finally { Win32.WTSFreeMemory(details); }
         var desktop = Win32.OpenInputDesktop(0, false, 1);
         if (desktop == 0) return Marshal.GetLastWin32Error() == 5 ? true : null;
         try

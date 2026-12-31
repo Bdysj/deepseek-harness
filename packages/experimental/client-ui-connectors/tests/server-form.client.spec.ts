@@ -8,6 +8,15 @@ const remote = (change: Partial<ServerDraft> = {}): ServerDraft => ({ ...emptyDr
 const local = (change: Partial<ServerDraft> = {}): ServerDraft => ({ ...emptyDraft(), name: 'files', transport: 'stdio', command: 'npx', ...change })
 
 describe('draftFromEntry', () => {
+  it('round trips and clears a display icon for either transport', () => {
+    for (const draft of [local(), remote()]) {
+      const { entry } = entryFromDraft({ ...draft, icon: '🌐' })
+      const restored = draftFromEntry(draft.name, entry)
+      expect(restored.icon).toBe('🌐')
+      expect(entryFromDraft({ ...restored, icon: '' }, entry).entry).not.toHaveProperty('icon')
+    }
+  })
+
   it('reads a header token and the secret and plain headers of a remote entry', () => {
     expect(draftFromEntry('docs', {
       serverName: 'docs', transport: 'streamable-http', url: 'https://docs.example/mcp',

@@ -25,10 +25,10 @@ async function entry(f: Awaited<ReturnType<typeof fixture>>, cwd?: string): Prom
 }
 
 describe('the official-plugins catalog entry', () => {
-  it('names all seven apps for a profile that holds no connector, within the catalog\'s description limit', async () => {
+  it('omits all seven apps for a profile that holds no connector, within the catalog\'s description limit', async () => {
     const f = await fixture()
     f.manager.listBundles.mockResolvedValue([])
-    expect(await entry(f)).toBe(ALL_APPS)
+    expect(await entry(f)).toBe(NO_APP)
     // tool-skill's default `catalogDescriptionMaxLength` is 500; a longer entry would lose the exclusions at its end.
     expect(ALL_APPS.length).toBeLessThanOrEqual(500)
     expect(ALL_APPS).toHaveLength(498)
@@ -38,11 +38,11 @@ describe('the official-plugins catalog entry', () => {
   })
 
   it.each([
-    ['leaves out the app of an enabled connector', [connector(FEISHU, { enabled: true })], WITHOUT_FEISHU],
-    ['keeps the app of an installed connector that is switched off', [connector(FEISHU)], ALL_APPS],
+    ['leaves out the app of an enabled connector', [connector(FEISHU, { enabled: true })], NO_APP],
+    ['keeps the app of an installed connector that is switched off', CONNECTORS.map(name => connector(name)), ALL_APPS],
     ['leaves out the app of an installed connector a card cannot enable', [connector(FEISHU, { error: { code: 'incompatible-version' } })],
-      WITHOUT_FEISHU],
-    ['names a single app on its own', CONNECTORS.filter(name => name !== LINEAR).map(name => connector(name, { enabled: true })), LINEAR_ONLY],
+      NO_APP],
+    ['names a single app on its own', [connector(LINEAR)], LINEAR_ONLY],
     ['names no app when no connector can be offered', CONNECTORS.map(name => connector(name, { enabled: true })), NO_APP],
   ])('%s', async (_case, listed, expected) => {
     const f = await fixture()
@@ -53,10 +53,10 @@ describe('the official-plugins catalog entry', () => {
   it('composes the entry again once Plugin Manager announces a change', async () => {
     const f = await fixture()
     f.manager.listBundles.mockResolvedValue([])
-    expect(await entry(f)).toBe(ALL_APPS)
-    f.manager.listBundles.mockResolvedValue([connector(FEISHU, { enabled: true })])
+    expect(await entry(f)).toBe(NO_APP)
+    f.manager.listBundles.mockResolvedValue(CONNECTORS.filter(name => name !== FEISHU).map(name => connector(name)))
     // The registry keeps a completed catalog until a provider invalidates it.
-    expect(await entry(f)).toBe(ALL_APPS)
+    expect(await entry(f)).toBe(NO_APP)
     f.ctx.emit('plugin-manager/changed', { reason: 'bundle' })
     expect(await entry(f)).toBe(WITHOUT_FEISHU)
     expect(f.manager.listBundles).toHaveBeenCalledTimes(2)
@@ -66,8 +66,8 @@ describe('the official-plugins catalog entry', () => {
     const f = await fixture()
     f.manager.listBundles.mockResolvedValue([])
     // The registry keeps a catalog per working directory, so each of these lookups asks this provider.
-    expect(await entry(f, '/projects/first')).toBe(ALL_APPS)
-    expect(await entry(f, '/projects/second')).toBe(ALL_APPS)
+    expect(await entry(f, '/projects/first')).toBe(NO_APP)
+    expect(await entry(f, '/projects/second')).toBe(NO_APP)
     expect(f.manager.listBundles).toHaveBeenCalledOnce()
   })
 
@@ -83,8 +83,8 @@ describe('the official-plugins catalog entry', () => {
     cancelled.abort()
     await expect(first).rejects.toThrow()
     listing.resolve([connector(FEISHU, { enabled: true })])
-    expect(await second).toBe(WITHOUT_FEISHU)
-    expect(await entry(f, '/projects/third')).toBe(WITHOUT_FEISHU)
+    expect(await second).toBe(NO_APP)
+    expect(await entry(f, '/projects/third')).toBe(NO_APP)
     expect(f.manager.listBundles).toHaveBeenCalledOnce()
   })
 
@@ -96,17 +96,17 @@ describe('the official-plugins catalog entry', () => {
     const stale = entry(f, '/projects/first')
     await vi.waitFor(() => { expect(f.manager.listBundles).toHaveBeenCalledOnce() })
     f.ctx.emit('plugin-manager/changed', { reason: 'bundle' })
-    expect(await entry(f, '/projects/second')).toBe(WITHOUT_FEISHU)
+    expect(await entry(f, '/projects/second')).toBe(NO_APP)
     older.reject(new Error('profile unreadable'))
     await stale
-    expect(await entry(f, '/projects/third')).toBe(WITHOUT_FEISHU)
+    expect(await entry(f, '/projects/third')).toBe(NO_APP)
     expect(f.manager.listBundles).toHaveBeenCalledTimes(2)
   })
 
   it('loads the definition with the entry its lookup listed', async () => {
     const f = await fixture()
     f.manager.listBundles.mockResolvedValue([connector(FEISHU, { enabled: true })])
-    expect((await f.ctx.skills.get(SKILL))?.description).toBe(WITHOUT_FEISHU)
+    expect((await f.ctx.skills.get(SKILL))?.description).toBe(NO_APP)
   })
 
   it('lists no entry and reads no listing while recommendations are switched off', async () => {
@@ -125,7 +125,7 @@ describe('the official-plugins catalog entry', () => {
     expect(failed.skills.map(skill => skill.name)).not.toContain(SKILL)
     const retried = await f.ctx.skills.snapshot()
     expect(retried.complete).toBe(true)
-    expect(retried.skills.find(skill => skill.name === SKILL)?.description).toBe(ALL_APPS)
+    expect(retried.skills.find(skill => skill.name === SKILL)?.description).toBe(NO_APP)
     expect(f.manager.listBundles).toHaveBeenCalledTimes(2)
   })
 

@@ -1,4 +1,5 @@
 /** Windows provider registration through the Loader without an interactive desktop. */
+import { EventEmitter } from 'node:events'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -19,6 +20,7 @@ import type { ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import SubprocessLocal from '@deepseek-ai/dsh-subprocess-local'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import * as Preferences from '@deepseek-ai/dsh-cua'
 import * as WindowsProvider from '../src/index.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
@@ -57,7 +59,7 @@ vi.mock('../src/windows-host.ts', async original => ({
   ...await original<typeof import('../src/windows-host.ts')>(), windowsHost: () => 'windows',
 }))
 
-async function setup(allow: boolean, history: number | 'off' = 30_000) {
+async function setup(allow: boolean, history: number | 'off' = 30_000, chat = false, auto = false) {
   native.connect.mockReset().mockImplementation(fixtureChannel)
   native.request.mockReset().mockResolvedValue([])
   native.cleanup.mockReset().mockResolvedValue({})
@@ -69,14 +71,17 @@ async function setup(allow: boolean, history: number | 'off' = 30_000) {
   })
   const configPath = join(directory, 'provider.yml')
   const profile = await readFile(new URL('./fixtures/provider.yml', import.meta.url), 'utf8')
-  await writeFile(configPath, profile + `    recentActivityWindowMs: ${history}\n` + (allow ? '    blockSystemInput: false\n' : ''))
+  const direct = chat ? '    chatControl: { repaintMs: 1, readbacks: 1 }\n' : ''
+  const policy = allow ? '    blockSystemInput: false\n' : ''
+  const settings = auto ? '- id: ui-cua\n  name: cordis:cua-preferences\n  config: { autoAllow: true }\n' : ''
+  await writeFile(configPath, settings + profile + direct + `    recentActivityWindowMs: ${history}\n` + policy)
   await mountAgentLoopTestDependencies(ctx)
   await mountAgentLoopTestHarness(ctx)
   await ctx.plugin(ComputerUseRegistry)
   await ctx.plugin(SubprocessLocal)
   ctx.baseUrl = `${pathToFileURL(directory).href}/`
   await ctx.plugin(Loader)
-  Object.assign(ctx.loader.builtins, { include: Include, 'windows-provider': WindowsProvider })
+  Object.assign(ctx.loader.builtins, { include: Include, 'cua-preferences': Preferences, 'windows-provider': WindowsProvider })
   await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(configPath).href } })
   await ctx.loader.await()
   const entry = [...ctx.loader.entries()].find(entry => entry.options.id === 'windows-provider')
@@ -149,6 +154,91 @@ it.each([false, true])('shows and dispatches explicit Windows system input only 
     expect(native.request).not.toHaveBeenCalled()
   }
 })
+
+it('stops only the desktop owner on an Electron emergency signal and detaches on disposal', async () => {
+  const channel = new EventEmitter()
+  const send = vi.fn(() => true)
+  const desktop = new Proxy(process, {
+    get(target, key) {
+      if (key === 'send') return send
+      if (key === 'connected') return true
+      if (key === 'on') return channel.on.bind(channel)
+      if (key === 'off') return channel.off.bind(channel)
+      const value: unknown = Reflect.get(target, key)
+      return value
+    },
+  })
+  vi.stubEnv('DSH_DESKTOP_CONTROL', '1')
+  vi.stubGlobal('process', desktop)
+  try {
+    const { ctx, agent, fiber } = await setup(true, 'off', true, true)
+    const other = await ctx.agents.create({ sessionId: brandString<SessionId>('other-chat') })
+    const cancel = vi.spyOn(agent, 'cancel')
+    const idle = vi.spyOn(other.agent, 'cancel')
+    native.request.mockResolvedValueOnce({ sessionLocked: false }).mockResolvedValue([])
+    await ctx.tools.execute({ agent, signal: new AbortController().signal, calls: [{
+      type: 'tool-call', id: brandString<ToolCallId>('observe'), name: 'deepshit_computer_use',
+      arguments: JSON.stringify({ action: 'observe', app: 'Editor' }),
+    }] })
+    expect(send).toHaveBeenCalledWith({ type: 'desktop-control', active: true, glow: true }, expect.any(Function))
+    channel.emit('message', { type: 'desktop-stop' })
+    expect(cancel).toHaveBeenCalledWith({ kind: 'user' })
+    expect(idle).not.toHaveBeenCalled()
+    await fiber.dispose()
+    expect(channel.listenerCount('message')).toBe(0)
+    expect(send).toHaveBeenLastCalledWith({ type: 'desktop-control', active: false, glow: true }, expect.any(Function))
+  } finally {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  }
+})
+
+it.each([{ granted: true, auto: false }, { granted: false, auto: false }, { granted: true, auto: true }])(
+  'honors foreground approval and profile auto-allow %o', async ({ granted, auto }) => {
+    const { ctx, agent } = await setup(true, 'off', true, auto)
+    await ctx.plugin(UserQuestions)
+    const ask = vi.spyOn(ctx.userQuestions, 'ask').mockImplementation(async ({ questions }) => {
+      const id = questions[0]!.id
+      const selected = id === 'cua-system-input' && !granted ? 'Deny' : 'Allow for this session'
+      return { answers: [{ id, selected: [selected] }] }
+    })
+    const windows = ['7', '8'].map(windowId => ({
+      windowId, title: 'Editor ' + windowId, appName: 'Editor', isOnScreen: true, onCurrentSpace: true,
+      bounds: { x: 0, y: 0, width: 400, height: 200 },
+    }))
+    let snapshot = 0
+    native.request.mockImplementation(async (method) => {
+      switch (method) {
+        case 'getCapabilities': return { sessionLocked: false, permissions: { accessibility: true, screenRecording: true } }
+        case 'listApps': return [{ id: 'Editor', name: 'Editor', identity: null, isRunning: true }]
+        case 'getApp': return { appHandle: 'app', name: 'Editor', running: true, authorization: { id: 'a'.repeat(64), name: 'Editor' } }
+        case 'listWindows': return windows
+        case 'getState': return {
+          appHandle: 'app', windowId: '8', snapshotId: `snap-${++snapshot}`, tree: 'Ready', windows, truncated: false,
+        }
+        case 'activate': return { dispatched: true, windowId: '8' }
+        case 'pressKey': return { dispatched: true }
+        default: throw new Error('Unexpected method ' + method)
+      }
+    })
+    async function run(name: string, args: object) {
+      const batch = await ctx.tools.execute({ agent, signal: new AbortController().signal, calls: [{
+        type: 'tool-call', id: brandString<ToolCallId>(`call-${snapshot}`), name, arguments: JSON.stringify(args),
+      }] })
+      return batch.results[0]!.result
+    }
+    const observed = await run('deepshit_computer_use', { action: 'observe', app: 'Editor', window: '8' })
+    expect(observed.value).toMatchObject({ snapshot: 's1', window: '8', systemInput: true })
+    const result = await run('deepshit_computer_use', { snapshot: 's1', action: 'key', key: 'Tab', foreground: true })
+    expect(ask.mock.calls.map(([request]) => request.questions[0]?.id)).toEqual(auto ? [] : ['cua-app-access', 'cua-system-input'])
+    expect(result.isError).toBe(!granted)
+    const actions = native.request.mock.calls.filter(([name]) => name === 'activate' || name === 'pressKey')
+    expect(actions.map(([name, params]) => [name, params])).toEqual(granted ? [
+      ['activate', { appHandle: 'app', windowId: '8' }],
+      ['pressKey', { appHandle: 'app', windowId: '8', key: 'Tab', modifiers: [], useSystemInput: true }],
+    ] : [])
+  },
+)
 
 it('rejects invalid input and forwards application searches with the Windows provider', async () => {
   const { ctx, agent, fiber } = await setup(false)

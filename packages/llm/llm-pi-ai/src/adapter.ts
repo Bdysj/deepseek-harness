@@ -1,21 +1,21 @@
 /**
  * Generic pi-ai-backed implementation of the Harness LLM seam.
  *
- * Each resolution produces one **immutable** snapshot — the profiles plus a
- * `Models` collection holding the `Provider` each route built — and an
+ * Each resolution produces one **immutable** snapshot â€” the profiles plus a
+ * `Models` collection holding the `Provider` each route built â€” and an
  * operation captures a whole snapshot before its first `await`. A
  * configuration change builds a *new* collection rather than mutating the one
  * in use, because `Models.streamSimple()` is lazy: it resolves the provider
  * when the stream is first consumed, which is after the credential await, so a
  * mutated collection would let a request that started under one configuration
- * finish under another — or fail with a provider that no longer exists. This is
+ * finish under another â€” or fail with a provider that no longer exists. This is
  * what makes the seam's per-step call freeze (`llm.prepareCall()`) hold all the
  * way down: switching models mid-reply takes effect on the next step, never
  * inside the one in flight.
  *
  * A route naming a credential reference still resolves it through the harness
  * seam and passes it as the request's `apiKey` option, which pi-ai treats as
- * the highest-priority auth override — that is what keeps the fail-loud
+ * the highest-priority auth override â€” that is what keeps the fail-loud
  * reference semantics. Everything that override does not cover reaches pi-ai
  * through the collection's own auth: the credential store holds the records a
  * login wrote and a refresh rotates, and the auth context answers the ambient
@@ -26,6 +26,8 @@
  * @module dsh-llm-pi-ai/adapter
  */
 
+import { createHash } from 'node:crypto'
+import { InFlightRequests } from './in-flight.ts'
 import type {
   Api,
   AuthContext,
@@ -89,6 +91,7 @@ interface PiAiSnapshot {
   profiles: ReadonlyMap<string, ResolvedPiAiProviderProfile>
   /** Providers for exactly those profiles; never mutated once published. */
   models: Models
+  inFlight: InFlightRequests
 }
 
 /** Constructor options for {@link PiAiAdapter}: the two resolution hooks the plugin owns. */
@@ -176,7 +179,7 @@ function profileOptions(
  * The profile default this exact model can actually take, for DESCRIBING it.
  * A configured level the model does not support yields none rather than
  * throwing: `resolveModel` builds the model catalog, and a catalog that fails
- * takes its whole provider out of every picker — so one mis-set profile field
+ * takes its whole provider out of every picker â€” so one mis-set profile field
  * would hide every model on the route, including the ones that support the
  * level. The request path still refuses, which is where a bad configuration
  * belongs: describing what a model can do must not fail because a deployment
@@ -224,12 +227,12 @@ function resolveReasoningLevel(
 /**
  * Selectable reasoning efforts for one model, or nothing at all.
  *
- * A model that carries no reasoning metadata — every hand-declared one, and
- * every catalog model pi-ai marks as non-reasoning — is reported by pi-ai as
+ * A model that carries no reasoning metadata â€” every hand-declared one, and
+ * every catalog model pi-ai marks as non-reasoning â€” is reported by pi-ai as
  * supporting the single level `off`. Passing that through would offer a control
  * that cannot do what it says: `off` is translated to *omitting* the reasoning
  * option, which for such a model is byte-for-byte the same request as naming no
- * effort — so a provider whose own default is to think would keep thinking with
+ * effort â€” so a provider whose own default is to think would keep thinking with
  * `off` selected. Omitting `reasoning` entirely is the seam's way of saying the
  * capability is unavailable, which leaves the surface offering only the
  * provider's default.
@@ -262,6 +265,12 @@ function requestHeaderDiagnostic(error: unknown): string {
   return error instanceof Error
     ? error.message
     : 'the contributing plugin threw a non-Error value; throw an Error with a safe diagnostic'
+}
+
+/** Only stateless Responses compaction can share a transport across Session ids. */
+function sharedParent(options: GenerateOptions<string>, api: Api): GenerateOptions['sharedRequestParent'] {
+  return api === 'openai-responses' && options.purpose === 'compaction' && options.sessionId
+    ? options.sharedRequestParent : undefined
 }
 
 /** Prepare request-owned headers without allowing contributors to replace attribution. */
@@ -348,7 +357,7 @@ export class PiAiAdapter extends LlmAdapter {
     for (const profile of profiles.values()) {
       if (profile.piProvider !== undefined) models.setProvider(profile.piProvider)
     }
-    this.snapshot = { profiles, models }
+    this.snapshot = { profiles, models, inFlight: new InFlightRequests() }
     return this.snapshot
   }
 
@@ -480,13 +489,8 @@ export class PiAiAdapter extends LlmAdapter {
     )
     const apiKey = await this.config.resolveApiKey(options.provider, profile)
 
-    const consumer = new AbortController()
-    const upstream = options.signal === undefined
-      ? consumer.signal
-      : AbortSignal.any([options.signal, consumer.signal])
     const streamIdleTimeoutMs = profile.streamIdleTimeoutMs
-    using watchdog = idleWatchdog(upstream, streamIdleTimeoutMs, 'LLM_STREAM_IDLE_TIMEOUT')
-
+    const caller = options.signal ?? new AbortController().signal
     try {
       const containsImage = options.messages.some(message => contentHasImage(message.content))
       if (containsImage && !model.input.includes('image')) {
@@ -502,7 +506,7 @@ export class PiAiAdapter extends LlmAdapter {
       const prefixDigests: PrefixDigests = new Map()
       const converted = attachments === undefined
         ? toPiContext(request, undefined, onReplayDegrade, updates.systemPromptUpdate === 'in-history', prefixDigests)
-        : await toPiContext({ ...request, signal: watchdog.signal }, {
+        : await toPiContext({ ...request, signal: caller }, {
           attachments,
           resolveImageAccess: ref => this.config.resolveImageAccess?.(attachments, ref),
           maxRequestImageBytes: profile.maxRequestImageBytes,
@@ -515,49 +519,71 @@ export class PiAiAdapter extends LlmAdapter {
       const { context, digest } = bindThinkingToPrefix(converted, model.api, prefixDigests, manualThinking, (count) => {
         this.config.onThinkingOmitted?.({ provider: options.provider, model: options.model, count })
       })
-      // The last response decides: pi-ai reports each one, and a call it
-      // resends ends on the response to the request it sent last.
-      let lastResponse: ProviderResponse | undefined
-      const events = snapshot.models.streamSimple(model, context, {
+      const headers = requestHeaders(profile.headers, options, model.baseUrl, this.config.prepareHeaders)
+      const settings = {
         ...profileOptions(profile, reasoning, apiKey),
-        onResponse: (response) => { lastResponse = response },
         ...options.temperature === undefined ? {} : { temperature: options.temperature },
         ...options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens },
-        ...options.sessionId === undefined ? {} : { sessionId: String(options.sessionId) },
-        signal: watchdog.signal,
-        headers: requestHeaders(profile.headers, options, model.baseUrl, this.config.prepareHeaders),
-      })
-      const chunks = toStreamChunks(events, model.contextWindow, options.signal, model.id, digest, () => lastResponse)
-      const iterator = chunks[Symbol.asyncIterator]()
-      let exhausted = false
-      try {
-        while (true) {
-          const result = await watchdog.next(iterator)
-          if (result.done) {
-            exhausted = true
-            return
+        headers,
+      }
+      const send = async function* (signal: AbortSignal): AsyncGenerator<StreamChunk> {
+        const consumer = new AbortController()
+        const upstream = AbortSignal.any([signal, consumer.signal])
+        using watchdog = idleWatchdog(upstream, streamIdleTimeoutMs, 'LLM_STREAM_IDLE_TIMEOUT')
+        try {
+          // The last response decides: pi-ai reports each one, and a call it
+          // resends ends on the response to the request it sent last.
+          let lastResponse: ProviderResponse | undefined
+          const events = snapshot.models.streamSimple(model, context, {
+            ...settings,
+            onResponse: (response) => { lastResponse = response },
+            ...options.sessionId === undefined ? {} : { sessionId: String(options.sessionId) },
+            signal: watchdog.signal,
+          })
+          const chunks = toStreamChunks(events, model.contextWindow, signal, model.id, digest, () => lastResponse)
+          const iterator = chunks[Symbol.asyncIterator]()
+          let exhausted = false
+          try {
+            while (true) {
+              const result = await watchdog.next(iterator)
+              if (result.done) {
+                exhausted = true
+                return
+              }
+              yield result.value
+            }
+          } finally {
+            if (!exhausted) {
+              consumer.abort('pi-ai stream consumer stopped')
+              // A demand the deadline abandoned can stay pending forever, and this
+              // generator queues its return behind it; the abort above owns SDK termination.
+              /* v8 ignore next -- the detached drain only rejects while unwinding an abandoned stream. */
+              void iterator.return(undefined).catch(() => {})
+            }
           }
-          yield result.value
-        }
-      } finally {
-        if (!exhausted) {
+        } catch (error: unknown) {
+          if (timeoutOf(watchdog.signal, 'LLM_STREAM_IDLE_TIMEOUT') !== undefined) {
+            throw new LlmError(`pi-ai stream idle timeout after ${streamIdleTimeoutMs}ms`, 'TIMEOUT', { cause: error })
+          }
+          throw error
+        } finally {
           consumer.abort('pi-ai stream consumer stopped')
-          // A demand the deadline abandoned can stay pending forever, and this
-          // generator queues its return behind it; the abort above owns SDK termination.
-          /* v8 ignore next -- the detached drain only rejects while unwinding an abandoned stream. */
-          void iterator.return(undefined).catch(() => {})
         }
       }
+      const parent = sharedParent(options, model.api)
+      if (parent === undefined || !apiKey) {
+        yield* send(caller)
+        return
+      }
+      // The session id is a cache hint on this stateless route. Authorization,
+      // transformed images, history, tool definitions and dynamic headers must agree.
+      const key = createHash('sha256').update(JSON.stringify([
+        parent, options.provider, options.model, settings, context,
+      ])).digest('hex')
+      yield* snapshot.inFlight.join(key, caller, send)
     } catch (error: unknown) {
-      if (timeoutOf(watchdog.signal, 'LLM_STREAM_IDLE_TIMEOUT') !== undefined) {
-        throw new LlmError(`pi-ai stream idle timeout after ${streamIdleTimeoutMs}ms`, 'TIMEOUT', { cause: error })
-      }
-      if (options.signal?.aborted) {
-        throw new LlmError('pi-ai request aborted by caller', 'ABORTED', { cause: error })
-      }
+      if (caller.aborted) throw new LlmError('pi-ai request aborted by caller', 'ABORTED', { cause: error })
       throw error
-    } finally {
-      consumer.abort('pi-ai stream consumer stopped')
     }
   }
 }

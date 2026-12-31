@@ -13,7 +13,7 @@ const CREDENTIAL_TOKEN = /\$\{credential:([A-Za-z_][A-Za-z0-9_]*)\}/g
 // The Loader evaluates a map that carries this key as a `!!js` expression.
 const EXPRESSION_KEY = '__jsExpr'
 // A save writes these fields again, except `enabled`, which a server row refuses and a save therefore drops.
-const FORM_FIELDS = ['serverName', 'transport', 'url', 'headers', 'command', 'args', 'env', 'cwd', 'enabled', 'oauth']
+const FORM_FIELDS = ['serverName', 'icon', 'transport', 'url', 'headers', 'command', 'args', 'env', 'cwd', 'enabled', 'oauth']
 // A save writes these `oauth` fields again and keeps the others, such as the credential key of the grant.
 const OAUTH_FORM_FIELDS = ['clientId', 'scope']
 
@@ -84,6 +84,7 @@ export function draftFromEntry(name: string, raw: Readonly<Record<string, JsonVa
   const otherHeaders = Object.fromEntries(Object.entries(headers).filter(([key]) => bearer === null || key !== authorization))
   return {
     name,
+    ...(text(raw.icon) && { icon: text(raw.icon) }),
     transport: raw.transport === 'stdio' ? 'stdio' : 'streamable-http',
     url: text(raw.url),
     headers: rows(otherHeaders),
@@ -163,7 +164,7 @@ function rowValues(
  * @returns the entry, which names the server in `serverName`, and the secret values entered in the form.
  */
 export function entryFromDraft(draft: ServerDraft, raw: Readonly<Record<string, JsonValue>> = {}): DraftEntry {
-  const kept = { serverName: draft.name, ...unedited(raw, FORM_FIELDS) }
+  const kept = { serverName: draft.name, ...(draft.icon?.trim() && { icon: Array.from(draft.icon.trim()).slice(0, 4).join('') }), ...unedited(raw, FORM_FIELDS) }
   const secrets: { ref: string; value: string }[] = []
   if (draft.transport === 'stdio') {
     const args = draft.args.map(arg => arg.trim()).filter(arg => arg !== '')

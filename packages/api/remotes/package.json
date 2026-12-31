@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-api-remotes",
   "description": "Remote BFF assembly for application-selected Host capabilities",
-  "version": "0.3.47",
+  "version": "0.3.52",
   "publishConfig": {
     "access": "public"
   },

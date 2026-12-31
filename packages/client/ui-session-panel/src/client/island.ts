@@ -18,7 +18,7 @@ function isIslandOngoing(item: SessionPanelActivityItem): boolean {
 function partOf(activity: SessionPanelActivity, items: readonly SessionPanelActivityItem[]): SessionIslandPart {
   const { id, title, uncounted } = activity
   const ongoing = items.filter(isIslandOngoing).length
-  return { id, title: title(), count: uncounted === true && ongoing > 0 ? undefined : ongoing }
+  return { id, title: title(), count: (uncounted === true && ongoing > 0) || (id === 'computer-use-apps' && ongoing === 1) ? undefined : ongoing }
 }
 
 /** Whether two island snapshots carry the same parts for the same Sessions in the same order. */

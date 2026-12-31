@@ -79,7 +79,8 @@ export function EntryMenuContent({
   entries, onOpen, onPinnedChange, region, onDismiss, usePluginNavigation, browsePlugins, createPlugin, t, renderFactorySlot,
 }: EntryMenuContentProps) {
   const moreEntries = region === 'sidebar' ? entries.filter(entry => !entry.pinned) : region === 'conversation' ? entries : []
-  const browsable = usePluginNavigation(present => present)
+  const available = usePluginNavigation(present => present)
+  const browsable = region !== 'sidebar' && available
   const install = useCallback((): void => { onDismiss(); browsePlugins() }, [browsePlugins, onDismiss])
   const create = useCallback((): void => { onDismiss(); createPlugin() }, [createPlugin, onDismiss])
   return <>

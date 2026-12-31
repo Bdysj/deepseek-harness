@@ -285,6 +285,11 @@ def _runtime(
             extra.write(f"- id: goal\n  config:\n    defaultMaxGoalRounds: {max_goal_rounds}\n")
     patches = (patch,) if capture_patch is None else (patch, capture_patch.resolve())
     dsh_bin = _dsh_bin()
+    if os.name == "nt" and dsh_bin is not None:
+        # CreateProcess cannot launch the built CLI's JavaScript entry point directly.
+        launcher = tmp_path / "dsh.cmd"
+        launcher.write_text(f'@node "{dsh_bin}" %*\n', encoding="utf-8")
+        dsh_bin = str(launcher)
     with _ModelServer(completions) as model_server, ThreadPoolExecutor(max_workers=2) as workers:
         harness = DeepSeekHarness(
             cwd=str(workspace), runtime_cwd=str(workspace), dsh_home=str(home),
@@ -465,6 +470,8 @@ def run_compaction_scenario(tmp_path: Path, *, capture_patch: Path | None = None
         assert summary["data"]["llmStreamCall"] is True
         assert summary["data"]["provider"] == "deepseek-official"
         assert summary["data"]["model"] == _MODEL
+        original = _of_type(checkpointed, "request/header")[-1]["data"]["header"]["config"]
+        assert summary["data"].get("reasoningEffort") == original.get("reasoningEffort")
         for event in [starts[0], summary, ends[0]]:
             assert event["data"]["sourceCommandId"] == execution.command_id
             assert event["data"]["compactionId"] == summary["data"]["compactionId"]
@@ -485,6 +492,8 @@ def run_compaction_scenario(tmp_path: Path, *, capture_patch: Path | None = None
         first, compaction, following = runtime.model.captured()
         assert first["system"] == compaction["system"]
         assert first["tools"] == compaction["tools"]
+        assert first["thinking"] == compaction["thinking"]
+        assert first.get("output_config") == compaction.get("output_config")
         initial_texts = _request_texts(first)
         summary_texts = _request_texts(compaction)
         assert summary_texts[:len(initial_texts)] == initial_texts

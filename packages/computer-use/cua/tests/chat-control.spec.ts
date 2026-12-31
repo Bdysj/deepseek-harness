@@ -1,0 +1,251 @@
+/** Chat actions run through real tool admission with a deterministic desktop and conversation model. */
+import { Context } from '@deepseek-ai/cordis'
+import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import { createUserMessage, LlmAdapter, type GenerateOptions, type LlmResolvedModelInfo, type StreamChunk, type ToolCallId } from '@deepseek-ai/dsh-llm'
+import type { SessionId } from '@deepseek-ai/dsh-session'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { z } from 'zod'
+import { desktopTarget } from '../src/desktop-targets.ts'
+import { chatTools } from '../src/chat-control.ts'
+import { NativeError } from '../src/native-client.ts'
+import { fieldValue, replacedSelection } from '../src/readback.ts'
+import { SystemInputControl } from '../src/system-input.ts'
+
+vi.mock('../src/desktop-targets.ts', () => ({ desktopTarget: vi.fn() }))
+
+class ChatAdapter extends LlmAdapter {
+  readonly models: string[] = []
+  override async resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
+    return { provider, id: model, name: model, inputModalities: ['text'] }
+  }
+
+  async * stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
+    this.models.push(options.model)
+    const step = this.models.length
+    if (step > 2) {
+      yield { type: 'block-start', index: 0, blockType: 'text' }
+      yield { type: 'block-end', index: 0, block: { type: 'text', text: 'Saved draft' } }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+      return
+    }
+    const name = 'deepshit_computer_use'
+    const args = step === 1 ? { action: 'observe', app: 'Editor', screenshot: true } : { snapshot: 's1', action: 'setValue', element: 'e1', text: 'draft' }
+    yield { type: 'block-start', index: 0, blockType: 'tool-call' }
+    yield { type: 'block-end', index: 0, block: {
+      type: 'tool-call', id: brandString<ToolCallId>(`call-${step}`), name, arguments: JSON.stringify(args),
+    } }
+    yield { type: 'finish', reason: { kind: 'tool-calls' } }
+  }
+}
+
+async function setup(platform = 'windows', system = false) {
+  const ctx = new Context()
+  onTestFinished(() => ctx.fiber.dispose())
+  await mountAgentLoopTestDependencies(ctx)
+  await mountAgentLoopTestHarness(ctx)
+  const adapter = new ChatAdapter()
+  ctx.llm.registerAdapter(['test'], adapter)
+  const { agent } = await ctx.agents.create({
+    sessionId: brandString<SessionId>('native-chat'), agentOptions: { provider: 'test', model: 'chosen-model' },
+  })
+  const calls: { method: string; params: Record<string, unknown>; activationWindow?: string | undefined }[] = []
+  const window = {
+    appName: 'Editor', windowId: '1', isOnScreen: true, onCurrentSpace: true, title: 'Draft',
+    bounds: { x: 0, y: 0, width: 160, height: 100 },
+  }
+  const behavior = { focus: '1', windows: [window], fail: '', locked: false, lost: false, notepad: false, browser: false, added: false }
+  let snapshot = 0
+  let value = ''
+  const native = {
+    output: { schema: {}, render: () => [] },
+    async execute(args: unknown, _execution: object, activationWindow?: string) {
+      const { method, params } = z.object({ method: z.string(), params: z.record(z.string(), z.unknown()) }).parse(args)
+      calls.push({ method, params, activationWindow })
+      switch (method) {
+        case 'getCapabilities': return {
+          platform, systemInput: system, appLevelAccessibility: false, keyboard: ['app'], sessionLocked: behavior.locked,
+          methods: [], browser: false, coordinateSpace: 'screenshot-pixels', permissions: { accessibility: true, screenRecording: true },
+        }
+        case 'listApps':
+          if (behavior.browser) return ['a', 'b'].map(id => ({ id, name: 'chrome', isRunning: true, identity: null }))
+          if (behavior.notepad) return [{ id: 'notepad', name: 'notepad', isRunning: true, identity: null }]
+          return [{ id: 'app', name: 'Editor', isRunning: true, identity: null }]
+        case 'getApp': return { appHandle: 'handle', name: 'Editor', running: true }
+        case 'listWindows': return behavior.windows
+        case 'getState':
+          if (behavior.lost) throw new NativeError('WINDOW_CHANGED', 'Target closed')
+          return {
+            appHandle: 'handle', windowId: '1', snapshotId: `s${++snapshot}`, windows: behavior.windows,
+            focusedWindowId: behavior.focus, truncated: false,
+            tree: behavior.browser ? '- [1] Edit "Address bar" = "example.com/maps"'
+              : behavior.notepad
+                ? '- [a] TabItem selected=false\n- [b] Button "New" automationId="AddButton" patterns=["Invoke"]\n'
+                  + (behavior.added ? '- [c] TabItem selected=true\n' : '')
+                  + '- [d] Document valueWritable=true "Draft" = ' + JSON.stringify(behavior.added ? value : 'private note')
+                : '- [a] Edit focused "Title" = ' + JSON.stringify(value),
+          }
+        case 'screenshot': throw new NativeError('MODEL_DOES_NOT_SUPPORT_IMAGES', 'Text only')
+        case 'setValue': value = String(params.value); return { dispatched: true }
+        case 'activate':
+          if (behavior.fail === 'FOREGROUND_DENIED') throw new NativeError(behavior.fail, 'Not in front')
+          return { dispatched: true }
+        case 'invoke':
+          if (behavior.notepad) behavior.added = true
+          return { dispatched: true }
+        case 'click':
+        case 'pressKey':
+          if (behavior.fail && !params.useSystemInput) throw new NativeError(behavior.fail, 'Refused')
+          return { dispatched: true }
+        default: throw new Error('Unexpected method ' + method)
+      }
+    },
+  }
+  const control = system ? new SystemInputControl(ctx, false) : undefined
+  for (const tool of chatTools(native, { repaintMs: 1, readbacks: 2, maxChars: 256 }, control, 5, {
+    subprocess: { spawn: vi.fn() }, timeoutMs: 1000, graceMs: 50,
+  })) {
+    ctx.effect(() => ctx.tools.register(tool))
+  }
+  let sequence = 0
+  async function call(name: string, args: object) {
+    const batch = await ctx.tools.execute({ agent, signal: new AbortController().signal, calls: [{
+      type: 'tool-call', name, id: brandString<ToolCallId>(`tool-${++sequence}`), arguments: JSON.stringify(args),
+    }] })
+    return batch.results[0]!.result
+  }
+  const observe = () => call('deepshit_computer_use', { action: 'observe', app: 'Editor', window: '1' })
+  const act = (args: object) => call('deepshit_computer_use', { snapshot: 's1', ...args })
+  return { agent, adapter, calls, observe, act, behavior, window, run: (args: object) => call('deepshit_computer_use', args) }
+}
+
+it('records the text-only chat tool results under the selected model', async () => {
+  const { agent, adapter } = await setup()
+  agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Write draft in Editor' }], source: { kind: 'user' } }))
+  await agent.whenIdle()
+  expect(adapter.models).toEqual(['chosen-model', 'chosen-model', 'chosen-model'])
+  const results = agent.session.deriveMessages().filter(m => m.role === 'tool')
+  expect(results.map(m => m.content)).toMatchInlineSnapshot(`
+    [
+      [
+        {
+          "text": "{"app":"Editor","platform":"windows","systemInput":false,"snapshot":"s1","window":"1","title":"Draft","tree":"- [e1] Edit focused \\"Title\\" = \\"\\"","filtered":false,"truncated":false,"unreadable":false,"imageError":"MODEL_DOES_NOT_SUPPORT_IMAGES: Text only"}",
+          "type": "text",
+        },
+      ],
+      [
+        {
+          "text": "{"status":"verified","route":"background","dispatched":true,"snapshot":"s2","window":"1","title":"Draft","tree":"- [e1] Edit focused \\"Title\\" = \\"draft\\"","delta":true,"filtered":false,"truncated":false,"unreadable":false}",
+          "type": "text",
+        },
+      ],
+    ]
+  `)
+})
+
+it('refuses stale geometry, consumed snapshots and pixel input without a delivered image', async () => {
+  const f = await setup()
+  await f.observe()
+  expect((await f.act({ action: 'click', x: 1, y: 1 })).isError).toBe(true)
+  f.window.bounds.width++
+  expect((await f.act({ action: 'invoke', element: 'e1' })).value).toMatchObject({ status: 'refreshed', snapshot: 's2' })
+  f.window.bounds.width--
+  expect((await f.act({ action: 'invoke', element: 'e1' })).isError).toBe(true)
+  expect(f.calls.some(c => c.method === 'invoke' || c.method === 'click')).toBe(false)
+})
+
+it('activates only the observed Windows window for a refused background click', async () => {
+  const f = await setup('windows', true)
+  f.behavior.windows.push({ ...f.window, windowId: '2', title: 'Other' })
+  await f.observe()
+  f.behavior.fail = 'FOREGROUND_REQUIRED'
+  const result = await f.act({ action: 'click', element: 'e1' })
+  expect(result.value).toMatchObject({ status: 'unverified', route: 'foreground' })
+  expect(f.calls.filter(c => c.method === 'activate').map(c => c.activationWindow)).toEqual(['1'])
+  expect(f.calls.filter(c => c.method === 'click').map(c => c.params.useSystemInput)).toEqual([undefined, true])
+})
+
+it('keeps uncertain input single-shot and respects disabled system input and lock state', async () => {
+  const f = await setup()
+  await f.observe()
+  expect((await f.act({ action: 'key', key: 'Tab', foreground: true })).isError).toBe(true)
+  await f.observe()
+  f.behavior.lost = true
+  expect((await f.act({ snapshot: 's2', action: 'invoke', element: 'e1' })).value).toMatchObject({ status: 'unknown' })
+  f.behavior.locked = true
+  expect(JSON.stringify((await f.observe()).content)).toContain('SESSION_LOCKED')
+  expect(f.calls.filter(c => ['invoke', 'activate', 'pressKey'].includes(c.method)).map(c => c.method)).toEqual(['invoke'])
+})
+
+it('directs macOS keys to the application only while its selected window still has focus', async () => {
+  const f = await setup('macos')
+  f.behavior.windows.push({ ...f.window, windowId: '2', title: 'Other' })
+  await f.observe()
+  f.behavior.focus = '2'
+  expect((await f.act({ action: 'key', key: 't', modifiers: ['command'] })).isError).toBe(true)
+  f.behavior.focus = '1'
+  await f.observe()
+  expect((await f.act({ snapshot: 's2', action: 'key', key: 't', modifiers: ['command'] })).isError).toBe(false)
+  expect(f.calls.filter(c => c.method === 'pressKey').map(c => c.params)).toEqual([
+    { appHandle: 'handle', key: 't', modifiers: ['command'] },
+  ])
+})
+
+it('checks insertion and replacement against the original control, selection and line endings', () => {
+  expect(fieldValue('- [1] Edit focused "Title" = "A😀B" selection=[1,2]')).toEqual({ id: '1', value: 'A😀B', selected: '😀' })
+  expect(fieldValue('- [7] AXTextField focused valueWritable=true "Name" value=""')).toEqual({ id: '7', value: '', selected: '' })
+  expect(replacedSelection('A😀B\r', '😀', '猫\n', 'A猫\r\nB\r')).toBe(true)
+  expect(replacedSelection('aba', '', 'a', 'aaba')).toBe(true)
+  expect(replacedSelection('abc', 'b', 'X', 'abX')).toBe(false)
+  expect(replacedSelection('abc', 'ab', 'ab', 'abc')).toBe(false)
+  expect(replacedSelection('a', 'ab', 'cd', 'd')).toBe(false)
+})
+
+it('accepts moved windows, uses compact element references and waits locally', async () => {
+  const f = await setup()
+  await f.observe()
+  f.window.bounds.x += 20
+  const batch = await f.act({ action: 'fill_form', fields: [{ element: 'e1', text: 'draft' }] })
+  expect(batch.value).toMatchObject({ status: 'verified', completed: 1, delta: true })
+  const wait = await f.act({ action: 'wait_for', snapshot: 's2', find: 'draft' })
+  expect(wait.value).toMatchObject({ found: true, snapshot: 's3' })
+  expect(f.calls.filter(c => c.method === 'setValue')).toHaveLength(1)
+})
+
+it('uses one system dispatch even with two browser profiles and verifies the requested address', async () => {
+  const f = await setup()
+  f.behavior.browser = true
+  const launch = vi.mocked(desktopTarget)
+  launch.mockReset().mockResolvedValueOnce({ status: 'handler', path: 'chrome', matches: [] })
+    .mockResolvedValueOnce({ status: 'dispatched', matches: [] })
+  const result = await f.run({ action: 'open_url', url: 'https://example.com/maps' })
+  expect(result.value).toMatchObject({ status: 'verified', addressMatched: true, systemDefault: true })
+  expect(launch.mock.calls[1]?.[1]).toEqual({ action: 'open_url', url: 'https://example.com/maps', handler: 'chrome', app: undefined })
+  expect(launch).toHaveBeenCalledTimes(2)
+})
+
+it('reports a visible app separately from a denied foreground request', async () => {
+  const f = await setup()
+  f.behavior.fail = 'FOREGROUND_DENIED'
+  expect((await f.run({ action: 'open_app', app: 'Editor' })).value).toMatchObject({
+    status: 'opened', visible: true, focused: false, backgroundAvailable: true,
+  })
+})
+
+it('binds omitted snapshots to the current element only and checks redundant app and window', async () => {
+  const f = await setup()
+  await f.observe()
+  const args = { action: 'setValue', element: 'e1', text: 'draft', app: 'Editor' }
+  expect((await f.run({ ...args, window: '2' })).isError).toBe(true)
+  expect((await f.run({ ...args, window: '1' })).value).toMatchObject({ status: 'verified' })
+  expect(f.calls.filter(c => c.method === 'setValue')).toHaveLength(1)
+})
+
+it('creates a new blank tab before one verified write without returning prior document contents', async () => {
+  const f = await setup()
+  f.behavior.notepad = true
+  const result = await f.run({ action: 'new_draft', text: 'class Example {}' })
+  expect(result.value).toMatchObject({ status: 'verified', saved: false, route: 'background' })
+  expect(JSON.stringify(result)).not.toContain('private note')
+  expect(f.calls.filter(c => ['invoke', 'setValue'].includes(c.method)).map(c => c.params.elementId)).toEqual(['b', 'd'])
+})

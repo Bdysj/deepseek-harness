@@ -182,12 +182,7 @@ export function apply(ctx: Context): void {
       setTurnGoal: tokens => chatSettings.set('turnTokenGoal', tokens),
       setDeleteEffect: effect => chatSettings.set('deleteEffect', effect),
       setDeleteEffectSound: enabled => chatSettings.set('deleteEffectSound', enabled),
-      previewDeleteEffect: (effect, sound) => {
-        ctx.uiWorkspace.playDeleteEffect({
-          effect, sound, statusText: t('settings.effects.preview.status'),
-          subject: { title: t('settings.effects.preview.subject'), descendants: 2, scratchFiles: 14, scratchSize: '28.4 MB' },
-        })
-      },
+      setDeleteEffectEnabled: enabled => chatSettings.set('deleteEffectEnabled', enabled),
     }),
   }, EffectsSection))
   ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
@@ -195,6 +190,7 @@ export function apply(ctx: Context): void {
   }, EffectsNavIcon))
   ctx.effect(() => ctx.uiWorkspace.provideDeleteEffect(() => {
     const accepted = chatSettings.getSnapshot().value
+    if (accepted?.deleteEffectEnabled === false) return undefined
     return {
       effect: accepted?.deleteEffect ?? DEFAULT_DELETE_EFFECT,
       sound: accepted?.deleteEffectSound ?? DEFAULT_DELETE_EFFECT_SOUND,

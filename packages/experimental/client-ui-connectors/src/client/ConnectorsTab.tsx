@@ -69,7 +69,11 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
   const state = props.useConnectors(snapshot => snapshot)
   const language = props.useLocale(snapshot => snapshot.active)
   useEffect(() => { ensure() }, [ensure])
-  const opened = CONNECTORS.find(connector => page === `${CONNECTOR_PAGE}${connector.id}`)
+  const installed = CONNECTORS.filter(({ packageName }) => {
+    const status = state.connectors[packageName]
+    return status === 'enabled' || status === 'installed'
+  })
+  const opened = installed.find(connector => page === `${CONNECTOR_PAGE}${connector.id}`)
   if (opened !== undefined) {
     return (
       <section className={css.section} data-connectors>
@@ -95,7 +99,7 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
   return (
     <section className={css.section} data-connectors>
       <div className={css.headingRow}>
-        <h3 className={css.heading}>{t('official')}</h3>
+        <h3 className={css.heading}>{installed.length ? t('official') : t('custom.title')}</h3>
         <div className={css.actions}>{props.renderSlot('connectors.actions', { setView: setCustomView })}</div>
       </div>
       {state.status === 'error'
@@ -110,7 +114,7 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
         ? null
         : <p className={css.notice} role="alert">{t('switchFailed', { name: t(`${failed.id}.title`) })}</p>}
       <ul className={css.list} aria-busy={state.status === 'loading'}>
-        {CONNECTORS.map(connector => (
+        {installed.map(connector => (
           <ConnectorRow key={connector.id} connector={connector} status={state.connectors[connector.packageName]}
             busy={state.busy.includes(connector.packageName)} version={version} t={t} install={install}
             openPackage={openPackage} openPage={openPage} setEnabled={setEnabled} />

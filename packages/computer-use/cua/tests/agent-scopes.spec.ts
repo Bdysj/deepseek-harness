@@ -62,6 +62,17 @@ async function setup(presetIds: readonly string[] | false = ['standard', 'ptc'],
   return { ctx, create }
 }
 
+it('replaces the program tool with one chat tool for the provider lifetime', async () => {
+  const { ctx, create } = await setup()
+  const mounted = await ctx.plugin(provider, { chatControl: {} })
+  const { agent } = await create('desktop-native', 'standard')
+  expect(ctx.tools.getAll(agent).map(t => t.name)).toEqual(expect.arrayContaining(['deepshit_computer_use']))
+  expect((await cuaPrompts(ctx, agent)).join(' ')).toContain('call deepshit_computer_use')
+  expect(ctx.tools.get('cua_run_code', agent)).toBeUndefined()
+  await mounted.dispose()
+  expect(ctx.tools.get('deepshit_computer_use', agent)).toBeUndefined()
+})
+
 async function cuaPrompts(ctx: Context, agent: Agent): Promise<string[]> {
   return (await ctx.systemPrompt.assemble({ scope: agent })).sections
     .filter(section => section.name === 'computer-use:dsh-cua').map(section => section.text)

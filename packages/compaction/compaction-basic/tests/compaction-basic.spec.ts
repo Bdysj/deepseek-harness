@@ -1449,6 +1449,37 @@ function memoryProvider(ctx: Context): MemorySessionDataService {
 }
 
 describe('default one-shot summarizer', () => {
+  it.each([
+    [true, false], [false, false], [true, true],
+  ])('restores effort after a failed switch (supported %s, legacy %s)', async (supported, legacy) => {
+    const { ctx, adapter, compact } = await summarizerHarness([{ type: 'text', text: 'summary' }])
+    const effort = brandString<ReasoningEffortId>('high')
+    vi.spyOn(adapter, 'resolveModel').mockResolvedValue({
+      provider: MODEL, id: MODEL, name: MODEL,
+      ...supported ? { reasoning: { efforts: [{ id: effort, name: 'High' }] } } : {},
+    })
+    const session = await conversation(ctx, 1)
+    session.append('request/header', { header: { config: { provider: MODEL, model: MODEL, reasoningEffort: effort } }, reason: 'change' })
+    session.append('assistant/message', {
+      stream: [], turn: 2, step: 1,
+      message: createMessage({
+        role: 'assistant', content: [{ type: 'text', text: 'done' }],
+        source: { kind: 'model', provider: MODEL, model: MODEL },
+      }),
+    }, { surfaceOp: 'append' })
+    session.append('request/header', { header: { config: { provider: MODEL, model: MODEL } }, reason: 'change' })
+    const checkpoint = JSON.parse(JSON.stringify(checkpointRowsOf(ctx, session))) as CheckpointRows
+    if (legacy) {
+      const row = checkpoint['compactionAnsweredRoute']!
+      row.ver = 1
+      row.val = { provider: MODEL, model: MODEL }
+    }
+    const restored = Session.fromData(memoryProvider(ctx).replayDecodedLog({
+      header: session.header, events: session.snapshotEvents(), inheritedEventCount: SessionLogOffset(0), eventState: 'shared-frozen',
+    }, { checkpoint }), { mode: 'restore' })
+    await compact.runSummarize(promptInput('history'), agent(restored))
+    expect(adapter.lastOptions?.reasoningEffort).toBe(supported ? effort : undefined)
+  })
 
   it.each([undefined, '', 'SYSTEM HEAD\n精确前缀\n'])('preserves the routed prefix through region summarization with system %j', async (system) => {
     const { adapter, compact, ctx } = await summarizerHarness([{ type: 'text', text: 'summary' }])
@@ -1661,7 +1692,7 @@ describe('default one-shot summarizer', () => {
     ctx.llm.registerAdapter(['later'], new ScriptedAdapter([{ type: 'text', text: 'later summary' }]))
     const session = await conversation(ctx, 1)
     const checkpoint = JSON.parse(JSON.stringify(checkpointRowsOf(ctx, session))) as CheckpointRows
-    expect(checkpoint['compactionAnsweredRoute']).toMatchObject({ ver: 1, val: { provider: MODEL, model: MODEL } })
+    expect(checkpoint['compactionAnsweredRoute']).toMatchObject({ ver: 2, val: { answered: { provider: MODEL, model: MODEL } } })
     const cut = session.seq
     session.append('step/start', { turn: 2, step: 1 })
     session.append('request/header', { header: { config: { provider: 'later', model: 'later' } }, reason: 'change' })
@@ -1698,10 +1729,12 @@ describe('default one-shot summarizer', () => {
     const { init, apply } = answeredRouteProjectionDefinition
     const events = (await conversation(fixtureCtx, 2)).snapshotEvents()
     const answers = events.filter(event => event.type === 'assistant/message')
-    const first = apply(init(), answers[0]!)
-    expect(first).toEqual({ provider: MODEL, model: MODEL })
+    const header = events.find(event => event.type === 'request/header')!
+    const requested = apply(init(), header)
+    expect(requested.answered).toBeNull()
+    const first = apply(requested, answers[0]!)
+    expect(first.answered).toEqual({ provider: MODEL, model: MODEL })
     for (const event of events) expect(apply(first, event)).toBe(first)
-    expect(apply(null, events.find(event => event.type === 'request/header')!)).toBeNull()
     expect(answers).toHaveLength(2)
   })
 
@@ -1728,7 +1761,7 @@ describe('default one-shot summarizer', () => {
     await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(TokenMeter)
-    await ctx.sessionProjections.register({ ...answeredRouteProjectionDefinition, stateVersion: 2 })
+    await ctx.sessionProjections.register({ ...answeredRouteProjectionDefinition, stateVersion: 3 })
 
     await expect(ctx.plugin(BasicCompactionEngine, { auto: false })).rejects.toThrow('compactionAnsweredRoute')
     expect(ctx.get('compaction')).toBeUndefined()
