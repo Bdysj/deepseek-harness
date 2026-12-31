@@ -25,6 +25,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+配置 `historyRoot` 后，后台线程将本地文件工具的修改记入 SQLite，包括活跃子智能体的修改。不同分支共享压缩版本和增量。单文件默认上限为 8 MiB，版本存储预算为 2 GiB。无法确认的变化（包括命令行输出）不自动回滚。删除对话会释放其引用。
+
 正式提供的 Web bundle 挂载本插件。任何具备 `subprocess` 能力且 Host 上有 git 可执行文件的组合都可以挂载它：
 
 ```yaml

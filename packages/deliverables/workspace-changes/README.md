@@ -25,6 +25,8 @@ This plugin summarizes which files each top-level turn changed, with per-file li
 <a id="use-this-package"></a>
 ## Use this package
 
+With `historyRoot` configured, a worker records local file-tool edits in SQLite, including active child agents. It shares compressed versions and deltas. Defaults are 8 MiB per file and 2 GiB for version storage. Unknown changes, including shell output, have no automatic reversal. Deleting a chat releases its references.
+
 The shipped Web bundle mounts this plugin. Mount it in any composition with the `subprocess` capability and a git executable on the Host:
 
 ```yaml

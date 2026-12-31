@@ -6,6 +6,7 @@ import {
 import { defaultRangeExtractor, elementScroll, observeElementOffset, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
 import type { TurnRailItem } from './turn-rail-items.ts'
+import { watchTurnWave } from './turn-wave.ts'
 import css from './TurnNavigator.module.css'
 
 interface TurnNavigatorProps {
@@ -56,7 +57,6 @@ const TurnMark = memo(function TurnMark({
   const classes = [css.mark]
   if (item.anchor.kind === 'unloaded') classes.push(css.markUnloaded)
   if (active) classes.push(css.markActive)
-  else if (previewId !== undefined) classes.push(css.markPreview)
   if (busy) classes.push(css.markBusy)
   return (
     <button
@@ -95,6 +95,11 @@ function TurnNavigatorRail(
   /** While the pointer works the rail, follow must not move it under the hand. */
   const pointerInsideRef = useRef(false)
   const previewId = useId()
+  const enabled = items.length >= 2
+  useEffect(() => {
+    const element = scrollerRef.current
+    if (element && enabled) return watchTurnWave(element)
+  }, [enabled])
   const turnIndexes = useMemo(() => {
     const indexes = new Map<number, number>()
     items.forEach((item, index) => { indexes.set(item.turn, index) })
@@ -110,7 +115,7 @@ function TurnNavigatorRail(
   }, [])
   const virtualizer = useVirtualizer<HTMLDivElement, HTMLButtonElement>({
     count: items.length,
-    enabled: items.length >= 2,
+    enabled,
     directDomUpdates: true,
     directDomUpdatesMode: 'transform',
     useScrollendEvent: true,
@@ -225,7 +230,17 @@ function TurnNavigatorRail(
     scrollToIndex(activeIndex, 'if-needed', behavior)
   }, [activeIndex, items.length, viewHeight, scrollToIndex])
 
-  if (items.length < 2) return null
+  const focusTarget = useRef<number | undefined>(undefined)
+  useLayoutEffect(() => {
+    const index = focusTarget.current
+    if (index === undefined) return
+    const button = scrollerRef.current?.querySelector<HTMLButtonElement>('button[data-index="' + String(index) + '"]')
+    if (button) {
+      focusTarget.current = undefined
+      button.focus({ preventScroll: true })
+    }
+  })
+  if (!enabled) return null
   const preview = previewIndex === undefined ? undefined : items[previewIndex]
   const previewPosition = virtualItems.find(item => item.index === previewIndex)
   const fadeClasses = [css.scroller]
@@ -236,8 +251,26 @@ function TurnNavigatorRail(
       <nav
         className={css.frame}
         aria-label={t('chat.turnNavigation.label')}
+        data-turn-navigation=""
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') { setPreviewTurn(null); return }
+          if (focusedIndex === undefined || event.altKey || event.ctrlKey || event.metaKey) return
+          let index: number
+          switch (event.key) {
+            case 'ArrowUp': index = Math.max(0, focusedIndex - 1); break
+            case 'ArrowDown': index = Math.min(items.length - 1, focusedIndex + 1); break
+            case 'Home': index = 0; break
+            case 'End': index = items.length - 1; break
+            default: return
+          }
+          event.preventDefault()
+          scrollToIndex(index, 'if-needed', 'instant')
+          const button = scrollerRef.current?.querySelector<HTMLButtonElement>('button[data-index="' + String(index) + '"]')
+          if (button) button.focus({ preventScroll: true })
+          else focusTarget.current = index
+        }}
         onBlur={(event) => {
-          // A width change can hide the focused mark without another element taking focus.
+          // A hidden rail can lose focus without a new focus target.
           if (event.relatedTarget === null && getComputedStyle(event.currentTarget).display === 'none') onHiddenBlur?.()
         }}
         onPointerEnter={() => { pointerInsideRef.current = true }}
@@ -278,7 +311,7 @@ function TurnNavigatorRail(
               '--turn-preview-center': `${String(previewPosition.start + previewPosition.size / 2 - scrollTop)}px`,
             } as CSSProperties}
           >
-            <div className={css.previewPrompt}>
+            <div className={css.previewPrompt} data-turn={preview.turn}>
               {preview.prompt || t('chat.turnNavigation.turn', { turn: preview.turn })}
             </div>
             {preview.response !== '' && <div className={css.previewResponse}>{preview.response}</div>}

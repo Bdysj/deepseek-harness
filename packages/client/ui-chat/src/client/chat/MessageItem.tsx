@@ -371,8 +371,9 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
 }) {
   const data = node.data
   // A steering row shares the renderer without the action list; a synthetic projection names no durable message.
+  const [editing, setEditing] = useState(false)
   const userActions = node.kind === 'user' && data.messageId !== undefined
-    ? renderSlot('conversation.chat.user-actions', { messageId: data.messageId })
+    ? renderSlot('conversation.chat.user-actions', { messageId: data.messageId, editing, setEditing })
     : null
   const renderActions = useCallback((text: string) => (
     <MessageIconActions
@@ -384,6 +385,7 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
       t={t}
     />
   ), [data.time, t, userActions])
+  if (editing) return <>{userActions}</>
   return (
     <UserStyleBubble
       node={node}

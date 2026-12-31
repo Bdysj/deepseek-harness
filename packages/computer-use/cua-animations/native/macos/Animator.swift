@@ -94,7 +94,9 @@ struct Instruction: Decodable {
         case "settle":
             guard let owner = instruction.owner, let window else { break }
             WindowFeedback.shared.finishedInput(owner: owner)
-            WindowFeedback.shared.light(window, owner: owner)
+            if ProcessInfo.processInfo.environment["DSH_DESKTOP_CONTROL"] != "1" {
+                WindowFeedback.shared.light(window, owner: owner)
+            }
             reply(["id": id])
             return
         case "clear":

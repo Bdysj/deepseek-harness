@@ -15,7 +15,25 @@ import type { FileDragHandle } from '@deepseek-ai/dsh-util-file-drag'
 import { createSharedTextureClientExport } from './shared-texture/preload.ts'
 
 function createProductApi(): DshDesktopProductApi {
+  const listeners = new Set<(peak: number) => void>()
+  const publish = (_event: Electron.IpcRendererEvent, level: number) => {
+    for (const listener of listeners) listener(level)
+  }
+  const onOutputLevel = (listener: (peak: number) => void) => {
+    if (listeners.size === 0) {
+      ipcRenderer.on(DESKTOP_IPC.outputLevel, publish)
+      ipcRenderer.send(DESKTOP_IPC.outputWatch, true)
+    }
+    listeners.add(listener)
+    return () => {
+      if (listeners.delete(listener) && listeners.size === 0) {
+        ipcRenderer.off(DESKTOP_IPC.outputLevel, publish)
+        ipcRenderer.send(DESKTOP_IPC.outputWatch, false)
+      }
+    }
+  }
   return {
+    ...(process.platform === 'win32' && { onOutputLevel }),
     protocolVersion: 1,
     fileActions: {
       save: request => ipcRenderer.invoke(DESKTOP_IPC.fileSave, request) as Promise<FileSaveResult>,

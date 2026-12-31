@@ -17,6 +17,7 @@ import type {} from '@deepseek-ai/dsh-subprocess'
 import type {} from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-working-directory'
 import type { FsTarget } from '@deepseek-ai/dsh-fs'
+import { checkpoints } from './checkpoint.ts'
 import { GitRunner } from './git.ts'
 import { TurnRecorder } from './recorder.ts'
 import type { WorkspaceChanges } from './types.ts'
@@ -33,6 +34,12 @@ export const inject = ['subprocess', 'fs']
 
 /** Snapshot, capture, and comparison bounds. Invalid values fail plugin load. */
 export interface Config {
+  /** Optional local branch history location. */
+  historyRoot?: string
+  /** Maximum tracked source file bytes. */
+  historyLimit?: number
+  /** Approximate maximum active SQLite bytes. */
+  historyBudget?: number
   /** Milliseconds one git command may run before the turn's record is abandoned. */
   timeoutMs: number
   /** Bytes of git output retained per command; a larger diff listing abandons the record. */
@@ -50,6 +57,9 @@ export interface Config {
 
 /** Schemastery validation for {@link Config}. */
 export const Config: z<Config> = z.object({
+  historyRoot: z.string(),
+  historyLimit: z.number().min(1).step(1).default(8 * 1024 * 1024),
+  historyBudget: z.number().min(1).step(1).default(2 * 1024 ** 3),
   timeoutMs: z.number().default(3_000),
   outputMaxBytes: z.number().default(8 * 1024 * 1024),
   maxFiles: z.number().default(500),
@@ -115,7 +125,10 @@ export function apply(ctx: Context, config: Config): void {
     lifetime.abort()
     await Promise.all([...recorders.keys()].map(forget))
   })
+  const local = config.historyRoot && config.historyLimit && config.historyBudget
+    ? checkpoints(ctx, config.historyRoot, config.historyLimit, config.historyBudget) : undefined
   const service: WorkspaceChanges = {
+    ...local && { history: local.history },
     summary: (sessionId, seq) => byId.get(sessionId)?.summary(seq),
     diff: (sessionId, seq, index, signal) => byId.get(sessionId)?.diff(seq, index, signal) ?? Promise.resolve(undefined),
   }
@@ -167,17 +180,17 @@ export function apply(ctx: Context, config: Config): void {
   }
   ctx.on('fs/write-intent', async (target, actor, next) => {
     const intent = await next()
-    await capture(target, actor)
+    await Promise.all([capture(target, actor), local?.before(target, actor, intent && ('version' in intent ? intent.version : '-'))])
     return intent
   }, { prepend: true })
   ctx.on('fs/edit-intent', async (target, actor, next) => {
     const intent = await next()
-    await capture(target, actor)
+    await Promise.all([capture(target, actor), local?.before(target, actor, intent?.version)])
     return intent
   }, { prepend: true })
   ctx.on('fs/delete-intent', async (target, actor, next) => {
     const intent = await next()
-    await capture(target, actor)
+    await Promise.all([capture(target, actor), local?.before(target, actor, intent?.version)])
     return intent
   }, { prepend: true })
   ctx.on('tools/pre-execute', async (exec, next) => {

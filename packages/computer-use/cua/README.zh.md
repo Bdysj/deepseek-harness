@@ -29,6 +29,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+在对话中，`locate` 读取当前窗口，`hover` 悬停展开控件，`verify` 检查可见结果。`search` 核实输入框内容和焦点后才提交。`expect` 可等待新结果出现。画布变化需结合截图确认。
+
 Windows 和 macOS 的桌面配置启用 `chatControl: {}`。当前对话模型使用统一工具 `deepshit_computer_use`。使用 `open_folder` 指定位置和名称可直接打开文件夹。仅当前台资源管理器或访达窗口路径匹配时才报告 `verified`。若无法确认前台状态，则返回 `opened` 或 `unverified`。`find` 返回有限数量的候选，`open_file` 打开支持的文档和图片，`open_url` 打开 HTTP(S) 地址。`open_url` 省略 `app` 时使用系统默认浏览器。地址栏匹配可以确认导航，仅发出请求不能保证页面加载成功。使用 `new_draft` 和 `text` 可在记事本新标签页或文本编辑的新文档中写入未保存的草稿，结果不包含其他文档的内容。
 
 操作现有窗口时，`observe` 返回快照和短控件编号。每次操作消耗一份快照，默认只返回变化的行。按像素操作时需显式请求截图。输入结果不确定时，先确认当前界面再决定是否重试。

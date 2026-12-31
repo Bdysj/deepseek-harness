@@ -30,18 +30,10 @@ enum PointerGesture: Sendable {
     /// The 40-unit artwork view box shown in 21 pt, with its (-3, -3) corner 1.5 pt up and left of the tip.
     private static let outline: CGPath = {
         let path = CGMutablePath()
-        path.move(to: CGPoint(x: 1.833, y: 4.652))
-        func curve(_ x: Double, _ y: Double, _ cx: Double, _ cy: Double) {
-            path.addQuadCurve(to: CGPoint(x: x, y: y), control: CGPoint(x: cx, y: cy))
-        }
-        func line(_ x: Double, _ y: Double) { path.addLine(to: CGPoint(x: x, y: y)) }
-        curve(4.652, 1.833, 0, 0)
-        line(27.883, 10.984)
-        curve(27.945, 15.167, 33, 13)
-        line(21.941, 17.739)
-        curve(17.739, 21.941, 19, 19)
-        line(15.167, 27.945)
-        curve(10.984, 27.883, 13, 33)
+        path.move(to: .zero)
+        path.addLine(to: CGPoint(x: 35, y: 13))
+        path.addLine(to: CGPoint(x: 20, y: 20))
+        path.addLine(to: CGPoint(x: 13, y: 35))
         path.closeSubpath()
         var user = CGAffineTransform(a: 0.525, b: 0, c: 0, d: 0.525, tx: 0.075, ty: 0.075)
         return path.copy(using: &user)!
@@ -87,8 +79,8 @@ enum PointerGesture: Sendable {
             auraParts.append(part)
         }
         halo.path = Self.circle(10.5)
-        halo.fillColor = Self.color(106, 163, 233, 0.08)
-        halo.strokeColor = Self.color(78, 133, 211, 0.32)
+        halo.fillColor = Self.color(255, 140, 40, 0.08)
+        halo.strokeColor = Self.color(250, 112, 16, 0.32)
         halo.lineWidth = 1.25
         halo.opacity = 0
         for part in [glyph, glow] {
@@ -141,11 +133,11 @@ enum PointerGesture: Sendable {
         context.beginTransparencyLayer(auxiliaryInfo: nil)
         context.addPath(outline)
         context.setLineWidth(2.8 * 0.525)
-        context.setStrokeColor(tone(240, 246, 255))
+        context.setStrokeColor(tone(255, 251, 244))
         context.strokePath()
         context.addPath(outline)
         context.clip()
-        let colors = [tone(40, 85, 161), tone(57, 114, 203), tone(96, 150, 228)]
+        let colors = [tone(245, 93, 9), tone(255, 125, 19), tone(255, 166, 58)]
         if let gradient = CGGradient(colorsSpace: nil, colors: colors as CFArray, locations: [0, 0.6, 1]) {
             context.drawLinearGradient(
                 gradient, start: CGPoint(x: 0.6, y: 0.6), end: CGPoint(x: 14.775, y: 17.4),
@@ -244,8 +236,8 @@ enum PointerGesture: Sendable {
         let track = PointerMotion.press(from: scale, count: count, hold: hold)
         halo.removeAllAnimations()
         glow.colors = [
-            Self.color(156, 203, 255, 0), Self.color(184, 220, 255, 0.55), Self.color(230, 243, 255),
-            Self.color(184, 220, 255, 0.55), Self.color(156, 203, 255, 0),
+            Self.color(255, 196, 131, 0), Self.color(255, 215, 170, 0.55), Self.color(255, 245, 230),
+            Self.color(255, 215, 170, 0.55), Self.color(255, 196, 131, 0),
         ]
         glow.locations = [0, 0.29, 0.5, 0.71, 1]
         func run(_ part: CALayer, _ keyPath: String, _ values: [Any]) {
@@ -273,13 +265,13 @@ enum PointerGesture: Sendable {
         fill.type = .radial
         fill.startPoint = CGPoint(x: 0.5, y: 0.5)
         fill.endPoint = CGPoint(x: 1, y: 1)
-        fill.colors = [Self.color(106, 163, 233, 0.068), Self.color(78, 133, 211, 0.036), Self.color(78, 133, 211, 0)]
+        fill.colors = [Self.color(255, 140, 40, 0.068), Self.color(250, 112, 16, 0.036), Self.color(250, 112, 16, 0)]
         fill.locations = [0, 0.7, 1]
         let soft = CAShapeLayer()
         soft.strokeColor = Self.color(142, 191, 248, 0.112)
         soft.lineWidth = 3.4
         let ring = CAShapeLayer()
-        ring.strokeColor = Self.color(78, 133, 211, 0.40)
+        ring.strokeColor = Self.color(250, 112, 16, 0.40)
         ring.lineWidth = 1.2
         for part in [soft, ring] {
             part.fillColor = nil
@@ -317,7 +309,7 @@ enum PointerGesture: Sendable {
         shape.path = path
         shape.lineWidth = 1.6
         shape.lineDashPattern = [5, 4]
-        shape.strokeColor = Self.color(106, 163, 233, 0.95 * 0.72)
+        shape.strokeColor = Self.color(255, 140, 40, 0.95 * 0.72)
         shape.fillColor = nil
         return shape
     }
@@ -357,7 +349,7 @@ enum PointerGesture: Sendable {
         body.transform = CATransform3DMakeScale(0.89, 0.89, 1)
         body.position = CGPoint(x: dip, y: dip)
         glyph.contents = Self.images[lastScale]?.bright
-        glow.colors = [Self.color(230, 243, 255), Self.color(184, 220, 255, 0.85), Self.color(156, 203, 255, 0.55)]
+        glow.colors = [Self.color(255, 245, 230), Self.color(255, 215, 170, 0.85), Self.color(255, 196, 131, 0.55)]
         glow.locations = [0, 0.55, 1]
         glow.startPoint = Self.axis(0)
         glow.endPoint = Self.axis(1)
@@ -398,7 +390,7 @@ enum PointerGesture: Sendable {
         let dot = CAShapeLayer()
         dot.path = Self.circle(4)
         dot.position = point
-        dot.fillColor = Self.color(78, 133, 211, 0.95)
+        dot.fillColor = Self.color(250, 112, 16, 0.95)
         shape.addSublayer(dot)
         effects.addSublayer(shape)
     }

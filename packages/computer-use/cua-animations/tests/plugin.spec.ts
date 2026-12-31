@@ -364,3 +364,20 @@ test('cursor watches do not launch the animator, follow replacements and end ind
   withdraw()
   await vi.waitFor(() => { expect(unregister).toHaveBeenCalledOnce() })
 })
+
+test('Desktop shows the pointer without delaying input and clears it at turn end', async () => {
+  vi.stubEnv('DSH_DESKTOP_CONTROL', '1')
+  try {
+    const { ctx, p, turnEnded, submit } = await fixture()
+    await ctx.parallel('cua/operation-prepare', input)
+    const animator = await p.animator(0)
+    expect(await animator.at(0)).toMatchObject({ method: 'point', pointer })
+    submit('drag', notes)
+    animator.answer(1)
+    expect(await animator.at(1)).toMatchObject({ method: 'settle' })
+    animator.answer(2)
+    turnEnded()
+    expect(await animator.at(2)).toMatchObject({ method: 'clear' })
+    animator.answer(3)
+  } finally { vi.unstubAllEnvs() }
+})

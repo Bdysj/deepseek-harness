@@ -37,7 +37,8 @@ export const missionActivity = {
       case 'request/header': {
         const { model, reasoningEffort } = event.data.header.config
         if (state.model === model && state.effort === reasoningEffort) return state
-        return { ...state, model, effort: reasoningEffort }
+        const { effort: _previousEffort, ...timing } = state
+        return { ...timing, model, ...(reasoningEffort === undefined ? {} : { effort: reasoningEffort }) }
       }
       case 'step/start':
       case 'request/context':

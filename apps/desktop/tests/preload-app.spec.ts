@@ -24,6 +24,29 @@ beforeEach(() => {
 })
 afterEach(() => { document.body.replaceChildren(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.clearAllMocks(); vi.resetModules() })
 
+it('shares Windows output levels until the last visible rail unsubscribes', async () => {
+  vi.stubGlobal('process', { ...process, isMainFrame: true, platform: 'win32' })
+  vi.stubGlobal('location', new URL('dsh-app://app/'))
+  await import('../src/preload-app.ts')
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'dshDesktop')?.[1] as DshDesktopProductApi
+  const a = vi.fn()
+  const b = vi.fn()
+  const unsubscribe = api.onOutputLevel!(a)
+  const last = api.onOutputLevel!(b)
+  const handler = electron.ipcRenderer.on.mock.calls.find(([channel]) => channel === DESKTOP_IPC.outputLevel)?.[1] as
+    (event: unknown, level: number) => void
+  handler({}, 12)
+  unsubscribe()
+  unsubscribe()
+  handler({}, 20)
+  expect(a.mock.calls).toEqual([[12]])
+  expect(b.mock.calls).toEqual([[12], [20]])
+  expect(electron.ipcRenderer.send.mock.calls).toEqual([[DESKTOP_IPC.outputWatch, true]])
+  last()
+  expect(electron.ipcRenderer.off).toHaveBeenCalledWith(DESKTOP_IPC.outputLevel, handler)
+  expect(electron.ipcRenderer.send.mock.calls.at(-1)).toEqual([DESKTOP_IPC.outputWatch, false])
+})
+
 it('reads only native login API-key presence through the onboarding bridge', async () => {
   vi.stubGlobal('location', new URL('dsh-app://app/'))
   electron.ipcRenderer.invoke.mockResolvedValueOnce(true)

@@ -29,6 +29,8 @@ Application consent supplies English, Chinese, and Japanese display text from `s
 <a id="use-this-package"></a>
 ## Use this package
 
+In chat, `locate` reads the current window, `hover` reveals controls and `verify` checks visible evidence. `search` submits only after checking the field value and focus. Use `expect` to wait for a new result. Check canvas changes visually.
+
 On Windows and macOS the desktop profile enables `chatControl: {}`. The conversation model receives one tool, `deepshit_computer_use`. Use `open_folder` with a location and a name to open a folder directly. A matching path in the foreground Explorer or Finder window returns `verified`. An open folder without confirmed focus returns `opened` or `unverified`. Use `find` for a bounded list of matches, `open_file` for supported documents and images, and `open_url` for HTTP(S). Omit `app` on `open_url` to use the system handler. A matching address bar confirms navigation. A dispatch alone does not guarantee that the page loaded. Use `new_draft` with `text` for an unsaved Notepad tab or TextEdit document. The result omits the contents of other documents.
 
 For live windows, `observe` returns a snapshot and short element references. Actions consume that snapshot and normally return only changed rows. Request an image explicitly for pixel actions. Inspect the current view before repeating uncertain input.

@@ -6685,6 +6685,12 @@ export interface Config {
 ```ts config-catalog
 /** Snapshot, capture, and comparison bounds. Invalid values fail plugin load. */
 export interface Config {
+  /** Optional local branch history location. */
+  historyRoot?: string
+  /** Maximum tracked source file bytes. */
+  historyLimit?: number
+  /** Approximate maximum active SQLite bytes. */
+  historyBudget?: number
   /** Milliseconds one git command may run before the turn's record is abandoned. */
   timeoutMs: number
   /** Bytes of git output retained per command; a larger diff listing abandons the record. */

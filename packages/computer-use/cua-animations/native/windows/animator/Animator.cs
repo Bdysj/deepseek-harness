@@ -93,7 +93,8 @@ internal static class Animator
                 else
                 {
                     feedback.FinishedInput(instruction.Owner);
-                    if (TargetWindow.Find(instruction.Window) is { } target) feedback.Light(target, instruction.Owner);
+                    if (Environment.GetEnvironmentVariable("DSH_DESKTOP_CONTROL") != "1"
+                        && TargetWindow.Find(instruction.Window) is { } target) feedback.Light(target, instruction.Owner);
                 }
             }
             catch (Exception error) { Report("NATIVE_FEEDBACK_BORDER", error); }

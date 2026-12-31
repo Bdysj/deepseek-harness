@@ -34,11 +34,11 @@ internal sealed class FeedbackPointer : Canvas
     private readonly (Brush Fill, Brush Stroke) bright = Paint(1.18);
     /// Press glow gradients in artwork units, where the head is (0, 0) and the tail (26, 26).
     private readonly LinearGradientBrush sheen =
-        new(Stops((0, Tint(156, 203, 255, 0)), (.29, Tint(184, 220, 255, .55)), (.5, Tint(230, 243, 255)),
-                  (.71, Tint(184, 220, 255, .55)), (1, Tint(156, 203, 255, 0))))
+        new(Stops((0, Tint(255, 196, 131, 0)), (.29, Tint(255, 215, 170, .55)), (.5, Tint(255, 245, 230)),
+                  (.71, Tint(255, 215, 170, .55)), (1, Tint(255, 196, 131, 0))))
         { MappingMode = BrushMappingMode.Absolute };
     private readonly LinearGradientBrush flash =
-        new(Stops((0, Tint(230, 243, 255)), (.55, Tint(184, 220, 255, .85)), (1, Tint(156, 203, 255, .55))),
+        new(Stops((0, Tint(255, 245, 230)), (.55, Tint(255, 215, 170, .85)), (1, Tint(255, 196, 131, .55))),
             new Point(), new Point(26, 26))
         { MappingMode = BrushMappingMode.Absolute };
     private readonly TranslateTransform sweep = new();
@@ -48,8 +48,8 @@ internal sealed class FeedbackPointer : Canvas
     {
         StrokeThickness = 1.25,
         Opacity = 0,
-        Stroke = new SolidColorBrush(Color.FromArgb(82, 78, 133, 211)),
-        Fill = new SolidColorBrush(Color.FromArgb(20, 106, 163, 233))
+        Stroke = new SolidColorBrush(Color.FromArgb(82, 250, 112, 16)),
+        Fill = new SolidColorBrush(Color.FromArgb(20, 255, 140, 40))
     };
     private readonly List<(AnimationClock Clock, IAnimatable Target, DependencyProperty[] Properties)> playing = [];
     private bool placed, breathing;
@@ -77,16 +77,15 @@ internal sealed class FeedbackPointer : Canvas
         Color Tone(double red, double green, double blue) =>
             Tint(red * brightness, green * brightness, blue * brightness);
         return (new LinearGradientBrush(
-                    Stops((0, Tone(40, 85, 161)), (.6, Tone(57, 114, 203)), (1, Tone(96, 150, 228))), new Point(1, 1),
+                    Stops((0, Tone(245, 93, 9)), (.6, Tone(255, 125, 19)), (1, Tone(255, 166, 58))), new Point(1, 1),
                     new Point(28, 33))
                 { MappingMode = BrushMappingMode.Absolute },
-                new SolidColorBrush(Tone(240, 246, 255)));
+                new SolidColorBrush(Tone(255, 251, 244)));
     }
 
     internal FeedbackPointer()
     {
-        var outline = Geometry.Parse("M1.833,4.652 Q0,0 4.652,1.833 L27.883,10.984 Q33,13 27.945,15.167 " +
-                                     "L21.941,17.739 Q19,19 17.739,21.941 L15.167,27.945 Q13,33 10.984,27.883 Z");
+        var outline = Geometry.Parse("M0,0 L35,13 L20,20 L13,35 Z");
         // The 40-unit artwork view box shown in 21 px, with its (-3, -3) corner 1.5 px up and left of the tip.
         var view = new MatrixTransform(.525, 0, 0, .525, .075, .075);
         foreach (var part in new[] { rim, ink, glint })
@@ -275,10 +274,10 @@ internal sealed class FeedbackPointer : Canvas
         {
             Data = circle,
             Fill = new RadialGradientBrush(
-                Stops((0, Tint(106, 163, 233, .068)), (.7, Tint(78, 133, 211, .036)), (1, Tint(78, 133, 211, 0))))
+                Stops((0, Tint(255, 140, 40, .068)), (.7, Tint(250, 112, 16, .036)), (1, Tint(250, 112, 16, 0))))
         };
         var soft = new Path { Data = circle, StrokeThickness = 3.4, Stroke = new SolidColorBrush(Tint(142, 191, 248, .112)) };
-        var crisp = new Path { Data = circle, StrokeThickness = 1.2, Stroke = new SolidColorBrush(Tint(78, 133, 211, .40)) };
+        var crisp = new Path { Data = circle, StrokeThickness = 1.2, Stroke = new SolidColorBrush(Tint(250, 112, 16, .40)) };
         var host = new Canvas();
         foreach (var part in new[] { fill, soft, crisp })
             host.Children.Add(part);
@@ -302,7 +301,7 @@ internal sealed class FeedbackPointer : Canvas
         Y1 = from.Y,
         X2 = to.X,
         Y2 = to.Y,
-        Stroke = new SolidColorBrush(Tint(106, 163, 233, .95 * .72)),
+        Stroke = new SolidColorBrush(Tint(255, 140, 40, .95 * .72)),
         StrokeThickness = 1.6,
         // WPF measures dashes in stroke widths.
         StrokeDashArray = [5 / 1.6, 4 / 1.6]
@@ -374,7 +373,7 @@ internal sealed class FeedbackPointer : Canvas
             return;
         var trace = new Canvas { Opacity = 0 };
         trace.Children.Add(Trace(at, end));
-        trace.Children.Add(new Path { Data = new EllipseGeometry(at, 4, 4), Fill = new SolidColorBrush(Tint(78, 133, 211, .95)) });
+        trace.Children.Add(new Path { Data = new EllipseGeometry(at, 4, 4), Fill = new SolidColorBrush(Tint(250, 112, 16, .95)) });
         effects.Children.Add(trace);
         var show = Frames([0, .26], [1, 1]);
         show.BeginTime = Span(.2);

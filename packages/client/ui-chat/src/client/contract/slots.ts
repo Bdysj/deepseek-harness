@@ -70,6 +70,9 @@ export interface AssistantActionOwnerProps {
 
 /** Owner currency of durable user-message actions. */
 export interface UserActionOwnerProps {
+  /** Edit in place while keeping the message and composer draft intact. */
+  editing?: boolean
+  setEditing?: (value: boolean) => void
   /** Durable identity of the message; a synthetic projection without one offers no actions. */
   messageId: MessageId
 }

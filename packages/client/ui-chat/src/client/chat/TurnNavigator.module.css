@@ -10,8 +10,7 @@
      the composer, so its preview never needs to cross the footer. */
   z-index: 7;
   height: 0;
-  /* The Chat frame already excludes the space reserved for the Session panel.
-     Transcript padding alone is too narrow for the rail. */
+  /* The Chat frame excludes the space reserved for the Session panel. */
   width: max(0px, calc((100% - var(--dsh-chat-content-width, 100%)) / 2));
   container-type: inline-size;
   pointer-events: none;
@@ -29,7 +28,7 @@
   --turn-rail-band: calc(
     var(--dsh-conversation-viewport-height, 100dvh) - var(--dsh-composer-height, 152px)
   );
-  --turn-preview-height: 100px;
+  --turn-preview-height: 112px;
 
   position: absolute;
   top: calc(var(--turn-rail-band) / 2);
@@ -111,22 +110,18 @@
   width: 20px;
   height: 2px;
   border-radius: 2px;
-  background: var(--dsw-alias-border-l4);
+  background: var(--dsw-alias-label-caption);
+  opacity: .65;
   content: '';
-  transform: translateY(-50%) scaleX(0.6);
+  transform: translateY(-50%) scaleX(calc(.45 + var(--turn-wave, 0) * .88));
   transform-origin: left center;
   transition: transform 140ms ease, background-color 140ms ease;
 }
 
 /* Ordered before hover/active so those states keep their stronger tick. */
 .markUnloaded::before {
-  transform: translateY(-50%) scaleX(0.4);
-  opacity: 0.6;
-}
-
-.markPreview::before {
-  transform: translateY(-50%) scaleX(0.9);
-  background: var(--dsw-alias-label-tertiary);
+  transform: translateY(-50%) scaleX(calc(.32 + var(--turn-wave, 0) * .8));
+  opacity: .46;
 }
 
 .markBusy::before {
@@ -134,8 +129,26 @@
 }
 
 .markActive::before {
-  transform: translateY(-50%) scaleX(1);
+  transform: translateY(-50%) scaleX(calc(.96 + var(--turn-wave, 0) * .4));
   background: var(--dsw-alias-label-primary);
+  opacity: 1;
+}
+
+/* Freeze the moving target while the reader chooses a question. */
+.frame:is(:hover, :has(:focus-visible)) .mark::before {
+  transform: translateY(-50%) scaleX(.52);
+}
+
+.frame:is(:hover, :has(:focus-visible)) .markActive::before,
+.frame .mark:has(+ .mark[aria-describedby])::before,
+.frame .mark[aria-describedby] + .mark::before {
+  transform: translateY(-50%) scaleX(.84);
+}
+
+.frame .mark[aria-describedby]::before {
+  transform: translateY(-50%) scaleX(1.18);
+  background: var(--dsw-alias-link);
+  opacity: 1;
 }
 
 /* Keyboard focus outranks both resting states: the tick takes the brand color
@@ -153,7 +166,7 @@
 .mark:focus-visible::after {
   position: absolute;
   inset: 0 auto 0 0;
-  width: 20px;
+  width: min(20px, 100%);
   border-radius: inherit;
   outline: 1px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   /* The scroller clips the left edge; keep the marker's ring inside it. */
@@ -170,7 +183,7 @@
   );
   left: calc(100% + 10px);
   box-sizing: border-box;
-  width: 300px;
+  width: min(300px, calc(100vw - 62px));
   max-height: var(--turn-preview-height);
   overflow: hidden;
   padding: 10px 12px;
@@ -193,14 +206,23 @@
 
 .previewPrompt {
   font: var(--dsw-font-xs-strong-13);
-  -webkit-line-clamp: 1;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.previewPrompt::before {
+  content: '#' attr(data-turn);
+  color: var(--dsw-alias-label-caption);
+  margin-inline-end: 8px;
+  font-variant-numeric: tabular-nums;
 }
 
 .previewResponse {
   margin-top: 4px;
+  overflow-wrap: anywhere;
   color: var(--dsw-alias-label-caption);
   font: var(--dsw-font-xxs-12);
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
 }
 
 @keyframes dsh-turn-preview-enter {
@@ -214,19 +236,17 @@
   50% { opacity: 0.35; }
 }
 
-/* 12px edge inset, 28px hit area, and 8px clear of the transcript. */
-@container (width < 48px) {
-  .frame {
-    display: none;
-  }
+/* Keep the compact hit area within the 24px gutter reserved by the width handle. */
+@container (width < 74px) {
+  .frame { left: 4px; width: 19px; }
+  .mark::before, .mark:focus-visible::after { width: 13px; }
+  .preview { left: calc(100% + 5px); }
 }
 
-/* Main Chat also clears the width handle in ConversationRoot.module.css:
-   up to 10px wide, with 24px between the handle and the transcript. */
-@container (width < 74px) {
-  .frame:is(:global([data-conversation-variant='main']) *) {
-    display: none;
-  }
+@container (width < 24px) {
+  .frame { left: 3px; width: 14px; }
+  .preview { width: min(264px, calc(100vw - 62px)); }
+  .mark::before, .mark:focus-visible::after { width: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

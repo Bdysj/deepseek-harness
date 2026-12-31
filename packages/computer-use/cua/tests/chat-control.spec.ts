@@ -54,7 +54,7 @@ async function setup(platform = 'windows', system = false) {
     appName: 'Editor', windowId: '1', isOnScreen: true, onCurrentSpace: true, title: 'Draft',
     bounds: { x: 0, y: 0, width: 160, height: 100 },
   }
-  const behavior = { focus: '1', windows: [window], fail: '', locked: false, lost: false, notepad: false, browser: false, added: false }
+  const behavior = { focus: '1', windows: [window], fail: '', locked: false, lost: false, notepad: false, browser: false, added: false, tree: '', visual: false, pixels: 'AA==', opened: false }
   let snapshot = 0
   let value = ''
   const native = {
@@ -78,15 +78,21 @@ async function setup(platform = 'windows', system = false) {
           return {
             appHandle: 'handle', windowId: '1', snapshotId: `s${++snapshot}`, windows: behavior.windows,
             focusedWindowId: behavior.focus, truncated: false,
-            tree: behavior.browser ? '- [1] Edit "Address bar" = "example.com/maps"'
-              : behavior.notepad
-                ? '- [a] TabItem selected=false\n- [b] Button "New" automationId="AddButton" patterns=["Invoke"]\n'
+            tree: behavior.tree ? behavior.tree.replace('EMPTY', value) + (behavior.opened ? '\n  - [t] MenuItem "标记"' : '')
+              : behavior.browser ? '- [1] Edit "Address bar" = "example.com/maps"'
+                : behavior.notepad
+                  ? '- [a] TabItem selected=false\n- [b] Button "New" automationId="AddButton" patterns=["Invoke"]\n'
                   + (behavior.added ? '- [c] TabItem selected=true\n' : '')
                   + '- [d] Document valueWritable=true "Draft" = ' + JSON.stringify(behavior.added ? value : 'private note')
-                : '- [a] Edit focused "Title" = ' + JSON.stringify(value),
+                  : '- [a] Edit focused "Title" = ' + JSON.stringify(value),
           }
-        case 'screenshot': throw new NativeError('MODEL_DOES_NOT_SUPPORT_IMAGES', 'Text only')
+        case 'screenshot':
+          if (behavior.visual) return { data: behavior.pixels, pixelWidth: 160, pixelHeight: 100 }
+          throw new NativeError('MODEL_DOES_NOT_SUPPORT_IMAGES', 'Text only')
         case 'setValue': value = String(params.value); return { dispatched: true }
+        case 'mouseMove':
+          behavior.opened = true
+          return { dispatched: true, systemPointerMoved: false, hoverRoute: 'window-message' }
         case 'activate':
           if (behavior.fail === 'FOREGROUND_DENIED') throw new NativeError(behavior.fail, 'Not in front')
           return { dispatched: true }
@@ -248,4 +254,67 @@ it('creates a new blank tab before one verified write without returning prior do
   expect(result.value).toMatchObject({ status: 'verified', saved: false, route: 'background' })
   expect(JSON.stringify(result)).not.toContain('private note')
   expect(f.calls.filter(c => ['invoke', 'setValue'].includes(c.method)).map(c => c.params.elementId)).toEqual(['b', 'd'])
+})
+
+it('surfaces page search before a long browser toolbar, observes a menu and checks its outcome', async () => {
+  const f = await setup()
+  f.behavior.tree = '- [1] Edit "Address bar" = "maps"\n' + '  - [2] Button "Tab"\n'.repeat(40)
+    + '- [3] Document "Map"\n  - [4] Edit focused "搜地点" = "EMPTY"\n  - [5] Button "工具箱"'
+  const view = await f.observe()
+  expect(view.value).toMatchObject({ tree: expect.stringContaining('[e1] Edit focused "搜地点"'), filtered: true })
+  const hover = await f.act({ action: 'hover', element: 'e2', expect: '标记' })
+  expect(hover.value).toMatchObject({ status: 'verified', expectedVisible: true, tree: expect.stringContaining('标记') })
+  expect((await f.run({ action: 'verify', find: '已保存' })).value).toMatchObject({ found: false })
+  expect(f.calls.some(c => c.params.useSystemInput)).toBe(false)
+})
+
+it('submits a focused page search once without mistaking the query for a result', async () => {
+  const f = await setup()
+  f.behavior.tree = '- [a] Edit focused "搜索" = "EMPTY"'
+  await f.observe()
+  const result = await f.act({ action: 'search', element: 'e1', text: 'School', expect: 'School' })
+  expect(result.value).toMatchObject({ submitted: true, status: 'unverified' })
+  expect(f.calls.filter(c => c.method === 'pressKey')).toHaveLength(1)
+  f.behavior.tree = '- [a] Edit "搜索" = "EMPTY"'
+  await f.observe()
+  const unfocused = await f.run({ action: 'search', element: 'e1', text: 'Station' })
+  expect(unfocused.value).toMatchObject({ submitted: false })
+  expect(f.calls.filter(c => c.method === 'pressKey')).toHaveLength(1)
+})
+
+it('refreshes changed views and suppresses repeated uncertain clicks on a canvas', async () => {
+  const f = await setup()
+  f.behavior.visual = true
+  await f.run({ action: 'screenshot', app: 'Editor' })
+  const click = { action: 'click', x: 30, y: 40, screenshot: true }
+  f.behavior.tree = '- [a] Document "Map"'
+  expect((await f.run(click)).value).toMatchObject({ status: 'refreshed', dispatched: false })
+  f.behavior.pixels = 'AQ=='
+  expect((await f.run(click)).value).toMatchObject({ status: 'refreshed', dispatched: false })
+  expect((await f.run(click)).value).toMatchObject({ status: 'unverified', dispatched: true })
+  expect((await f.run({ ...click, y: 43 })).value).toMatchObject({ status: 'unverified', dispatched: false })
+  expect(f.calls.filter(c => c.method === 'click')).toHaveLength(1)
+})
+
+it('keeps page controls after typing and accepts a read-only refresh with a snapshot', async () => {
+  const f = await setup()
+  f.behavior.tree = '- [1] Edit "Address bar" = "maps"\n- [2] Document "Map"\n'
+    + '  - [a] Edit focused "搜索" = "EMPTY"\n  - [b] Button "搜索"'
+  await f.observe()
+  const changed = await f.act({ action: 'setValue', element: 'e1', text: 'School' })
+  expect(changed.value).toMatchObject({ tree: expect.stringContaining('[e2] Button'), includesControls: true })
+  const refresh = await f.run({ action: 'observe', snapshot: 's2' })
+  expect(refresh.value).toMatchObject({ snapshot: 's3', tree: expect.stringContaining('School') })
+  expect(f.calls.filter(c => c.method === 'getApp')).toHaveLength(1)
+  expect((await f.run({ action: 'observe', app: 'Editor', snapshot: 's3' })).value).toMatchObject({ snapshot: 's4' })
+})
+
+it('retains the map location when a menu changes, without resending unrelated browser tabs', async () => {
+  const f = await setup()
+  f.behavior.tree = '- [1] Edit "Address bar" = "maps"\n- [2] Document "Map"\n'
+    + '  - [a] Button "工具箱"\n  - [b] Button "学校 地图位置"\n  - [c] Text "请点击地图添加标记"'
+  await f.observe()
+  const view = await f.act({ action: 'hover', element: 'e1' })
+  expect(view.value).toMatchObject({ tree: expect.stringContaining('学校 地图位置') })
+  expect(JSON.stringify(view.value)).not.toContain('Address bar')
 })

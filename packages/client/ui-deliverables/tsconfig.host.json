@@ -9,7 +9,8 @@
     "src/index.ts",
     "src/changes.ts",
     "src/presented.ts",
-    "src/present-open.ts"
+    "src/present-open.ts",
+    "src/branch.ts"
   ],
   "references": [
     {
@@ -32,6 +33,9 @@
     },
     {
       "path": "../../deliverables/tool-present"
+    },
+    {
+      "path": "../../workspace/workspace"
     },
     {
       "path": "../../deliverables/workspace-changes"

@@ -1402,7 +1402,7 @@ describe('web e2e: long Chat scroll contract', () => {
             element.style.width = `${680 + 2 * gutter}px`
             element.style.setProperty('--dsh-chat-content-width', '680px')
           }, gutter)
-          await expect.poll(() => rail.isVisible()).toBe(gutter >= 74)
+          await expect.poll(() => rail.evaluate(element => element.getBoundingClientRect().width)).toBe(gutter >= 74 ? 28 : 19)
         }
       } finally {
         await frame.evaluate((element, style) => {

@@ -33,6 +33,8 @@ The desktop proxy preserves the byte length of unencoded `/api/file` responses a
 
 ## Application overview
 
+On Windows, visible turn navigators share a worker that reads the default playback device’s peak level. The worker transmits only changes in level (0–32) to its workspace. It never opens a microphone or saves audio. Hiding the window, closing the last navigator or enabling reduced motion stops the meter. Navigation works without audio support.
+
 The unofficial deepshit Harness fork shows a light or dark startup animation on macOS and Windows while Desktop prepares the first window. The animation closes automatically; press Escape to dismiss it sooner without interrupting startup. Desktop omits the animation when reduced motion or a screen reader is active. The welcome window uses matching light and dark artwork.
 
 Desktop reads the effective application theme from the Host startup settings response before showing the welcome or workspace window. Missing or invalid optional theme settings use system appearance; invalid values are logged. Windows workspace backgrounds remain opaque and follow the effective light/dark theme, including runtime changes; custom palettes use the built-in light/dark background approximation. macOS windows use a transparent background with sidebar vibrancy; in fullscreen the sidebar paints the opaque Web fill instead. A click on an inactive macOS workspace window reaches the page, so one click both activates the window and acts, such as switching Sessions from the sidebar.

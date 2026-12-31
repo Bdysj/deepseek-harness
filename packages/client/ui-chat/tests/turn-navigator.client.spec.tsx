@@ -25,6 +25,25 @@ const items: readonly TurnRailItem[] = Array.from({ length: 1_000 }, (_, index) 
 const t = makeTranslate(zh, commonZh)
 
 describe('TurnNavigator', () => {
+  it('previews keyboard selection across virtual pages before jumping', async () => {
+    installTurnNavigatorObserver()
+    const onNavigate = vi.fn()
+    const view = render(<TurnNavigator items={items} activeTurn={1} busyTurn={null} onNavigate={onNavigate} t={t} />)
+    const first = await view.findByRole('button', { name: '跳转到第 1 轮' })
+    act(() => { first.focus() })
+    fireEvent.keyDown(first, { key: 'ArrowDown' })
+    expect(view.getByRole('tooltip').textContent).toBe('prompt 2')
+    fireEvent.keyDown(document.activeElement!, { key: 'End' })
+    const last = await view.findByRole('button', { name: '跳转到第 1000 轮' })
+    expect(document.activeElement).toBe(last)
+    expect(view.getByRole('tooltip').textContent).toBe('prompt 1000')
+    fireEvent.keyDown(last, { key: 'Escape' })
+    expect(view.queryByRole('tooltip')).toBeNull()
+    expect(onNavigate).not.toHaveBeenCalled()
+    fireEvent.click(last)
+    expect(onNavigate).toHaveBeenCalledWith(items.at(-1))
+  })
+
   it('places the latest committed active turn on its first viewport size without scroll commands', () => {
     const observer = installTurnNavigatorObserver(null)
     const onNavigate = vi.fn()

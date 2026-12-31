@@ -29,6 +29,8 @@ kind: "package-bundle"
 <a id="use-this-package"></a>
 ## 使用本包
 
+Web 配置在 DSH 主目录下的 `checkpoints` 目录启用本地文件历史。
+
 Web 角色提示建议独立成段地链接已生成的文件，并用 Markdown 围栏输出新图示、图表和 HTML 原型。预览不会新增工具或追加模型请求。
 
 Web 和桌面端的各智能体预设共享宿主插件 `compaction-settings`。在[模型设置](../../client/ui-settings-models/README.zh.md)中修改当前配置后，无需重启会话。

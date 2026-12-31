@@ -1,0 +1,45 @@
+.edit, .editor button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  padding: 5px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.edit:hover, .editor button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.editor {
+  margin: 12px 0;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 16px;
+  padding: 12px 16px;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  color: var(--dsw-alias-label-secondary);
+}
+.editor textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.6;
+  background: transparent;
+  border: 0;
+}
+.line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.line:empty { display: none; }
+.line small { margin-inline-end: auto; }
+.editor .primary { background: var(--dsw-alias-link); color: white; padding: 7px 12px; }
+.editor .primary:hover { background: var(--dsw-alias-link); filter: brightness(.93); }
+.editor button:disabled { cursor: default; opacity: .55; }
+.editor pre { white-space: pre-wrap; max-height: 220px; overflow: auto; }
+.editor details { max-height: 280px; overflow: auto; }
+.editor summary { cursor: pointer; }

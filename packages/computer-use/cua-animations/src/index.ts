@@ -72,7 +72,8 @@ export function apply(ctx: Context, config: Config): void {
     return animator.request(message)
   }
   ctx.effect(() => () => animator.dispose(), 'dsh-cua-animations.animator')
-  if (process.env.DSH_DESKTOP_CONTROL === '1') return
+  const desktop = process.env.DSH_DESKTOP_CONTROL === '1'
+  const drawing = new Map<SessionId, Promise<void>>()
   ctx.on('cua/operation-prepare', ({ sessionId, windowId, input }) => {
     if (input === undefined) return
     switch (input.type) {
@@ -80,7 +81,11 @@ export function apply(ctx: Context, config: Config): void {
         // The pointer is drawn inside a window, so pointer input that names none is not drawn.
         if (windowId === undefined) return
         const pointer = { x: input.x, y: input.y, gesture: input.gesture }
-        return send({ method: 'point', owner: sessionId, window: windowId, pointer, timeoutMs: config.timeoutMs })
+        const point = send({ method: 'point', owner: sessionId, window: windowId, pointer, timeoutMs: config.timeoutMs })
+        if (!desktop) return point
+        // Keep Desktop input independent of animator startup and motion.
+        drawing.set(sessionId, point.catch(failed))
+        return
       }
       case 'key':
       case 'text':
@@ -92,13 +97,25 @@ export function apply(ctx: Context, config: Config): void {
   })
   ctx.on('cua/operation-submit', ({ sessionId, target, finished }) => {
     // The arguments of `activate` and of `show` on an application name no window; the settled request reports it.
-    void finished.then(({ windowId }) => {
+    void finished.then(async ({ windowId }) => {
       const window = target?.windowId ?? windowId
+      if (desktop) {
+        const pending = drawing.get(sessionId)
+        if (!pending) return
+        await pending
+        if (drawing.get(sessionId) !== pending) return
+        drawing.delete(sessionId)
+      }
       if (window !== undefined) return send({ method: 'settle', owner: sessionId, window })
     }).catch(failed)
   })
   const clear = (owner: SessionId): void => {
+    const pending = drawing.get(owner)
+    drawing.delete(owner)
     if (animator.running) animator.request({ method: 'clear', owner }).catch(failed)
+    if (pending) void pending.then(() => {
+      if (animator.running && !drawing.has(owner)) return animator.request({ method: 'clear', owner })
+    }).catch(failed)
   }
   ctx.on('session/event', (session, event) => {
     if (event.type === 'turn/end') clear(session.id)

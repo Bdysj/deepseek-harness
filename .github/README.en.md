@@ -16,6 +16,12 @@
 
 **DeepShit Harness** is an unofficial joke fork of [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). The core is untouched, still the serious everything-is-a-plugin agent harness; the skin is thoroughly ruined. The installers here are published by the community and are **not published or endorsed by DeepSeek AI**.
 
+## What’s new in 0.3.54
+
+- Edit an earlier question to branch without losing the original chat. Keep files or preview recorded changes and restore them locally. Other edits are protected. Undo the last restore without a GitHub account.
+- Computer Use shows the agent’s orange pointer. Background actions leave your pointer in place. Foreground actions can use the system mouse. The agent can locate page controls and verify results.
+- Hover over a tick on the left to preview a question and click to jump. Windows Desktop responds to playback levels and pauses the animation on hover.
+
 ## 🎬 The whole thing in 32 seconds
 
 https://github.com/user-attachments/assets/9c5bdf21-984f-4e98-9bc1-953c497e0348

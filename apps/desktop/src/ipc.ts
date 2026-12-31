@@ -43,6 +43,8 @@ export const DESKTOP_IPC = {
   updatesPresentation: 'dsh-desktop:updates-presentation',
   nativeThemeSet: 'dsh-desktop:native-theme-set',
   windowFullscreen: 'dsh-desktop:window-fullscreen',
+  outputLevel: 'dsh-desktop:output-level',
+  outputWatch: 'dsh-desktop:output-watch',
   windowsAppearance: 'dsh-desktop:windows-appearance',
   effectChrome: 'dsh-desktop:effect-chrome',
   linuxMaximized: 'dsh-desktop:linux-maximized',
@@ -75,6 +77,8 @@ export interface DesktopUpdateState {
 
 /** Product documents cannot supply update versions, package URLs, or installation authorization. */
 export interface DshDesktopProductApi {
+  /** Receive a quantized playback peak, from silence (0) to full scale (32). */
+  readonly onOutputLevel?: (listener: (peak: number) => void) => () => void
   readonly fileActions: DesktopFileActions
   readonly protocolVersion: 1
   readonly browser: DesktopBrowserBridge

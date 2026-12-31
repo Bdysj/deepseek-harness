@@ -29,6 +29,7 @@ import { expectWrappedTerminalCommand } from './terminal-command-browser.ts'
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/navigation-panes', import.meta.url))
 const SEED = join(SNAPSHOT_DIR, 'session.v3.jsonl')
 const TRAJECTORY_EXPECTED = join(SNAPSHOT_DIR, 'trajectory.expected.md')
+const TURN_PREVIEW_EXPECTED = join(SNAPSHOT_DIR, 'turn-preview.expected.md')
 const TIMING_EXPECTED = join(SNAPSHOT_DIR, 'timing.expected.md')
 const SEARCH_EXPECTED = join(SNAPSHOT_DIR, 'search-results.expected.md')
 const ID_SEARCH_EXPECTED = join(SNAPSHOT_DIR, 'search-id-results.expected.md')
@@ -243,7 +244,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
   }, 90_000)
 
   // Opening the Session derives its title, so keep this after the cold-search snapshot.
-  it.skipIf(MODE === 'record')('shows the turn rail when the saved transcript width leaves room', async () => {
+  it.skipIf(MODE === 'record')('keeps the turn rail accessible around the transcript width handle', async () => {
     await ensureSeedOpen(page)
     const frame = page.locator('[data-chat-aside]')
     const transcript = page.locator('[data-chat-flow]').first()
@@ -257,7 +258,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
 
     await setFrame(800)
     await expect.poll(() => width(transcript)).toBe(680)
-    await rail.waitFor({ state: 'hidden' })
+    await expect.poll(() => width(rail)).toBe(19)
 
     await setFrame(920)
     const handle = page.locator('[data-width-handle="right"]')
@@ -271,8 +272,8 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     await page.mouse.up()
     await expect.poll(() => width(transcript)).toBe(640)
 
-    // A narrower transcript leaves room for the rail at the same viewport width.
     await setFrame(800)
+    await expect.poll(() => width(rail)).toBe(28)
     await rail.getByRole('button').first().waitFor({ state: 'visible' })
     const warningStart = tripwire.warnings.length
     await page.reload({ waitUntil: 'load' })
@@ -285,11 +286,16 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     await mark.focus()
     expect(await mark.evaluate(element => element.matches(':focus-visible'))).toBe(true)
     await setFrame(760)
-    await rail.waitFor({ state: 'hidden' })
-    await expect.poll(() => transcript.locator('..').evaluate(element => ({
-      focused: element === document.activeElement,
-      outline: getComputedStyle(element).outlineStyle,
-    }))).toEqual({ focused: true, outline: 'none' })
+    await expect.poll(() => width(rail)).toBe(19)
+    expect(await mark.evaluate(element => element === document.activeElement)).toBe(true)
+    const preview = rail.getByRole('tooltip')
+    await expect.poll(() => width(preview)).toBeGreaterThan(200)
+    await compareOrRefreshGolden(TURN_PREVIEW_EXPECTED,
+      await captureStableAria(page, '[data-turn-navigation] [role="tooltip"]', scaffold.workspaceCwd), MODE)
+    await mark.press('ArrowDown')
+    await expect.poll(() => preview.textContent()).toContain('Navigation Summary')
+    await page.keyboard.press('Escape')
+    await preview.waitFor({ state: 'hidden' })
     await setFrame(800)
     await rail.getByRole('button').first().waitFor({ state: 'visible' })
   })

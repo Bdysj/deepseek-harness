@@ -690,6 +690,9 @@ describe('session.list projections column', () => {
           content: [{ type: 'text', text: 'ancestor prompt' }],
           source: { kind: 'user' },
         }), { surfaceOp: 'append' }).time
+        parent.append('request/header', {
+          header: { config: { provider: 'p', model: 'used' } }, reason: 'initial',
+        })
         parent.append('session/title', { title: 'Forked title', messageSeqs: [], source: { kind: 'user' } })
         parent.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
         const events = parent.snapshotEvents()
@@ -703,7 +706,10 @@ describe('session.list projections column', () => {
       }, { inject: ['sessions'] }))
       if (child === undefined) throw new Error('child was not forked')
       expect(child.header.isSeeded).toBe(true)
-      expect(child.inheritedEventCount).toBe(4)
+      expect(child.inheritedEventCount).toBe(5)
+      const activity = first.sessionProjections.getProjections(child).values.missionActivity
+      expect(activity).toMatchObject({ phase: 'done', model: 'used' })
+      expect(JSON.parse(JSON.stringify(activity))).toStrictEqual(activity)
       await first.sessionProjectionCache.write(child)
       header = child.header
       lastSeq = child.seq - 1
@@ -943,7 +949,8 @@ it('projects only phase transitions and routing from the recorded parent and chi
       state = next
     }
     expect(state.ended).toBeGreaterThan(state.since)
-    expect(Object.keys(state).sort()).toEqual(['effort', 'ended', 'model', 'phase', 'since'])
+    expect(Object.keys(state).sort()).toEqual(['ended', 'model', 'phase', 'since'])
+    expect(JSON.parse(JSON.stringify(state))).toStrictEqual(state)
     result.push({ model: state.model, phases })
   }
   expect(result).toMatchInlineSnapshot(`

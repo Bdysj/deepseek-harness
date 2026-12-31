@@ -140,6 +140,8 @@ it('includes the diagnostic worker in the archive selected by the shipping file 
   await mkdir(join(appDir, 'lib'), { recursive: true })
   await mkdir(resources)
   const worker = join(appDir, 'lib', 'operation-report-worker.js')
+  const meter = join(appDir, 'lib', 'output-meter-worker.js')
+  await writeFile(meter, 'export {}')
   const excluded = join(appDir, 'lib', 'not-shipped.js')
   await writeFile(worker, 'export {}')
   await writeFile(excluded, 'export {}')
@@ -152,7 +154,7 @@ it('includes the diagnostic worker in the archive selected by the shipping file 
   const filter = matcher.createFilter()
   const files: string[] = []
   const metadata = new Map<string, Stats>()
-  for (const file of [worker, excluded]) {
+  for (const file of [worker, meter, excluded]) {
     const stat = await lstat(file)
     if (filter(file, stat)) {
       files.push(file)
@@ -164,6 +166,7 @@ it('includes the diagnostic worker in the archive selected by the shipping file 
   }).pack([{ src: appDir, destination, files, metadata }])
   const archive = await readAsar(join(resources, 'app.asar'))
   expect(archive.getFile('lib/operation-report-worker.js').size).toBe(Buffer.byteLength('export {}'))
+  expect(archive.getFile('lib/output-meter-worker.js').size).toBe(Buffer.byteLength('export {}'))
   expect(() => archive.getFile('lib/not-shipped.js')).toThrow()
 })
 

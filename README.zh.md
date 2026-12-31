@@ -4,7 +4,11 @@
 
 **DeepShit Harness** 是 DeepSeek Harness 的非官方视觉分支。[分支预览版](https://github.com/Bdysj/deepseek-harness/releases) 不是 DeepSeek AI 发布或认可的版本。下文的 `@deepseek-ai` 命令使用上游软件包。
 
-**[桌面版 0.3.53](https://github.com/Bdysj/deepseek-harness/releases/tag/desktop-v0.3.53)** · [Windows x64 下载](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.53/Deepshit-Harness-win-x64.exe) · [macOS Apple Silicon 下载](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.53/Deepshit-Harness-mac-arm64.dmg)
+**[桌面版 0.3.54](https://github.com/Bdysj/deepseek-harness/releases/tag/desktop-v0.3.54)** · [Windows x64 下载](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.54/Deepshit-Harness-win-x64.exe) · [macOS Apple Silicon 下载](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.54/Deepshit-Harness-mac-arm64.dmg)
+
+- 编辑历史消息会创建新分支，原对话仍可查看。保留当前文件，或预览后恢复有记录的修改。检测到其他编辑会保护文件。支持撤销上次恢复，无需 GitHub。
+- 电脑操作用橙色箭头显示智能体位置。后台操作保留你的指针，前台操作可能使用系统鼠标。新增页面控件定位和动作结果检查。
+- 悬停左侧刻度预览问题，点击跳转。Windows 桌面版的刻度随播放音量变化，悬停时静止。
 
 - 在侧栏的“更多”中打开任务总览，查看需要处理、正在运行和最近结束的对话。两个对话同时活跃 5 秒后，侧栏会自动显示入口。可在通用设置中修改显示方式和触发数量。
 - 展开对话可查看子智能体、模型和共享任务。点击具体任务即可返回对应对话。看板复用已有状态，无需额外调用模型。

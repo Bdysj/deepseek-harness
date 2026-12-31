@@ -120,7 +120,7 @@ public:
             dx::DirectXPixelFormat::B8G8R8A8UIntNormalized, 3, size);
         session = pool.CreateCaptureSession(item);
         if (auto cursor = session.try_as<capture::IGraphicsCaptureSession2>())
-            cursor.IsCursorCaptureEnabled(false);
+            cursor.IsCursorCaptureEnabled(true);
         if (auto secondary = session.try_as<capture::IGraphicsCaptureSession6>())
             secondary.IncludeSecondaryWindows(true);
         if (winrt::Windows::Foundation::Metadata::ApiInformation::IsPropertyPresent(

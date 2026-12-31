@@ -115,6 +115,8 @@ type WorkspaceFileDiff =
 ```ts type-equiv
 /** Serves the summaries and file comparisons the recorder keeps for live Sessions. */
 interface WorkspaceChanges {
+  /** Local file recovery when the profile supplies a private storage directory. */
+  history?: import('./history.ts').History
   /**
    * The summary announced by one `workspace/changes` event.
    * @param sessionId - the Session that appended the event.

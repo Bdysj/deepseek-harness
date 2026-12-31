@@ -138,7 +138,7 @@ final class CaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         if #available(macOS 14.2, *) { configuration.includeChildWindows = includeChildWindows(for: selected.window.windowID) }
         configuration.pixelFormat = kCVPixelFormatType_32BGRA
         configuration.minimumFrameInterval = CMTime(seconds: 1 / frameRate, preferredTimescale: 1_000_000_000)
-        configuration.showsCursor = false
+        configuration.showsCursor = true
         configuration.queueDepth = 3
         configuration.capturesAudio = false
         return configuration

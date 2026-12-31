@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-In the desktop app, Electron draws the monitor-edge gradient and this plugin skips the window animator. In standalone profiles, `dsh-cua-animations` marks the window that Computer Use operates with a click-through cobalt border and shows the target of pointer actions. A separate native process, the animator, draws both overlays. You can keep the indicators visible with reduced motion or disable the component to hide both. Computer Use continues to work without the plugin or a built animator.
+In the desktop app, Electron draws the monitor-edge gradient and the native animator draws the pointer. In standalone profiles, `dsh-cua-animations` marks the window that Computer Use operates with a click-through cobalt border and shows the target of pointer actions. A separate native process, the animator, draws both overlays. You can keep the indicators visible with reduced motion or disable the component to hide both. Computer Use continues to work without the plugin or a built animator.
 
 ## Table of Contents
 
@@ -24,6 +24,8 @@ In the desktop app, Electron draws the monitor-edge gradient and this plugin ski
 
 <a id="use-this-package"></a>
 ## Use this package
+
+An orange arrow marks the agent’s target in the window and preview. Desktop input continues while the arrow moves. Ending the turn clears the indicator.
 
 Turning on [Computer Use](../cua/README.md) also loads **Computer use animations** on macOS and Windows. When the component is active and the animator executable exists, the plugin registers with CUA's `cuaAnimationPreference` and **Show operation animations** appears under **Preferences**.
 

@@ -1,0 +1,1 @@
+- 'tooltip "#1NavScenario: first run bash to print exactly NAVI… FIRST_DONE"'
