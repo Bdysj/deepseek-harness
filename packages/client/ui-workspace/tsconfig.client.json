@@ -10,6 +10,12 @@
   ],
   "references": [
     {
+      "path": "../../team/agent-team"
+    },
+    {
+      "path": "../ui-settings/tsconfig.client.json"
+    },
+    {
       "path": "../config"
     },
     {

@@ -28,6 +28,8 @@ Desktop and Web interactions follow the [product analytics policy](../product-an
 <a id="conversation-assembly"></a>
 ## Conversation assembly
 
+The `conversation.hero.preview` slot below the standalone new-chat input can display active tasks. Embedded conversations keep their existing layout.
+
 The client event `conversation/history-review` supplies the session, visible turn and approximate reading position. An empty foreground composer can show a suggestion 300 ms after a reply finishes or after a qualifying history review. Typing an unrelated draft hides the suggestion until the draft is cleared. Refocusing or scrolling reuses the pending result. Tab inserts the suggestion into the draft, Esc dismisses it and Enter submits the edited draft.
 
 After a live answer completes, the focused composer may offer a single suggestion. Tab or a click inserts the remaining text as an editable draft. Escape dismisses it. The host retains one suggestion per chat until acceptance, dismissal or the next user message. Reopening a chat can recover the same suggestion during this host lifetime.

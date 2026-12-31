@@ -1,6 +1,6 @@
 /** Registers the sidebar shell and global panel navigation. */
 import type {} from '@deepseek-ai/dsh-client-product-analytics/client'
-import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import { Service, type Context as ClientContext } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
@@ -44,6 +44,36 @@ interface WorkspaceNavigation {
   startSession(workspaceId?: Parameters<SidebarRootInjected['startSession']>[0]): void
 }
 
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    sidebarPins: SidebarPins
+  }
+}
+
+/** Integrate automatically visible launchers with the same More and Unpin actions. */
+class SidebarPins extends Service {
+  private readonly handlers = new Map<string, (pinned: boolean) => void>()
+
+  constructor(ctx: ClientContext, private readonly pins: ReturnType<typeof createPanelPins>) {
+    super(ctx, 'sidebarPins')
+  }
+
+  bind(id: string, change: (pinned: boolean) => void): () => void {
+    this.handlers.set(id, change)
+    return () => { this.handlers.delete(id) }
+  }
+
+  show(id: string, visible: boolean): void {
+    this.pins.setPinned(id, visible)
+  }
+
+  choose(id: string, pinned: boolean): void {
+    const change = this.handlers.get(id)
+    if (change) change(pinned)
+    else this.show(id, pinned)
+  }
+}
+
 /** Services required by the sidebar plugin. */
 export const inject = ['slots', 'layout', 'uiWorkspace', 'locale', 'shortcuts']
 
@@ -70,6 +100,7 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.slots.subscribe('sidebar.panellist', syncPanels), 'ui-sidebar: panel entries')
   ctx.effect(() => ctx.locale.subscribe(syncPanels), 'ui-sidebar: panel labels')
   const panelPins = createPanelPins()
+  const visibility = new SidebarPins(ctx, panelPins)
   const entryActions = {
     getSnapshot: () => ctx.slots.entriesOfSlot('sidebar.panellist.actions').length > 0,
     subscribe: (listener: () => void) => ctx.slots.subscribe('sidebar.panellist.actions', listener),
@@ -81,7 +112,7 @@ export function apply(ctx: ClientContext): void {
     startSession: (workspaceId) => { workspaceNavigation.startSession(workspaceId) },
     toggleSidebar: () => { ctx.layout.toggleSidebar() },
     selectPanel: (id) => { ctx.layout.selectPanel(id) },
-    setPinned: panelPins.setPinned,
+    setPinned: (id, pinned) => { visibility.choose(id, pinned) },
     trackEntryClick: (attributes) => { ctx.get('productAnalytics')?.track('sidebar_menu_click', attributes) },
     hooks: { panels, shortcuts: ctx.shortcuts.catalog, entryPins: panelPins.unpinned, entryActions },
   })

@@ -28,6 +28,8 @@ kind: "package-reference"
 <a id="conversation-assembly"></a>
 ## Conversation 组装
 
+独立新对话输入框下方的 `conversation.hero.preview` 插槽可显示活动任务摘要。嵌入式对话沿用原有布局。
+
 客户端事件 `conversation/history-review` 提供会话、可见轮次和估计的阅读位置。前台空输入框可在回复结束 300 毫秒后或用户主动回顾历史时显示建议。输入其他内容时隐藏建议，清空草稿时恢复。重新聚焦或滚动时复用同一结果。Tab 将建议填入草稿，Esc 忽略，Enter 发送编辑后的草稿。
 
 实时回答结束后，当前输入框可显示一条建议。按 Tab 或点击可把剩余文本填入草稿。按 Esc 忽略。在本次应用运行期间，每个会话只保留一条建议，直到用户采纳、忽略或发送下一条消息。

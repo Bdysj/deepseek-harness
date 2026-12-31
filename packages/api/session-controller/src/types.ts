@@ -17,6 +17,14 @@ export type { SessionListMetadata } from '@deepseek-ai/dsh-session-query/types'
 
 declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionMap {
+    /** Latest workspace activity without conversation or tool content. */
+    missionActivity: {
+      phase: 'idle' | 'model' | 'read' | 'write' | 'command' | 'desktop' | 'tool' | 'waiting' | 'retry' | 'compact' | 'done' | 'failed' | 'stopped'
+      since: number
+      ended: number
+      model?: string | undefined
+      effort?: string | undefined
+    }
     /** Eligible latest failed turn/end for an empty prompt, or null. */
     conversationContinuation: SessionSeq | null
     /**

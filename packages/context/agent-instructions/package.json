@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-agent-instructions",
   "description": "Workspace context loader for AGENTS.md/CLAUDE.md instruction files",
-  "version": "0.3.52",
+  "version": "0.3.53",
   "publishConfig": {
     "access": "public"
   },

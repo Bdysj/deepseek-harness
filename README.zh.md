@@ -4,8 +4,10 @@
 
 **DeepShit Harness** 是 DeepSeek Harness 的非官方视觉分支。[分支预览版](https://github.com/Bdysj/deepseek-harness/releases) 不是 DeepSeek AI 发布或认可的版本。下文的 `@deepseek-ai` 命令使用上游软件包。
 
-**[桌面版 0.3.52](https://github.com/Bdysj/deepseek-harness/releases/tag/desktop-v0.3.52)** · [Windows x64 下载](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.52/Deepshit-Harness-win-x64.exe) · [macOS Apple Silicon 下载](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.52/Deepshit-Harness-mac-arm64.dmg)
+**[桌面版 0.3.53](https://github.com/Bdysj/deepseek-harness/releases/tag/desktop-v0.3.53)** · [Windows x64 下载](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.53/Deepshit-Harness-win-x64.exe) · [macOS Apple Silicon 下载](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.53/Deepshit-Harness-mac-arm64.dmg)
 
+- 在侧栏的“更多”中打开任务总览，查看需要处理、正在运行和最近结束的对话。两个对话同时活跃 5 秒后，侧栏会自动显示入口。可在通用设置中修改显示方式和触发数量。
+- 展开对话可查看子智能体、模型和共享任务。点击具体任务即可返回对应对话。看板复用已有状态，无需额外调用模型。
 - 压缩上下文时，如果同一服务商和模型仍支持上次成功回答的推理强度，摘要会沿用该设置，便于复用输入缓存。实际命中率取决于服务商。
 - 使用明确配置了 API 密钥的 OpenAI Responses 接口时，继承同一父会话的子智能体可以合并同时发起的相同摘要请求。每个智能体独立保留历史，也可以单独取消。
 - Windows 电脑操作支持与桌面应用交互。前台操作可能接管鼠标和键盘。

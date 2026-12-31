@@ -7,6 +7,7 @@
  * pushed through the control stream.
  */
 
+import { missionActivity } from '../src/mission-activity.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -549,7 +550,9 @@ describe('session.list projections column', () => {
     const row = response.value.items.find(item => item.sessionId === session.id)
     expect(row?.projections?.kind).toBe('sequenced')
     expect(Object.keys(row?.projections?.values ?? {})).toEqual([...ctx.sessionProjections.summaryKeys()])
-    expect(Object.keys(row?.projections?.values ?? {})).toEqual(['sessionListMetadata', 'conversationContinuation'])
+    expect(Object.keys(row?.projections?.values ?? {})).toEqual([
+      'sessionListMetadata', 'conversationContinuation', 'missionActivity',
+    ])
     expect(row?.projections?.values.conversationContinuation).toBeNull()
   })
 
@@ -870,12 +873,14 @@ describe('Session control projection frames', () => {
           { key: 'test/last-user', val: { text: 'm0' } },
           { key: 'sessionListMetadata', val: { blank: true, lastPromptAt: 100 } },
           { key: 'conversationContinuation', val: null },
+          { key: 'missionActivity', val: { phase: 'idle', since: 0, ended: 0 } },
           { key: 'imageLimits', val: ctx.attachments.imageLimits },
         ],
       },
       {
         type: 'projection', sessionId: session.id, seq: 1, changes: [
           { key: 'sessionListMetadata', val: { blank: false, lastPromptAt: 100 } },
+          { key: 'missionActivity', val: { phase: 'model', since: 200, ended: 0 } },
         ],
       },
       {
@@ -914,6 +919,7 @@ describe('Session control projection frames', () => {
           { key: 'test/last-user', val: { text: 'm0' } },
           { key: 'sessionListMetadata', val: { blank: true, lastPromptAt: 100 } },
           { key: 'conversationContinuation', val: null },
+          { key: 'missionActivity', val: { phase: 'idle', since: 0, ended: 0 } },
           { key: 'imageLimits', val: ctx.attachments.imageLimits },
         ],
       },
@@ -921,4 +927,43 @@ describe('Session control projection frames', () => {
     abort.abort()
     expect(await changes.next()).toEqual({ done: true, value: undefined })
   })
+})
+
+it('projects only phase transitions and routing from the recorded parent and child', async () => {
+  const result = []
+  for (const name of ['session.v4.jsonl', 'session.1.v4.jsonl']) {
+    const file = new URL('../../../../snapshots/sdk/subagent-continuable-inheritance/' + name, import.meta.url)
+    const events = (await readFile(file, 'utf8')).trim().split('\n').slice(1)
+    let state = missionActivity.init()
+    const phases = []
+    for (const [index, line] of events.entries()) {
+      const event: SessionEvent = { ...JSON.parse(line), time: index + 1 }
+      const next = missionActivity.apply(state, event)
+      if (next.phase !== state.phase) phases.push(next.phase)
+      state = next
+    }
+    expect(state.ended).toBeGreaterThan(state.since)
+    expect(Object.keys(state).sort()).toEqual(['effort', 'ended', 'model', 'phase', 'since'])
+    result.push({ model: state.model, phases })
+  }
+  expect(result).toMatchInlineSnapshot(`
+    [
+      {
+        "model": "deepseek-v4-flash",
+        "phases": [
+          "model",
+          "tool",
+          "model",
+          "done",
+        ],
+      },
+      {
+        "model": "deepseek-v4-flash",
+        "phases": [
+          "model",
+          "done",
+        ],
+      },
+    ]
+  `)
 })

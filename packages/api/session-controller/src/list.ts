@@ -1,5 +1,6 @@
 /** Cold-safe Session list and search projection. */
 
+import { missionActivity } from './mission-activity.ts'
 import { performance } from 'node:perf_hooks'
 import { scheduler } from 'node:timers/promises'
 import type { Context } from '@deepseek-ai/cordis'
@@ -62,6 +63,7 @@ export class ApiSessionList {
    * @returns when all required registrations are ready.
    */
   async initialize(): Promise<void> {
+    await this.ctx.sessionProjections.register(missionActivity)
     await this.ctx.sessionProjections.register<'imageLimits', null>({
       key: 'imageLimits',
       stateSchema: z.null(),
