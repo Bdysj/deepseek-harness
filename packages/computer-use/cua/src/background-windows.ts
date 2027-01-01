@@ -9,18 +9,24 @@ export interface RestoredWindow {
 }
 
 const rowType = /^\s*- \[[^\]]+\] (\w+)/u
-const frameControl = /automationId="(?:TitleBar|SystemMenuBar|Item 1|Minimize|Maximize|Restore|Close|view_[124])"/u
-const container = new Set(['Window', 'Other', 'AXWindow', 'AXGroup'])
+const frameControls = [
+  /automationId="(?:TitleBar|SystemMenuBar|Item 1|Minimize|Maximize|Restore|Close|view_[124])"/u,
+  /subrole=AX(?:Close|Minimize|Zoom|FullScreen)Button\b/u,
+]
+const isFrameControl = (row: string) => frameControls.some(pattern => pattern.test(row))
+/** macOS lists the menu bar of the application with each of its windows. */
+const container = new Set(['Window', 'Other', 'AXWindow', 'AXGroup', 'AXScrollArea', 'AXSplitGroup', 'AXWebArea',
+  'AXMenuBar', 'AXMenuBarItem', 'AXMenu', 'AXMenuItem'])
 
 /**
  * Whether a minimized window still exposes its content. Some applications detach everything except the title bar.
  * @param tree - Unshortened native rows.
- * @returns False when only window frame controls and unnamed containers remain.
+ * @returns False when only window frame controls, containers and the application menu remain.
  */
 export function exposesContent(tree: string): boolean {
   return tree.split('\n').some((row) => {
     const type = rowType.exec(row)?.[1]
-    return type !== undefined && !container.has(type) && !frameControl.test(row)
+    return type !== undefined && !container.has(type) && !isFrameControl(row)
   })
 }
 
@@ -32,8 +38,8 @@ export function exposesContent(tree: string): boolean {
  * @returns Whether anything besides focus and selection differs.
  */
 export function contentChanged(before: string, after: string): boolean {
-  const content = (tree: string) => tree.split('\n').filter(row => !frameControl.test(row)).join('\n')
-    .replace(/ focused\b| selection=(?:\[[^\]]*\]|unavailable)/gu, '')
+  const content = (tree: string) => tree.split('\n').filter(row => !isFrameControl(row)).join('\n')
+    .replace(/ focused\b| selection=(?:\[[^\]]*\]|unavailable)| selectedText="(?:[^"\\]|\\.)*"/gu, '')
   return content(before) !== content(after)
 }
 

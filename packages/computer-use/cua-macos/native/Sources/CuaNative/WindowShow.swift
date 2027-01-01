@@ -123,6 +123,38 @@ extension AXWorker {
         }
     }
 
+    /// Windows of the app with their minimized state. WindowServer does not tell a minimized window from a closed or
+    /// hidden one, so off-screen windows are looked up in Accessibility.
+    func observedWindows(_ pid: Int32) throws -> [WindowInfo] {
+        var windows = NativePlatform.applicationWindows(pid)
+        let offScreen = windows.contains { !$0.isOnScreen && $0.layer == 0 }
+        let access = ax()
+        // An application that does not answer leaves the state unknown; the window list stays usable.
+        let exposed = offScreen && AXIsProcessTrusted() ? (try? access.exposedWindows(pid)) ?? [] : []
+        for index in windows.indices {
+            if windows[index].isOnScreen { windows[index].isMinimized = false; continue }
+            guard let match = exposed.first(where: { $0.id == windows[index].windowID }) else { continue }
+            windows[index].isMinimized = (try? access.boolean(match.element, "AXMinimized")) ?? nil
+        }
+        try cancellation.check()
+        return windows
+    }
+
+    /// Returns the step that puts a window back in the Dock. It leaves a minimized window, and the window that
+    /// receives the user's keyboard input, unchanged.
+    func resolveMinimize(_ id: UInt32, owner: ProcessIdentity, access: AXAccess) throws -> () throws -> JSONValue {
+        _ = try NativePlatform.ownedWindow(owner.pid, id)
+        guard let window = try access.exposedWindows(owner.pid).first(where: { $0.id == id })?.element else {
+            throw NativeFailure(code: "WINDOW_UNAVAILABLE", message: "Accessibility does not expose window \(id); refresh getWindows")
+        }
+        return {
+            let inUse = try NativePlatform.frontPID() == owner.pid && access.focusedWindowID(owner.pid) == id
+            guard !inUse, try access.boolean(window, "AXMinimized") == false else { return .object(["dispatched": .bool(false)]) }
+            try access.setAttribute(window, "AXMinimized", .bool(true))
+            return .object(["dispatched": .bool(true)])
+        }
+    }
+
     /// Return the window IDs to wait for when the app is hidden and eligible to unhide; nil leaves the app untouched.
     private func hiddenWindowIDsForShow(_ requested: UInt32?, owner: ProcessIdentity, access: AXAccess) throws -> [UInt32]? {
         let ids = NativePlatform.applicationWindows(owner.pid)

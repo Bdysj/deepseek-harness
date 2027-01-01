@@ -44,6 +44,27 @@ private func windowInfo(_ id: CGWindowID) -> [String: Any]? {
     (CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]])?.first
 }
 
+/// Whether a window is in the Dock. WindowServer reports only that it is off screen, as for a window on another Space,
+/// so Accessibility decides.
+/// - Parameter axTimeoutMs: Longest wait for one accessibility message.
+/// - Returns: Nil when Accessibility does not expose the window or does not answer.
+func windowMinimized(_ window: CGWindowID, pid: pid_t, axTimeoutMs: UInt32) -> Bool? {
+    guard let info = windowInfo(window) else { return nil }
+    if info[kCGWindowIsOnscreen as String] as? Bool == true { return false }
+    func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        guard AXUIElementSetMessagingTimeout(element, Float(axTimeoutMs) / 1000) == .success,
+              AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success else { return nil }
+        return value
+    }
+    let windows = attribute(AXUIElementCreateApplication(pid), "AXWindows") as? [AXUIElement] ?? []
+    let match = windows.first { element in
+        var id: CGWindowID = 0
+        return windowNumber?(element, &id) == .success && id == window
+    }
+    return match.flatMap { attribute($0, "AXMinimized") as? Bool }
+}
+
 /// Both hierarchies see the full live set. A window presents itself only if neither hides it.
 func presentationTargets(_ live: Set<CGWindowID>, axOwners: [CGWindowID: Set<CGWindowID>],
                          sameProcess: (CGWindowID) throws -> Bool) throws -> [CGWindowID: CGWindowID] {

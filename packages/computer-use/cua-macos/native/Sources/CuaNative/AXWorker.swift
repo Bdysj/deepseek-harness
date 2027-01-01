@@ -91,7 +91,7 @@ actor AXWorker {
     private var targets: [String: ApplicationTarget] = [:]
     private var snapshots: [SnapshotScope: NativeSnapshot] = [:]
     private var observedWindowBounds: [String: [UInt32: WindowBounds]] = [:]
-    private let cancellation: CancellationLatch
+    let cancellation: CancellationLatch
     private let axTimeout: Float
     private let textEventInterval: Double
     private let maxClickHoldMs: Int
@@ -120,7 +120,7 @@ actor AXWorker {
         generation += 1
         return "\(namespace):\(kind):\(generation)"
     }
-    private func ax() -> AXAccess {
+    func ax() -> AXAccess {
         if let access { return access }
         let created = AXAccess(timeout: axTimeout, cancellation: cancellation)
         access = created
@@ -404,7 +404,7 @@ actor AXWorker {
         let identity = try validateIdentity(handle)
         if method == "listWindows" {
             return ResolvedOperation {
-                let windows = NativePlatform.applicationWindows(identity.pid)
+                let windows = try self.observedWindows(identity.pid)
                 // Remove closed window scopes using the current WindowServer identity set.
                 let ids = Set(windows.map(\.windowID))
                 self.snapshots = self.snapshots.filter { key, _ in key.appHandle != handle || (key.windowID.map { ids.contains($0) } ?? true) }
@@ -434,6 +434,9 @@ actor AXWorker {
                 try NativePlatform.requireUnlocked(self.observeSession())
                 return .result(result)
             }
+        case "minimize":
+            let minimize = try resolveMinimize(params.windowID(), owner: identity, access: ax())
+            return ResolvedOperation { .result(try minimize()) }
         case "activate":
             return ResolvedOperation { .foreground(ForegroundPlan(appHandle: handle, identity: identity)) }
         case "getState":
@@ -590,7 +593,7 @@ actor AXWorker {
         try NativePlatform.requireAccessibility()
         if let window { _ = try NativePlatform.ownedWindow(identity.pid, window) }
         try cancellation.check()
-        let observedWindows = NativePlatform.applicationWindows(identity.pid)
+        let observedWindows = try observedWindows(identity.pid)
         let id = try identifier("snapshot")
         let scope = SnapshotScope(appHandle: handle, windowID: window)
         let tree = numbered ? try AXTreeBaseline.observe(&projection, options: options, previous: showDiff ? previousTree : nil,

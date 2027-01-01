@@ -77,8 +77,8 @@ private final class HelperController {
         guard let cast = request.cast, !cast.isEmpty, let tx = request.tx, !tx.isEmpty,
               let windowId = request.windowId, !windowId.isEmpty, let settle = request.resizeSettleMs,
               let frameRate = request.frameRate, frameRate.isFinite, frameRate > 0,
-              let timeout = request.connectTimeoutMs, timeout > 0 else {
-            output.failure(request.id, HelperFailure(code: "invalid-request", message: "start requires cast, tx, a nonempty windowId, a positive frameRate, and a positive connectTimeoutMs."))
+              let timeout = request.connectTimeoutMs, timeout > 0, let axTimeout = request.axTimeoutMs, axTimeout > 0 else {
+            output.failure(request.id, HelperFailure(code: "invalid-request", message: "start requires cast, tx, a nonempty windowId, a positive frameRate, and positive connectTimeoutMs and axTimeoutMs."))
             return
         }
         guard casts[cast] == nil else {
@@ -92,7 +92,7 @@ private final class HelperController {
                 try job.cancellation.check()
                 let selected = try await resolveWindow(windowId)
                 try job.cancellation.check()
-                let session = try CaptureSession(selected: selected, resizeSettleMs: settle, frameRate: frameRate, cast: cast, output: output) { reason, message in
+                let session = try CaptureSession(selected: selected, resizeSettleMs: settle, frameRate: frameRate, axTimeoutMs: axTimeout, cast: cast, output: output) { reason, message in
                     Task { @MainActor in
                         if job.started { self.end(cast, job: job, reason: reason, message: message) }
                         else { job.pendingEnd = (reason, message) }

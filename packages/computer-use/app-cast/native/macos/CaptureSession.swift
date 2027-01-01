@@ -26,6 +26,7 @@ final class CaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
     private let pollDone = DispatchGroup()
     private let selected: SelectedWindow
     private let frameRate: Double
+    private let axTimeoutMs: UInt32
     private let output: JSONOutput
     private let cast: String
     private let ended: (String, String?) -> Void
@@ -60,8 +61,9 @@ final class CaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
     private var pixelScale: Double
     private var needsResize = false
     private var revision: UInt64 = 0
+    private var minimized = false
 
-    init(selected: SelectedWindow, resizeSettleMs: UInt32, frameRate: Double, cast: String, output: JSONOutput,
+    init(selected: SelectedWindow, resizeSettleMs: UInt32, frameRate: Double, axTimeoutMs: UInt32, cast: String, output: JSONOutput,
          ended: @escaping (String, String?) -> Void) throws {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
             throw HelperFailure(code: "native-error", message: "Metal is unavailable for window capture.")
@@ -69,6 +71,7 @@ final class CaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         self.resizeSettleMs = resizeSettleMs
         self.selected = selected
         self.frameRate = frameRate
+        self.axTimeoutMs = axTimeoutMs
         self.cast = cast
         self.output = output
         self.ended = ended
@@ -157,7 +160,10 @@ final class CaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
                     self.worker.async { self.finish(reason: "channel-closed", message: text.isEmpty ? nil : text) }
                     return
                 }
+                // An accessibility reply can take axTimeoutMs, so it is awaited outside the worker that delivers frames.
+                let minimized = windowMinimized(self.selected.window.windowID, pid: self.selected.pid, axTimeoutMs: self.axTimeoutMs)
                 self.worker.sync {
+                    if let minimized { self.report(minimized: minimized) }
                     if kind == 1 { self.receive(text) }
                     else if let sample = self.latest {
                         self.latest = nil
@@ -169,6 +175,13 @@ final class CaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
                 }
             }
         }
+    }
+
+    /// A minimized window delivers no new frame, so the preview keeps the last one.
+    private func report(minimized: Bool) {
+        guard terminal == nil, minimized != self.minimized else { return }
+        self.minimized = minimized
+        output.send(["event": "minimized", "cast": cast, "minimized": minimized])
     }
 
     private func receive(_ text: String) {

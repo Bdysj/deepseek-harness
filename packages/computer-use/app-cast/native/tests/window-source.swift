@@ -11,7 +11,7 @@ final class SourceView: NSView {
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
-let window = NSWindow(contentRect: NSRect(x: 40, y: 120, width: 320, height: 240), styleMask: [.borderless],
+let window = NSWindow(contentRect: NSRect(x: 40, y: 120, width: 320, height: 240), styleMask: [.borderless, .miniaturizable],
                       backing: .buffered, defer: false)
 window.title = "DSH capture test"
 window.level = .floating
@@ -30,6 +30,8 @@ DispatchQueue.global().async {
         DispatchQueue.main.async {
             if line.hasPrefix("u") { view.shade = min(1, view.shade + 0.2); view.needsDisplay = true }
             if line.hasPrefix("c") { window.close(); print("{\"closed\":true}"); fflush(stdout) }
+            if line.hasPrefix("d") { window.miniaturize(nil) }
+            if line.hasPrefix("r") { window.deminiaturize(nil) }
             if line.hasPrefix("s") {
                 let tiny = NSWindow(contentRect: NSRect(x: 600, y: 600, width: 60, height: 50), styleMask: [.titled],
                                     backing: .buffered, defer: false)

@@ -12,20 +12,30 @@ const page = '- [w] Window "Chat"\n  - [m] Edit focused valueWritable=true "Mess
   + '  - [s] Button "Send" patterns=["Invoke"]\n  - [l] List "Log: SENT"'
 const frame = '- [w] Window "Chat"\n  - [t] Other "Chat" automationId="TitleBar"\n    - [c] Button "Close" automationId="Close" patterns=["Invoke"]'
 
+const macMenu = '- [b] AXMenuBar\n  - [e] AXMenuBarItem "Edit"'
+const macFrame = '- [w] AXWindow "Chat"\n  - [c] AXButton subrole=AXCloseButton\n  - [n] AXButton subrole=AXMinimizeButton\n' + macMenu
+const macPage = '- [w] AXWindow "Chat"\n  - [c] AXButton subrole=AXCloseButton\n'
+  + '  - [m] AXTextField focused valueWritable=true selectionWritable=true "Message" = "TEXT" selection=[0,0]\n'
+  + '  - [s] AXButton "Send"\n  - [l] AXStaticText "Log: SENT"\n' + macMenu
+
 /** A chat window whose application applies input while minimized and, when `frozen`, shows it only after restoration. */
-function setup(options: { frozen?: boolean; detached?: boolean; track?: boolean } = {}) {
+function setup(options: { frozen?: boolean; detached?: boolean; track?: boolean; mac?: boolean; inert?: boolean } = {}) {
   const window = { minimized: true, text: '', sent: 0 }
   let drawn = { text: '', sent: 0 }
   let refusal: string | undefined
   const calls: string[] = []
   const tree = () => {
     if (!window.minimized || !options.frozen) drawn = { text: window.text, sent: window.sent }
-    return window.minimized && options.detached ? frame : page.replace('TEXT', drawn.text).replace('SENT', String(drawn.sent))
+    if (window.minimized && options.detached) return options.mac ? macFrame : frame
+    return (options.mac ? macPage : page).replace('TEXT', drawn.text).replace('SENT', String(drawn.sent))
   }
   const windows = () => [{
     windowId: '1', appName: 'Chat', title: 'Chat', isOnScreen: !window.minimized, onCurrentSpace: null, isMinimized: window.minimized,
-    bounds: window.minimized ? { x: -32000, y: -32000, width: 160, height: 28 } : { x: 0, y: 0, width: 800, height: 600 },
-  }]
+    bounds: window.minimized && !options.mac ? { x: -32000, y: -32000, width: 160, height: 28 } : { x: 0, y: 0, width: 800, height: 600 },
+  },
+  // WindowServer keeps windows that the application closed or never showed.
+  ...options.mac ? [{ windowId: '2', appName: 'Chat', title: '', isOnScreen: false, onCurrentSpace: null,
+    bounds: { x: 0, y: 0, width: 500, height: 500 } }] : []]
   let snapshot = 0
   const native = {
     output: { schema: {}, render: () => [] },
@@ -34,7 +44,7 @@ function setup(options: { frozen?: boolean; detached?: boolean; track?: boolean 
       calls.push(method)
       const reply = () => {
         switch (method) {
-          case 'getCapabilities': return { platform: 'windows', systemInput: false, appLevelAccessibility: false, keyboard: ['window'],
+          case 'getCapabilities': return { platform: options.mac ? 'macos' : 'windows', systemInput: false, appLevelAccessibility: false, keyboard: ['window'],
             sessionLocked: false, methods: [], browser: false, coordinateSpace: 'screenshot-pixels',
             permissions: { accessibility: true, screenRecording: true } }
           case 'listApps': return [{ id: 'chat', name: 'Chat', isRunning: true, identity: null }]
@@ -50,7 +60,9 @@ function setup(options: { frozen?: boolean; detached?: boolean; track?: boolean 
             if (window.minimized) throw new NativeError('WINDOW_MINIMIZED', 'Cannot capture a minimized window')
             return { data: 'AA==', pixelWidth: 800, pixelHeight: 600 }
           case 'setValue': window.text = String(params.value); return { dispatched: true }
-          case 'invoke': window.sent++; window.text = ''; return { dispatched: true }
+          case 'invoke':
+            if (options.inert) return { dispatched: false }
+            window.sent++; window.text = ''; return { dispatched: true }
           case 'typeText': window.text += String(params.text); return { dispatched: true }
           case 'click': return { dispatched: true }
           default: throw new Error('Unexpected method ' + method)
@@ -88,6 +100,25 @@ it('reads, fills and invokes controls of a minimized window without showing it',
   expect([f.window.sent, f.count('show'), f.count('click')]).toEqual([1, 0, 0])
 })
 
+it('works in the only usable macOS window while it is minimized', async () => {
+  const f = setup({ mac: true })
+  let view = await f.observe()
+  expect(view).toMatchObject({ window: '1', minimized: true })
+  view = await f.run({ action: 'setValue', snapshot: view.snapshot, element: id(view, 'Message'), text: 'hi' })
+  expect(view).toMatchObject({ status: 'verified', minimized: true })
+  view = await f.observe()
+  expect(await f.run({ action: 'click', snapshot: view.snapshot, element: id(view, 'Send') })).toMatchObject({ status: 'changed' })
+  expect([f.window.sent, f.count('show'), f.count('click')]).toEqual([1, 0, 0])
+})
+
+it('shows the minimized macOS window when the clicked control has no default action', async () => {
+  const f = setup({ mac: true, inert: true })
+  const view = await f.observe()
+  expect(await f.run({ action: 'click', snapshot: view.snapshot, element: id(view, 'Send') }))
+    .toMatchObject({ status: 'refreshed', reason: 'WINDOW_RESTORED', dispatched: false })
+  expect([f.count('show'), f.count('click')]).toEqual([1, 0])
+})
+
 it('restores a frozen window to confirm one send instead of repeating it, then returns it to the taskbar', async () => {
   const f = setup({ frozen: true })
   const view = await f.observe()
@@ -101,6 +132,7 @@ it('restores a frozen window to confirm one send instead of repeating it, then r
 
 it.each([
   ['its application detached the content', { detached: true }, { action: 'observe' }],
+  ['a macOS application keeps only its menu bar and window buttons', { mac: true, detached: true }, { action: 'observe' }],
   ['the requested control is missing', {}, { action: 'observe', find: 'Attachment' }],
   ['the step needs pixels', {}, { action: 'screenshot' }],
 ])('restores a minimized window when %s', async (_reason, options, args) => {
@@ -183,6 +215,9 @@ it('waits for the ended turn before minimizing, blocks the next turn meanwhile a
 it('separates window frame controls and focus changes from content', () => {
   expect(exposesContent(frame)).toBe(false)
   expect(exposesContent(page)).toBe(true)
+  expect(exposesContent(macFrame)).toBe(false)
+  expect(exposesContent(macPage)).toBe(true)
   expect(contentChanged(page, page.replace(' focused', ''))).toBe(false)
   expect(contentChanged(page, page.replace('SENT', '1'))).toBe(true)
+  expect(contentChanged(macPage, macPage.replace('selection=[0,0]', 'selection=[0,2] selectedText="a\\""'))).toBe(false)
 })

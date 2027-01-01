@@ -83,6 +83,14 @@ function stale(): never {
 }
 
 const hidden = (state: State) => state.windows.find(w => w.windowId === state.windowId)?.isMinimized === true
+/**
+ * Leave out off-screen windows that macOS lists and Accessibility does not expose, such as closed panels. A window on
+ * another Space stays. An application that exposes no window keeps the whole list.
+ */
+const usable = (windows: State['windows']) => {
+  const known = windows.filter(w => w.isOnScreen || w.isMinimized !== undefined || w.onCurrentSpace === false)
+  return known.length ? known : windows
+}
 /** Editors store line breaks in their own form, and rich editors report a final one. */
 const sameText = (actual: string, expected: string) => {
   const clean = (value: string) => value.replace(/\r\n?/gu, '\n')
@@ -413,7 +421,9 @@ export function chatTools(native: Executor, config: ChatControl, control: System
         let image: unknown
         let pixels: string | undefined
         let imageError: string | undefined
-        if (options.screenshot) {
+        const minimized = 'The window is minimized. Work with these controls. If pixels are required, action=screenshot restores it in the background.'
+        if (options.screenshot && background && hidden(state)) imageError = minimized
+        else if (options.screenshot) {
           if (!windowId) return stale()
           try {
             const captureResult = await capture(appHandle, windowId)
@@ -423,9 +433,7 @@ export function chatTools(native: Executor, config: ChatControl, control: System
           catch (error) {
             execution.signal.throwIfAborted()
             if (!(error instanceof NativeError) || !['MODEL_DOES_NOT_SUPPORT_IMAGES', 'WINDOW_MINIMIZED'].includes(error.code)) throw error
-            imageError = error.code === 'WINDOW_MINIMIZED'
-              ? 'The window is minimized. Work with these controls. If pixels are required, action=screenshot restores it in the background.'
-              : error.message
+            imageError = error.code === 'WINDOW_MINIMIZED' ? minimized : error.message
           }
         }
         const title = state.windows.find(w => w.windowId === windowId)?.title
@@ -480,7 +488,7 @@ export function chatTools(native: Executor, config: ChatControl, control: System
             backgroundAvailable: wins.length > 0 }
         }
         const { appHandle } = selected
-        const windows = WindowsResult.parse(await call('listWindows', { appHandle }))
+        const windows = usable(WindowsResult.parse(await call('listWindows', { appHandle })))
         const exact = windows.find(w => w.windowId === o.window)
         const candidates = windows.filter(w => !o.window || w.title.toLowerCase().includes(o.window.toLowerCase()))
         const target = exact ?? (candidates.length === 1 ? candidates[0] : undefined)
@@ -521,7 +529,7 @@ export function chatTools(native: Executor, config: ChatControl, control: System
         // Minimizing changes the reported size and keeps the controls.
         } else if (!original.isMinimized
           && (current.bounds.width !== original.bounds.width || current.bounds.height !== original.bounds.height)) stale()
-        return windows
+        return usable(windows)
       }
       /** Nothing was sent: show the window and return a new view, because earlier coordinates and focus no longer apply. */
       const reopen = async () => ({
@@ -610,12 +618,15 @@ export function chatTools(native: Executor, config: ChatControl, control: System
       targets.delete(agent)
       // Accessibility actions reach a minimized window. Pointer and keyboard input need it on screen.
       let visible = search || a.foreground === true || (a.action !== 'invoke' && a.action !== 'setValue')
+      let converted = false
       if (background && visible) {
         const windows = WindowsResult.parse(await call('listWindows', { appHandle }))
         if (windows.find(w => w.windowId === windowId)?.isMinimized) {
           const row = state.tree.split('\n').find(line => line.trimStart().startsWith(`- [${a.element}] `))
-          if (a.action !== 'click' || a.foreground || !row?.includes('"Invoke"')) return await reopen()
+          // macOS rows omit default actions, so the invoke result tells whether the control has one.
+          if (a.action !== 'click' || a.foreground || !row || (!mac && !row.includes('"Invoke"'))) return await reopen()
           a.action = 'invoke'
+          converted = true
           visible = false
         }
       }
@@ -665,6 +676,7 @@ export function chatTools(native: Executor, config: ChatControl, control: System
         response = await dispatch(true)
       }
       const route = system ? 'foreground' : 'background'
+      if (!response.dispatched && converted) return await reopen()
       if (!response.dispatched) return { status: 'not_dispatched', route, next: 'Observe the target again.' }
       if (single) uncertain.set(agent, { key, tree: state.tree, x: a.x, y: a.y })
       try {

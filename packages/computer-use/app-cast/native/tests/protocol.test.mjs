@@ -11,7 +11,7 @@ test('helper announces its protocol, rejects an incomplete start, one without a 
   const helper = fileURLToPath(new URL(`../bin/${process.platform}-${process.arch}/dsh-app-cast-helper${suffix}`, import.meta.url))
   const input = [
     { id: 'incomplete', op: 'start', cast: 'absent' },
-    { id: 'target', op: 'start', cast: 'target', tx: 'unused', frameRate: 30, resizeSettleMs: 0, connectTimeoutMs: 1000,
+    { id: 'target', op: 'start', cast: 'target', tx: 'unused', frameRate: 30, resizeSettleMs: 0, connectTimeoutMs: 1000, axTimeoutMs: 350,
       target: { windowId: '1' } },
     { id: 'unbounded', op: 'resolveWindow', windowId: '1', lookupTimeoutMs: 1000, axTimeoutMs: 100 },
     { id: 'stop', op: 'stop', cast: 'absent' },

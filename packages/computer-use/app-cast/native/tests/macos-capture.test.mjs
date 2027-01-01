@@ -141,7 +141,7 @@ test('a visible cast arrives at the preview size, pauses while the preview resiz
       line => diagnostics.push(line))
     const captured = (width, height) => diagnostics.some(line => line.includes(`capture ${width}x${height}`))
     helper.child.stdin.write(JSON.stringify({ op: 'start', id: 'start', cast: 'test', tx: receiver.tx, windowId: identity.windowId,
-      frameRate: 30, resizeSettleMs: 500, connectTimeoutMs: 3000 }) + '\n')
+      frameRate: 30, resizeSettleMs: 500, connectTimeoutMs: 3000, axTimeoutMs: 350 }) + '\n')
     await until(() => messages.some(message => message.id === 'start'), 'capture start answered')
     const started = messages.find(message => message.id === 'start')
     if (started.error?.code === 'permission-denied') { t.skip('screen recording is not permitted for this process'); return }
@@ -179,6 +179,10 @@ test('a visible cast arrives at the preview size, pauses while the preview resiz
     const settledFrames = floored().length
     source.child.stdin.write('u\n')
     await until(() => floored().length > settledFrames, 'a new frame off the window aspect ratio arrives at its floored capture size')
+    source.child.stdin.write('d\n')
+    await until(() => messages.some(message => message.event === 'minimized' && message.minimized), 'minimized source reported')
+    source.child.stdin.write('r\n')
+    await until(() => messages.some(message => message.event === 'minimized' && !message.minimized), 'restored source reported')
     source.child.stdin.write('c\n')
     await until(() => closed, 'source window closed')
     await until(() => messages.some(message => message.event === 'ended' && message.reason === 'window-closed'),

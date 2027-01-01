@@ -64,6 +64,21 @@ func refusesInvalidRequestEnvelopes(_ source: String) {
     #expect(window.json["isOnScreen"] == .bool(true))
 }
 
+@Test func reportsMinimizedStateOnlyWhenItIsKnown() {
+    var window = WindowInfo(windowID: 7, pid: 42, appName: "Fixture", title: "",
+                            bounds: WindowBounds(x: 0, y: 0, width: 200, height: 100), isOnScreen: false, onCurrentSpace: true)
+    #expect(window.json.object?.keys.contains("isMinimized") == false)
+    window.isMinimized = true
+    #expect(window.json["isMinimized"] == .bool(true))
+}
+
+@Test(arguments: [(#"{"appHandle":"a","windowId":"7"}"#, true), (#"{"appHandle":"a"}"#, false)])
+func minimizeNamesOneWindow(params: String, admitted: Bool) throws {
+    let request = try NativeRequest(data: Data(#"{"id":"call","method":"minimize","params":\#(params)}"#.utf8))
+    let windowID = try? RequestParameters(request).windowID()
+    #expect(windowID == (admitted ? 7 : nil))
+}
+
 @Test(arguments: [
     (0, false, false, 200.0, true), (0, false, true, 0.0, true),
     (3, true, true, 200.0, true), (3, false, true, 200.0, false),

@@ -147,6 +147,8 @@ struct WindowInfo: Sendable {
     let isOnScreen: Bool
     let onCurrentSpace: Bool?
     var layer: Int = 0
+    /// Nil when Accessibility does not expose an off-screen window.
+    var isMinimized: Bool? = nil
 
     /// Normal windows remain discoverable for restoration, including when minimized or on another Space.
     var isDiscoverable: Bool {
@@ -159,6 +161,7 @@ struct WindowInfo: Sendable {
             "appName": .string(appName), "title": .string(title), "bounds": bounds.json,
             "isOnScreen": .bool(isOnScreen), "onCurrentSpace": onCurrentSpace.map(JSONValue.bool) ?? .null,
         ]
+        if let isMinimized { record["isMinimized"] = .bool(isMinimized) }
         if !isDiscoverable { record["cacheOnly"] = .bool(true) }
         return .object(record)
     }

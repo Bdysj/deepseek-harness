@@ -19,6 +19,7 @@ export function renderNativeProtocol(): { json: string; swift: string } {
     paste: traversal,
     requestPermission: PermissionGuideParameters, openPermissionSettings: PermissionSettingsParameters,
   }, [
+    z.object({ method: z.literal('minimize'), params: z.object({ appHandle: z.string().min(1), windowId: z.string().min(1) }).strict() }).strict(),
     z.object({ method: z.literal('takeWindowActivity'), params: z.object({ readKey: z.string().regex(/^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$/).optional() }).strict() }).strict(),
     z.object({ method: z.literal('startCompanion'), params: z.object({
       kind: z.literal('app-cast'), socket: z.string().min(1),

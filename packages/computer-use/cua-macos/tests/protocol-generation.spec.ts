@@ -98,6 +98,7 @@ describe('native protocol generation', () => {
     { method: 'findApps', params: { query: 'Editor', maxAppMatches: 1 } },
     { method: 'getHeldInputs', params: {} },
     { method: 'releaseHeldInputs', params: {} },
+    { method: 'minimize', params: { appHandle: 'app', windowId: '1' } },
     { method: 'takeWindowActivity', params: {} },
     { method: 'startCompanion', params: { kind: 'app-cast', socket: '/tmp/cast.sock' } },
     { method: 'applicationIcons', params: { paths: ['/Applications/Fixture.app'] } },
