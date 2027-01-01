@@ -4,7 +4,11 @@ English | [中文](README.zh.md)
 
 **DeepShit Harness** is an unofficial visual fork of DeepSeek Harness. The [fork releases](https://github.com/Bdysj/deepseek-harness/releases) are not published or endorsed by DeepSeek AI. The `@deepseek-ai` commands below refer to upstream packages.
 
-**[Desktop 0.3.55](https://github.com/Bdysj/deepseek-harness/releases/tag/desktop-v0.3.55)** · [Windows x64](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.55/Deepshit-Harness-win-x64.exe) · [macOS Apple Silicon](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.55/Deepshit-Harness-mac-arm64.dmg)
+**[Desktop 0.3.56](https://github.com/Bdysj/deepseek-harness/releases/tag/desktop-v0.3.56)** · [Windows x64](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.56/Deepshit-Harness-win-x64.exe) · [macOS Apple Silicon](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.56/Deepshit-Harness-mac-arm64.dmg)
+
+- Computer Use keeps working in minimized windows on Windows and macOS. It restores a window only when needed and minimizes it again when the turn ends.
+- New actions capture the display, zoom, use application menus, focus, drag, run steps in a batch and exchange clipboard text. Display captures show only permitted applications. Clipboard access asks once per session.
+- On Windows the built-in helper opens files, folders and addresses, finds files and exchanges clipboard text without starting PowerShell for each request.
 
 - Team mode shows Timeline immediately. By default, single-agent work shows a progress strip at three tasks and opens the panel at six on wide windows. Open a chat from Mission Control to inspect tasks and subagents.
 - In Settings → General → Data management, import DeepSeek, Codex, Claude, ChatGPT, compatible Kiro exports and role-labelled Markdown or text. Generic imports keep dialogue without attachments, tool executions or rollback checkpoints.

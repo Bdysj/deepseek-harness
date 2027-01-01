@@ -4,7 +4,11 @@
 
 **DeepShit Harness** 是 DeepSeek Harness 的非官方视觉分支。[分支预览版](https://github.com/Bdysj/deepseek-harness/releases) 不是 DeepSeek AI 发布或认可的版本。下文的 `@deepseek-ai` 命令使用上游软件包。
 
-**[桌面版 0.3.55](https://github.com/Bdysj/deepseek-harness/releases/tag/desktop-v0.3.55)** · [Windows x64 下载](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.55/Deepshit-Harness-win-x64.exe) · [macOS Apple Silicon 下载](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.55/Deepshit-Harness-mac-arm64.dmg)
+**[桌面版 0.3.56](https://github.com/Bdysj/deepseek-harness/releases/tag/desktop-v0.3.56)** · [Windows x64 下载](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.56/Deepshit-Harness-win-x64.exe) · [macOS Apple Silicon 下载](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.56/Deepshit-Harness-mac-arm64.dmg)
+
+- 电脑操作在窗口最小化时也能继续，必要时才还原窗口，并在本轮结束后收回。Windows 与 macOS 均支持。
+- 新增整屏截图、局部放大、应用菜单、聚焦、拖拽、批量步骤和剪贴板读写。整屏截图只包含已允许的应用，剪贴板每个会话询问一次。
+- Windows 由内置组件直接打开文件、文件夹和网址，查找文件并读写剪贴板，不再为每次请求启动 PowerShell。
 
 - 开启团队协作后即可查看时间线。单智能体默认从 3 项任务起显示进度条，6 项起在宽窗口展开面板。可从任务总览进入单个会话查看任务与子智能体。
 - 在「设置 → 通用设置 → 数据管理」导入 DeepSeek、Codex、Claude、ChatGPT、部分 Kiro 记录或带角色标题的 Markdown 和文本文件。通用导入仅保留对话文本，文件、工具执行记录与回滚节点不会迁移。
