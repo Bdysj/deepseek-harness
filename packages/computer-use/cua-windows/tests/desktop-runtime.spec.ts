@@ -6,7 +6,7 @@ import { AppResult, AppsResult, NativeAppsResult, StateResult } from '@deepseek-
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
-import { cp, copyFile, mkdtemp, rm } from 'node:fs/promises'
+import { cp, copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { z } from 'zod'
@@ -60,12 +60,54 @@ it.skipIf(!helperPath)('finds local targets without opening one', async () => {
   const signal = new AbortController().signal
   const run = (request: Record<string, string>) => client.request('localTarget', { ...request, delay: 50, attempts: 2 }, signal)
   expect(await run({ action: 'resolve_browser', url: 'https://example.com/' }))
-    .toMatchObject({ status: expect.stringMatching(/^(?:handler|unavailable)$/u) })
+    .toMatchObject({ status: expect.stringMatching(/^(?:handler|unavailable)$/u) as string })
   const directory = await mkdtemp(join(tmpdir(), 'dsh-target-'))
   onTestFinished(() => rm(directory, { recursive: true, force: true }))
   const path = join(directory, 'missing.txt')
   expect(await run({ action: 'open_file', path })).toEqual({ status: 'not_found', matches: [], path })
   expect(await run({ action: 'open_file', path: directory })).toMatchObject({ status: 'wrong_kind' })
+}, 60_000)
+
+// This case opens a real Explorer window and a real document. Close both after the run.
+it.skipIf(!helperPath || !process.env.DSH_CUA_TEST_OPENS_WINDOWS)('opens a folder and a document through Explorer and names their windows', async () => {
+  const { client } = await connect()
+  const signal = new AbortController().signal
+  const run = (request: Record<string, string>) => client.request('localTarget', { ...request, delay: 250, attempts: 6 }, signal)
+  const directory = await mkdtemp(join(tmpdir(), 'dsh-target-'))
+  const path = join(directory, `${basename(directory)}.txt`)
+  await writeFile(path, 'first line\nsecond line\n')
+  expect(await run({ action: 'open_folder', path: directory })).toMatchObject({ status: expect.stringMatching(/^(?:verified|opened)$/u) as string, path: directory })
+  expect(await run({ action: 'present_folder', path: directory })).toMatchObject({ status: expect.stringMatching(/^(?:verified|opened)$/u) as string })
+  expect(await run({ action: 'open_file', path })).toMatchObject({
+    status: 'opened', window: { title: expect.stringContaining(basename(directory)) as string, app: expect.any(String) as string },
+  })
+}, 60_000)
+
+// This case replaces the clipboard and puts its text back. Run it only while the clipboard holds plain text or nothing.
+it.skipIf(!helperPath || !process.env.DSH_CUA_TEST_CLIPBOARD)('exchanges clipboard text and leaves out concealed text', async () => {
+  const { client } = await connect()
+  const Reply = z.object({ status: z.string(), text: z.string().optional(), characters: z.number().optional() })
+  const run = async (request: Record<string, string | number>) => Reply.parse(
+    await client.request('localTarget', { limit: 100_000, ...request, delay: 50, attempts: 4 }, new AbortController().signal))
+  const before = await run({ action: 'read_clipboard' })
+  expect(['read', 'empty']).toContain(before.status)
+  expect(before.text?.length).toBe(before.characters)
+  const text = '第一行\r\nsecond "line" 😀'
+  try {
+    expect(await run({ action: 'write_clipboard', text })).toMatchObject({ status: 'verified' })
+    expect(await run({ action: 'read_clipboard' })).toMatchObject({ status: 'read', text, characters: text.length })
+    expect(await run({ action: 'read_clipboard', limit: 3 })).toMatchObject({ text: '第一行', characters: text.length })
+    const conceal = spawn('powershell.exe', ['-NoProfile', '-STA', '-Command', `Add-Type -AssemblyName System.Windows.Forms
+$data = New-Object Windows.Forms.DataObject
+$data.SetText('fixture secret')
+$data.SetData('ExcludeClipboardContentFromMonitorProcessing', 'x')
+[Windows.Forms.Clipboard]::SetDataObject($data, $true)`])
+    expect(await once(conceal, 'exit')).toEqual([0, null])
+    const concealed = await run({ action: 'read_clipboard' })
+    expect(concealed).toEqual({ status: 'concealed' })
+  } finally {
+    await run({ action: 'write_clipboard', text: before.text ?? ' ' })
+  }
 }, 60_000)
 
 it.skipIf(!helperPath)('describes one action argument without an application or window', async () => {

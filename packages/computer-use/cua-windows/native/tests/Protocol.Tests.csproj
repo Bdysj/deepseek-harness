@@ -11,7 +11,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-	<ProjectReference Include="../protocol/CuaProtocol.csproj" />
+    <!-- The net48 build of CuaProtocol references another System.Text.Json assembly version, so its sources compile here. -->
+    <Compile Include="../protocol/*.cs" LinkBase="protocol" />
+    <EmbeddedResource Include="../protocol.schema.json" LogicalName="DeepSeek.Cua.NativeRequestSchema.json" />
+    <PackageReference Include="JsonSchema.Net" Version="9.4.0" />
+    <PackageReference Include="System.Text.Json" Version="11.0.1" />
 	<PackageReference Include="WindowsAPICodePack" Version="8.0.15.2" />
 	<Compile Include="../entry/ActionResult.cs" Link="ActionResult.cs" />
 	<Compile Include="../entry/PatternActions.cs" Link="PatternActions.cs" />

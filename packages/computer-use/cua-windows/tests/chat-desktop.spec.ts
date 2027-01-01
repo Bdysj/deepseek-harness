@@ -94,7 +94,7 @@ it.skipIf(!helperPath || !selector)('reads a private Windows inventory fixture a
   }
   const focused = await run({ action: 'focus', snapshot: draft.snapshot, element: /\[([^\]]+)\] Edit /u.exec(draft.tree)![1] })
   // Windows reports the focus only while the probe is in front.
-  expect(focused.value).toMatchObject({ dispatched: true, status: expect.stringMatching(/^(?:verified|unverified)$/u) })
+  expect(focused.value).toMatchObject({ dispatched: true, status: expect.stringMatching(/^(?:verified|unverified)$/u) as string })
   const screen = await run({ action: 'screen' })
   const picture = screen.content.find(block => block.type === 'image')
   const shown = picture && ctx.attachments.imageHostPath(picture.attachment)
