@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import SubprocessLocal from '@deepseek-ai/dsh-subprocess-local'
+import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { desktopTarget } from '../src/desktop-targets.ts'
 
@@ -29,7 +30,23 @@ it.each([
   expect(spawn).not.toHaveBeenCalled()
 })
 
-it.skipIf(!['win32', 'darwin'].includes(process.platform))('queries the registered HTTPS handler without opening a page', async () => {
+it('sends a validated request with its limits to a connected helper and checks the reply', async () => {
+  const native = vi.fn<(request: Record<string, JsonValue>) => Promise<JsonValue>>(async () => ({ status: 'dispatched', matches: [] }))
+  const signal = new AbortController().signal
+  expect(await desktopTarget({ native }, { action: 'open_url', url: 'https://example.com/a b' }, signal, config)).toEqual({ status: 'dispatched', matches: [] })
+  await desktopTarget({ native }, { action: 'open_file', name: 'notes.txt', path: undefined }, signal, config)
+  expect(native.mock.calls.map(([request]) => request)).toEqual([
+    { action: 'open_url', url: 'https://example.com/a%20b', delay: 100, attempts: 2 },
+    { action: 'open_file', location: 'desktop', name: 'notes.txt', delay: 100, attempts: 2 },
+  ])
+  expect(native.mock.calls[1]?.[0]).not.toHaveProperty('path')
+  await expect(desktopTarget({ native }, { action: 'open_file', name: 'install.exe' }, signal, config)).rejects.toThrow()
+  expect(native).toHaveBeenCalledTimes(2)
+  native.mockResolvedValueOnce({ status: 'started', matches: [] })
+  await expect(desktopTarget({ native }, { action: 'find', name: 'notes' }, signal, config)).rejects.toThrow()
+})
+
+it.skipIf(process.platform !== 'darwin')('queries the registered HTTPS handler without opening a page', async () => {
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   await ctx.plugin(SubprocessLocal)
@@ -39,7 +56,7 @@ it.skipIf(!['win32', 'darwin'].includes(process.platform))('queries the register
   if (result.status === 'handler') expect(result.path).toBeTruthy()
 })
 
-it.skipIf(!['win32', 'darwin'].includes(process.platform))('reports a missing absolute path without searching other folders', async () => {
+it.skipIf(process.platform !== 'darwin')('reports a missing absolute path without searching other folders', async () => {
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   await ctx.plugin(SubprocessLocal)

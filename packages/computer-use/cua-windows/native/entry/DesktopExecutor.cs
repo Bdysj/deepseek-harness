@@ -141,7 +141,21 @@ internal sealed partial class DesktopExecutor(MtaDispatcher mta, StaDispatcher s
                     () => capture.Capture(app, window, context)));
             });
         if (request.Method == "captureDisplay") return await CaptureDisplay(request.Params, state, context);
+        if (request.Method == "localTarget") return await LocalTarget(request, context);
         return await ExecuteWithInputGapAsync(request, state, context, config.InputGap.For(request.Method, request.Params), cancellation);
+    }
+
+    private async Task<object> LocalTarget(NativeRequest request, RequestContext context)
+    {
+        Func<Task<object>> finish;
+        await AdmitAsync(request.Method, context.Config.InputGap.For(request.Method, request.Params), context.Cancellation);
+        try
+        {
+            DesktopSession.RequireInteractive();
+            finish = await DesktopTargets.Start(request.Params, context);
+        }
+        finally { queue.Release(); }
+        return await finish();
     }
 
     // Like a screenshot, this holds the queue only while it resolves the windows. The Host supplies the applications

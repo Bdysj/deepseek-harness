@@ -89,6 +89,9 @@ handshakeConfig.Remove("activityReadKey");
 var validGap = handshakeConfig["inputGap"]!.DeepClone();
 InputGapPolicy? PerformPolicy(string action) => ReadConfig().InputGap.For("performAction",
     JsonSerializer.SerializeToElement(new { action }));
+InputGapPolicy? TargetPolicy(string action) => ReadConfig().InputGap.For("localTarget", JsonSerializer.SerializeToElement(new { action }));
+Check(TargetPolicy("present_folder") == ReadConfig().InputGap.UseSystemInput && TargetPolicy("open_file") is null,
+    "Only the local target that can click waits for the user");
 Check(PerformPolicy(PatternActions.Focus) == ReadConfig().InputGap.Activate && PerformPolicy("Invoke.Invoke") is null,
     "Only the accessibility action that can bring a window forward waits for the keyboard");
 handshakeConfig["inputGap"]!["show"] = "off";
@@ -123,6 +126,7 @@ await NotificationCleanupChecks.Run(Check);
 AccessibilityTraversalChecks.Run(Check);
 ApplicationIconChecks.Run(Check);
 DisplayChecks.Run(Check);
+DesktopTargetChecks.Run(Check);
 SharedJobChecks.Run(Check);
 
 var request = NativeRequest.Parse(WireJson.Parse("""{"id":"one","method":"getState","params":{"appHandle":"app","maxElements":20,"maxDepth":5}}"""));

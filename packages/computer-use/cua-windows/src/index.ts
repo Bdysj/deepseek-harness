@@ -106,7 +106,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       : watchWindowActivity(ctx, config, runtime),
     getGuidance: (_kind, systemInput) => windowsGuidance(systemInput, config.inputGap, config.recentActivityWindowMs !== 'off'),
     capabilities: CAPABILITIES,
-    disposeNative: () => runtime.dispose(), heldInputState: true, restoresMinimized: true, capturesDisplays: true,
+    disposeNative: () => runtime.dispose(), heldInputState: true, restoresMinimized: true, capturesDisplays: true, opensLocalTargets: true,
     permissionParameters: (_method, permission) => ({ permission }),
   })
 }

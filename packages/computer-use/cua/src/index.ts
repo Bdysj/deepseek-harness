@@ -292,6 +292,8 @@ export interface CuaBackend {
   restoresMinimized?: boolean
   /** The helper accepts the Host-only captureDisplay operation, which shows one display with permitted applications only. */
   capturesDisplays?: boolean
+  /** The helper accepts the Host-only localTarget operation, which opens and finds local targets and exchanges clipboard text. */
+  opensLocalTargets?: boolean
   /** Registers a window read. The returned receipt handler sees the native reply only after Host decoding succeeds. */
   windowRead?: (read: CuaWindowRead) => (reply: JsonValue) => void
   /**
@@ -678,10 +680,14 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
         const unfinished = [...pending].filter(([, owner]) => owner === agent).map(([task]) => task)
         if (agent) void background.settle(agent, Promise.allSettled(unfinished))
       })
-      const captureDisplay = async (execution: Parameters<ToolDefinition['execute']>[1], display?: string) => {
-        const agent = executionAgent(execution)
+      const connected = (agent: Agent): NativeClient => {
         const client = clients.get(agent)?.nativeClient
         if (!client) throw new NativeError('NATIVE_CLOSED', 'The desktop connection closed. Observe an application again.')
+        return client
+      }
+      const captureDisplay = async (execution: Parameters<ToolDefinition['execute']>[1], display?: string) => {
+        const agent = executionAgent(execution)
+        const client = connected(agent)
         const store = await screenshotStore(ctx, { ...execution, agent }, config.screenshotTarget)
         const reply = await access.readSelected(client, execution.signal, (appHandles, signal) =>
           client.request('captureDisplay', { appHandles, ...display !== undefined && { display } }, signal))
@@ -703,6 +709,8 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
         }, resolveApprovalTimeoutMs(ctx, config.approvalTimeoutMs)),
         decisions: (agent, signal) => access.decisions(agent, signal),
         ...backend.capturesDisplays && { captureDisplay },
+        ...backend.opensLocalTargets && { localTarget: (execution, request) =>
+          connected(executionAgent(execution)).request('localTarget', request, execution.signal) },
       }, background)
       for (const definition of direct) yield ctx.tools.register({
         ...definition,

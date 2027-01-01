@@ -1753,6 +1753,101 @@
         },
         "method": {
           "type": "string",
+          "const": "localTarget"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "open_folder",
+                "present_folder",
+                "open_file",
+                "find",
+                "open_url",
+                "resolve_browser",
+                "read_clipboard",
+                "write_clipboard"
+              ]
+            },
+            "location": {
+              "type": "string",
+              "enum": [
+                "desktop",
+                "documents",
+                "downloads",
+                "home"
+              ]
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "url": {
+              "type": "string",
+              "minLength": 1
+            },
+            "app": {
+              "type": "string",
+              "enum": [
+                "Chrome",
+                "Edge"
+              ]
+            },
+            "handler": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "limit": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "delay": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "attempts": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "action",
+            "delay",
+            "attempts"
+          ],
+          "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string",
           "const": "takeWindowActivity"
         },
         "params": {

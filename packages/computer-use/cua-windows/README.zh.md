@@ -102,6 +102,8 @@ inputGap:
 
 仅供 Host 使用的请求 `captureDisplay {appHandles, display?}` 返回已连接的显示器，以及其中一块的画面。helper 逐个截取给定应用的可见窗口，从后到前按原位置画在黑色背景上。其他窗口、桌面和任务栏不会进入画面。菜单和其他工具窗口不包含在内。
 
+仅供 Host 使用的请求 `localTarget` 在 helper 内打开文档、文件夹或网址，查找文件，并读写剪贴板文字；处理请求时不运行命令行。Host 先校验请求。目标由资源管理器打开，因此 helper 结束后，打开的应用继续运行。密码管理器将内容排除在剪贴板历史或监视之外时，不返回剪贴板文字。
+
 自动电脑操作插件详情页的「允许请求使用系统鼠标和键盘」默认关闭，后台窗口消息仍可使用。开启后，模型可以按[当前 profile 的授权策略](../cua/README.zh.md#permission-controls)请求系统输入。
 
 `useSystemInput` 为一次 `mouseMove`、`toggleMouse`（`down`）、`click`、`drag`、`pressKey` 或 `sendKeyEvent` 选择投递方式。省略或传 false 通过窗口消息投递给所选窗口，不改变前台。传 true 使用系统键盘和鼠标队列，要求目标窗口位于前台；系统指针操作还会检查目标窗口。

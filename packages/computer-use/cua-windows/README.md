@@ -102,6 +102,8 @@ Window records report `isMinimized`. UI Automation providers can take focus when
 
 The Host-only request `captureDisplay {appHandles, display?}` returns the attached displays and a picture of one of them. The helper captures each visible window of the given applications by itself and paints it at its position, from the back to the front, on black. Other windows, the desktop and the taskbar never enter the picture. Menus and other tool windows are left out.
 
+The Host-only request `localTarget` opens a document, folder or address, finds files and exchanges clipboard text inside this helper; no command line runs for a request. The Host validates the request first. Explorer opens the target, so the opened application continues after the helper ends. Clipboard text is not returned when a password manager excludes it from clipboard history or monitoring.
+
 In the Computer Use plugin details, **Allow requests to use the system mouse and keyboard** is off by default. Background window messages remain available. Turning it on allows explicit requests under the [profile’s system input policy](../cua/README.md#permission-controls).
 
 `useSystemInput` selects the route for one `mouseMove`, `toggleMouse` (`down`), `click`, `drag`, `pressKey`, or `sendKeyEvent`. Omitted or false posts window messages to the selected window without changing foreground. True uses the system keyboard and mouse queue and requires the intended foreground window; system pointer actions also check the target window.

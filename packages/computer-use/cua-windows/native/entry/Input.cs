@@ -30,6 +30,10 @@ internal static class Input
         throw new NativeFailure("INPUT_BLOCKED", "Windows did not dispatch all input; privileges or user input may have intervened. Observe before retrying");
     }
 
+    /// <summary>Clicks the left button where the pointer is.</summary>
+    internal static void ClickPointer() => SendSequence([Mouse(0x0002), Mouse(0x0004)],
+        accepted => { if (accepted == 1) Release(Mouse(0x0004)); });
+
     private static void Release(Win32.Input input) => Win32.SendInput(1, [input], Marshal.SizeOf<Win32.Input>());
 
     private static Forms.Keys[] ModifierKeys(IEnumerable<string> modifiers)

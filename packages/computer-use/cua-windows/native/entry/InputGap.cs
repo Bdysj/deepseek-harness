@@ -42,6 +42,7 @@ internal sealed record InputGapConfig(InputGapPolicy? Show, InputGapPolicy Activ
         if (method == "performAction" && parameters.GetProperty("action").GetString() == PatternActions.Focus) return Activate;
         if (method == "show") return Show;
         if (method is "sendKeyEvent" or "toggleMouse" && parameters.GetProperty("direction").GetString() == "up") return null;
+        if (method == "localTarget") return parameters.GetProperty("action").GetString() == "present_folder" ? UseSystemInput : null;
         // Windows always sends system input for these methods, even without an explicit route option.
         if (method is "typeText" or "paste" or "scroll") return UseSystemInput;
         return parameters.TryGetProperty("useSystemInput", out var input) && input.GetBoolean() ? UseSystemInput : null;

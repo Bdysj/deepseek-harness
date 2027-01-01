@@ -343,9 +343,15 @@ internal static class Windows
         // Chromium moves its input window under a hidden parent while minimized, and nobody can choose a hidden window.
         // Another visible window, such as a dialog that the action opened, keeps the foreground.
         if (owner == 0 || front != target.Handle && Presented(front)) return;
-        // Windows accepts a foreground request from a thread that shares the current foreground input queue.
+        RequestForeground(root);
+    }
+
+    // Windows accepts a foreground request from a thread that shares the current foreground input queue.
+    internal static void RequestForeground(nint root)
+    {
+        var owner = Win32.GetWindowThreadProcessId(Win32.GetForegroundWindow(), out _);
         var thread = Win32.GetCurrentThreadId();
-        var attached = owner != thread && Win32.AttachThreadInput(thread, owner, true);
+        var attached = owner != 0 && owner != thread && Win32.AttachThreadInput(thread, owner, true);
         try { Win32.SetForegroundWindow(root); }
         finally { if (attached) Win32.AttachThreadInput(thread, owner, false); }
     }

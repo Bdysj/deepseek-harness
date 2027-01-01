@@ -55,6 +55,19 @@ it.skipIf(!helperPath)('admits Windows desktop requests through managed WSL or n
   }
 }, 60_000)
 
+it.skipIf(!helperPath)('finds local targets without opening one', async () => {
+  const { client } = await connect()
+  const signal = new AbortController().signal
+  const run = (request: Record<string, string>) => client.request('localTarget', { ...request, delay: 50, attempts: 2 }, signal)
+  expect(await run({ action: 'resolve_browser', url: 'https://example.com/' }))
+    .toMatchObject({ status: expect.stringMatching(/^(?:handler|unavailable)$/u) })
+  const directory = await mkdtemp(join(tmpdir(), 'dsh-target-'))
+  onTestFinished(() => rm(directory, { recursive: true, force: true }))
+  const path = join(directory, 'missing.txt')
+  expect(await run({ action: 'open_file', path })).toEqual({ status: 'not_found', matches: [], path })
+  expect(await run({ action: 'open_file', path: directory })).toMatchObject({ status: 'wrong_kind' })
+}, 60_000)
+
 it.skipIf(!helperPath)('describes one action argument without an application or window', async () => {
   const { client } = await connect()
   const signal = new AbortController().signal

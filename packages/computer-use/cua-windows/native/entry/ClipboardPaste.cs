@@ -24,7 +24,7 @@ internal sealed class ClipboardPaste
         finally { if (memory != 0) Win32.GlobalFree(memory); }
     }
 
-    private static void SetClipboard(ServiceControl control, string text, string format, int maximumBytes)
+    internal static void SetClipboard(ServiceControl control, string text, string format, int maximumBytes)
     {
         var payload = format == "html" ? HtmlClipboard.Encode(text) : Encoding.Unicode.GetBytes(text + "\0");
         if (payload.Length > maximumBytes) throw new NativeFailure("CLIPBOARD_LIMIT", "The paste content exceeds maxClipboardBytes");

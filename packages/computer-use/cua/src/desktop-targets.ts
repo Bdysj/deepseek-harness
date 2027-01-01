@@ -1,8 +1,7 @@
-/** Native, bounded shortcuts for named local targets. Only data crosses into the fixed platform programs. */
-import { Buffer } from 'node:buffer'
-import { join } from 'node:path'
+/** Native, bounded shortcuts for named local targets. Only validated data reaches the native helper or the fixed macOS program. */
 import { homedir } from 'node:os'
 import type { SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
+import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { z } from 'zod'
 import { NativeError } from './native-client.ts'
@@ -35,194 +34,6 @@ const draft = z.object({ action: z.literal('textedit_draft'), text: z.string().m
 const clipboard = z.object({
   action: z.enum(['read_clipboard', 'write_clipboard']), text: z.string().min(1).optional(), limit: z.number().int().positive(),
 }).strict()
-
-const windows = String.raw`
-$ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-function Respond($status, $path, $matches, $focused = $null, $window = $null) {
-  [Console]::Write((@{ status=$status; path=$path; focused=$focused; window=$window; matches=@($matches | Where-Object { $_ }) } | ConvertTo-Json -Compress))
-  exit 0
-}
-if ($r.action -like '*_clipboard') {
-  Add-Type -AssemblyName System.Windows.Forms
-  $board = [Windows.Forms.Clipboard]
-  if ($r.action -eq 'write_clipboard') {
-    $board::SetText($r.text)
-    if ($board::GetText() -ceq $r.text) { Respond 'verified' }
-    Respond 'unverified'
-  }
-  $data = $board::GetDataObject()
-  $formats = if ($data) { @($data.GetFormats()) } else { @() }
-  if ($formats -contains 'ExcludeClipboardContentFromMonitorProcessing' -or $formats -contains 'Clipboard Viewer Ignore') { Respond 'concealed' }
-  if (!$formats.Count) { Respond 'empty' }
-  if (!$board::ContainsText()) { Respond 'not_text' }
-  $value = $board::GetText()
-  [Console]::Write((@{ status='read'; matches=@(); characters=$value.Length; text=$value.Substring(0, [Math]::Min($value.Length, $r.limit)) } | ConvertTo-Json -Compress))
-  exit 0
-}
-$shell = New-Object -ComObject Shell.Application
-if ($r.action -eq 'resolve_browser' -or $r.handler) {
-  $scheme = ([uri]$r.url).Scheme
-Add-Type -Namespace Dsh -Name Assoc -MemberDefinition @'
-[System.Runtime.InteropServices.DllImport("shlwapi.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
-public static extern int AssocQueryString(uint flags, int kind, string scheme, string verb, System.Text.StringBuilder value, ref uint length);
-'@
-[uint32]$length=2048
-$value=New-Object Text.StringBuilder 2048
-$result=[Dsh.Assoc]::AssocQueryString(0x1000,2,$scheme,"open",$value,[ref]$length)
-if ($result -ne 0) { Respond 'unavailable' }
-  $name = [IO.Path]::GetFileNameWithoutExtension($value.ToString())
-  if ($r.action -eq 'resolve_browser') { Respond 'handler' $name }
-  if ($r.handler -ne $name) { Respond 'unavailable' }
-}
-if ($r.action -eq 'open_url') {
-  $browser = if ($r.app -eq 'Chrome') { 'chrome.exe' } elseif ($r.app -eq 'Edge') { 'msedge.exe' }
-  if ($browser) { $shell.ShellExecute($browser, $r.url, '', 'open', 1) }
-  else { $shell.ShellExecute($r.url, '', '', 'open', 1) }
-  # Allow the registered browser to receive the shell activation before the managed process exits.
-  Start-Sleep -Milliseconds $r.delay
-  Respond 'dispatched' $r.url
-}
-$root = switch ($r.location) {
- 'desktop' { [Environment]::GetFolderPath('DesktopDirectory') }
- 'documents' { [Environment]::GetFolderPath('MyDocuments') }
- 'downloads' { $shell.NameSpace('shell:Downloads').Self.Path }
- 'home' { [Environment]::GetFolderPath('UserProfile') }
-}
-if (!$root) { Respond 'unavailable' }
-$path = if ($r.path) { [IO.Path]::GetFullPath($r.path) } elseif ($r.name) { [IO.Path]::Combine($root, $r.name) } else { $root }
-$folder = [IO.Directory]::Exists($path)
-$file = [IO.File]::Exists($path)
-if ($r.path -and !($folder -or $file)) { Respond 'not_found' $path }
-if ($r.action -eq 'find' -or !($folder -or $file)) {
-  $hits = @([IO.Directory]::EnumerateFileSystemEntries($root) | Where-Object {
-    [IO.Path]::GetFileName($_).IndexOf($r.name, [StringComparison]::OrdinalIgnoreCase) -ge 0
-  } | Select-Object -First 8)
-  if (!$hits.Count -and $r.action -eq 'find') {
-    $conn = New-Object -ComObject ADODB.Connection
-    try {
-      $conn.Open("Provider=Search.CollatorDSO;Extended Properties='Application=Windows';")
-      $scope = $root.Replace("'","''").Replace('\','/')
-      $needle = $r.name.Replace("'","''")
-      $rs = $conn.Execute("SELECT TOP 8 System.ItemPathDisplay FROM SYSTEMINDEX WHERE SCOPE='file:$scope' AND System.FileName='$needle'")
-      while (!$rs.EOF) { $hits += $rs.Fields.Item(0).Value; $rs.MoveNext() }
-    } catch { Respond 'index_unavailable' }
-    finally { if ($conn.State -ne 0) { $conn.Close() } }
-  }
-  if ($hits.Count) { Respond 'matches' $null $hits }
-  Respond 'not_found'
-}
-if ($r.action -eq 'open_file' -and $file) {
-Add-Type -TypeDefinition @'
-using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
-public static class DshTitles {
-  delegate bool Visitor(IntPtr h, IntPtr p);
-  [DllImport("user32.dll")] static extern bool EnumWindows(Visitor v, IntPtr p);
-  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
-  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
-  public static object[] Find(string name, string stem) {
-    object[] exact = null, loose = null;
-    EnumWindows((h, p) => {
-      if (!IsWindowVisible(h)) return true;
-      var s = new StringBuilder(1024); GetWindowText(h, s, 1024);
-      var title = s.ToString().TrimStart('*', ' ', '\u25cf'); uint id; GetWindowThreadProcessId(h, out id);
-      if (title.IndexOf(name, StringComparison.OrdinalIgnoreCase) == 0) { if (exact == null) exact = new object[] { h.ToInt64().ToString(), s.ToString(), (int)id }; }
-      else if (title.Equals(stem, StringComparison.OrdinalIgnoreCase) || title.StartsWith(stem + " ", StringComparison.OrdinalIgnoreCase)) { if (loose == null) loose = new object[] { h.ToInt64().ToString(), s.ToString(), (int)id }; }
-      return true;
-    }, IntPtr.Zero);
-    return exact ?? loose;
-  }
-}
-'@
-  $shell.ShellExecute($path, '', '', 'open', 1)
-  for ($i=0; $i -lt $r.attempts * 2; $i++) {
-    Start-Sleep -Milliseconds $r.delay
-    $hit = [DshTitles]::Find([IO.Path]::GetFileName($path), [IO.Path]::GetFileNameWithoutExtension($path))
-    if ($hit) {
-      $app = (Get-Process -Id $hit[2] -ErrorAction SilentlyContinue).ProcessName
-      Respond 'opened' $path $null $null @{ id=$hit[0]; title=$hit[1]; app=$app }
-    }
-  }
-  Respond 'dispatched' $path
-}
-if (!$folder -or $r.action -notin @('open_folder','present_folder')) { Respond 'wrong_kind' }
-Add-Type -Namespace Dsh -Name View -MemberDefinition @'
-[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
-[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr hwnd);
-[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr hwnd,int show);
-[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr hwnd);
-[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool FlashWindow(System.IntPtr hwnd,bool invert);
-[System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
-public static extern int GetWindowText(System.IntPtr hwnd,System.Text.StringBuilder text,int size);
-[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr hwnd);
-[System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetWindowPos(System.IntPtr h,System.IntPtr order,int x,int y,int w,int height,int flags);
-[System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetWindowRect(System.IntPtr h,out Rect r);
-[System.Runtime.InteropServices.DllImport("user32.dll")] static extern System.IntPtr WindowFromPoint(Point p);
-[System.Runtime.InteropServices.DllImport("user32.dll")] static extern System.IntPtr SendMessageTimeout(System.IntPtr h,int m,System.IntPtr w,System.IntPtr l,uint f,uint ms,out System.IntPtr result);
-[System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetCursorPos(out Point p);
-[System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetCursorPos(int x,int y);
-[System.Runtime.InteropServices.DllImport("user32.dll")] static extern void mouse_event(int flags,int x,int y,int data,System.UIntPtr extra);
-[System.Runtime.InteropServices.DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
-[System.Runtime.InteropServices.DllImport("user32.dll")] static extern System.IntPtr GetAncestor(System.IntPtr hwnd,uint flag);
-struct Rect { public int left,top,right,bottom; }
-struct Point { public int x,y; }
-public static bool Present(System.IntPtr h) {
-  Rect rect; Point old,now;
-  if(!IsWindowVisible(h)||!GetWindowRect(h,out rect)||!GetCursorPos(out old)) return false;
-  if(GetForegroundWindow()==h)return true;
-  if(!SetWindowPos(h,new System.IntPtr(-1),0,0,0,0,19))return false;
-  try {
-    System.Threading.Thread.Sleep(80);
-    for(int x=rect.right-205;x>rect.left+100;x-=36){
-      Point p=new Point{x=x,y=rect.top+25};
-      System.IntPtr code;
-      var target=WindowFromPoint(p);
-      if(GetAncestor(target,2)!=h || SendMessageTimeout(target,132,System.IntPtr.Zero,new System.IntPtr((p.y<<16)|(p.x&65535)),2,80,out code)==System.IntPtr.Zero || code.ToInt32()!=2) continue;
-      if(!GetCursorPos(out now)||now.x!=old.x||now.y!=old.y||GetAsyncKeyState(1)<0||GetAsyncKeyState(2)<0)return false;
-      if(!SetCursorPos(p.x,p.y))return false;
-      try {
-        if(!GetCursorPos(out now)||now.x!=p.x||now.y!=p.y||WindowFromPoint(p)!=target)return false;
-        mouse_event(6,0,0,0,System.UIntPtr.Zero);
-        System.Threading.Thread.Sleep(80);
-        return GetForegroundWindow()==h;
-      } finally { if(GetCursorPos(out now)&&now.x==p.x&&now.y==p.y)SetCursorPos(old.x,old.y); }
-    }
-    return false;
-  } finally { SetWindowPos(h,new System.IntPtr(-2),0,0,0,0,19); }
-}
-'@
-function FolderWindow {
-  foreach ($w in $shell.Windows()) {
-    try {
-      if ($w.FullName -notlike '*\explorer.exe' -or $w.Document.Folder.Self.Path -ne $path) { continue }
-      $h = [IntPtr][int]$w.HWND
-      $title = New-Object Text.StringBuilder 1024
-      [void][Dsh.View]::GetWindowText($h,$title,1024)
-      if (!$r.name -or $title.ToString().IndexOf($r.name,[StringComparison]::OrdinalIgnoreCase) -ge 0) { return $h }
-    } catch { continue }
-  }
-}
-if ($r.action -eq 'open_folder') { $shell.Open($path) }
-$tried = $null
-for ($i=0; $i -lt $r.attempts; $i++) {
-  $h = FolderWindow
-  if ($h) {
-    if ($tried -ne $h) {
-      if (![Dsh.View]::IsWindowVisible($h) -or [Dsh.View]::IsIconic($h)) { [void][Dsh.View]::ShowWindowAsync($h,9) }
-      [void][Dsh.View]::SetForegroundWindow($h)
-      if ($r.action -eq 'present_folder' -and [Dsh.View]::GetForegroundWindow() -ne $h) {
-        [void][Dsh.View]::Present($h)
-      }
-      $tried = $h
-    }
-    if ([Dsh.View]::GetForegroundWindow() -eq $h -and ![Dsh.View]::IsIconic($h)) { Respond 'verified' $path $null $true }
-  }
-  Start-Sleep -Milliseconds $r.delay
-}
-if ($h) { if ($r.action -eq 'present_folder') { [void][Dsh.View]::FlashWindow($h,$true) }; Respond 'opened' $path $null $false }
-Respond 'unverified' $path
-`
 
 const mac = String.raw`
 ObjC.import('AppKit')
@@ -323,14 +134,17 @@ const reply = z.object({
   window: z.object({ id: z.string(), title: z.string(), app: z.string().nullable() }).nullable().optional(),
 })
 
+/** Where a validated request runs: in the connected native helper, or in a macOS program of its own. */
+export type TargetRoute = { native: (request: Record<string, JsonValue>) => Promise<JsonValue> } | Pick<SubprocessRuntime, 'spawn'>
+
 /** Open or locate one named object without exposing a command interpreter to the model.
- * @param subprocess Managed process owner.
+ * @param route Connected helper, or the managed process owner on macOS.
  * @param args Validated independently of the accessibility action schema.
  * @param signal Cancellation of this operation and its native process.
  * @param config Profile timing limits.
  * @returns A verified path, candidate list, or an explicit dispatch outcome.
  */
-export async function desktopTarget(subprocess: Pick<SubprocessRuntime, 'spawn'>, args: unknown, signal: AbortSignal,
+export async function desktopTarget(route: TargetRoute, args: unknown, signal: AbortSignal,
   config: { timeoutMs: number; graceMs: number; repaintMs: number; readbacks: number }) {
   const parsed = z.union([target, website, handler, draft, clipboard]).safeParse(args)
   if (!parsed.success) throw new ToolArgsError(['Use a local absolute path, a known location with a single name, or a public HTTP(S) URL.'])
@@ -352,14 +166,15 @@ export async function desktopTarget(subprocess: Pick<SubprocessRuntime, 'spawn'>
       throw new ToolArgsError(['Only document, image and media files can be opened. Include the file extension, or use find with the partial name.'])
     }
   }
-  if (process.platform !== 'win32' && process.platform !== 'darwin') throw new NativeError('UNSUPPORTED', 'Local desktop required')
-  const json = JSON.stringify({ ...request, delay: config.repaintMs, attempts: config.readbacks })
-  const script = '[Console]::InputEncoding=[Text.UTF8Encoding]::new($false)\n$r=[Console]::In.ReadToEnd() | ConvertFrom-Json\n' + windows
-  const argv = process.platform === 'darwin' ? ['/usr/bin/osascript', '-l', 'JavaScript', '-e', mac]
-    : [join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
-      '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')]
+  const limits = { delay: config.repaintMs, attempts: config.readbacks }
+  if ('native' in route) {
+    const given = Object.entries(request).flatMap(([name, value]) => value === undefined ? [] : [[name, value] as const])
+    return reply.parse(await route.native({ ...Object.fromEntries(given), ...limits }))
+  }
+  if (process.platform !== 'darwin') throw new NativeError('UNSUPPORTED', 'Local desktop required')
+  const json = JSON.stringify({ ...request, ...limits })
   const stop = AbortSignal.any([signal, AbortSignal.timeout(config.timeoutMs)])
-  const handle = subprocess.spawn({ argv, cwd: homedir(), signal: stop, graceMs: config.graceMs,
+  const handle = route.spawn({ argv: ['/usr/bin/osascript', '-l', 'JavaScript', '-e', mac], cwd: homedir(), signal: stop, graceMs: config.graceMs,
     stdio: { stdin: { data: json }, stdout: { maxBytes }, stderr: { maxBytes: 4096 } } })
   try {
     const result = await handle.done
