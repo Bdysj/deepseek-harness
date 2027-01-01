@@ -585,8 +585,18 @@ export function chatTools(native: Executor, config: ChatControl, control: System
         const state = StateResult.parse(await call('getState', { ...scope(), includeMenus: true }))
         return { state, ...readMenus(state.tree) }
       }
+      let opened = false
+      /** Close the menus that were opened only to read them. */
+      const close = async () => {
+        if (!opened) return
+        opened = false
+        view = await expand()
+        const top = findMenuItem(view.menus, request.menu?.[0] ?? '')
+        if (top?.id) await call('performAction', { ...scope(), snapshotId: view.state.snapshotId, elementId: top.id, action: 'ExpandCollapse.Collapse' })
+      }
       /** Reading the menus replaced the native snapshot. Keep the caller's view while the window still shows it. */
       const kept = async <T extends object>(outcome: T) => {
+        await close()
         if (!same || bound.state.windowId !== target?.windowId) return outcome
         const fresh = await read(appHandle, target.windowId)
         if (fresh.tree === bound.state.tree) {
@@ -625,20 +635,38 @@ export function chatTools(native: Executor, config: ChatControl, control: System
       const names = () => listMenu(level, config.maxChars)
       let level = view.menus
       let chosen: MenuItem | undefined
+      /** The window before a menu covered it. */
+      let old: State | undefined
       for (const [index, title] of path.entries()) {
         chosen = findMenuItem(level, title)
         if (!chosen) return await kept({ status: 'not_found', missing: title, menu: path.slice(0, index), ...names() })
         if (!chosen.enabled || !chosen.id) return await kept({ status: 'disabled', menu: path.slice(0, index + 1), ...names(),
           ...control && !request.foreground && { next: 'Applications can disable commands while in the background. If this one should work now, repeat with foreground=true.' } })
         level = chosen.items
-        if (level.length || index === path.length - 1) continue
-        // Some applications fill a submenu only after it opens.
+        if (level.length || (index === path.length - 1 && !chosen.submenu)) continue
+        // Windows creates the items of a submenu when it opens, and some macOS applications fill them in only then.
         targets.delete(agent)
-        await call('invoke', { ...scope(), snapshotId: view.state.snapshotId, elementId: chosen.id })
-        await sleep(config.repaintMs, undefined, { signal: execution.signal })
-        view = await expand()
-        level = entryAt(path.slice(0, index + 1))?.items ?? []
-        if (!level.length) level = view.open
+        if (!old && target) {
+          if (target.isMinimized && background && !mac) {
+            old = await restore(appHandle, target.windowId)
+            target = { ...target, isMinimized: false }
+          } else old = await read(appHandle, target.windowId)
+          view = await expand()
+          chosen = entryAt(path.slice(0, index + 1))
+          if (!chosen?.id) return await kept({ status: 'refreshed', dispatched: false, next: 'The menu changed before it opened. List it again.' })
+        }
+        const shown = new Set(view.open.map(({ id }) => id))
+        const open = { ...scope(), snapshotId: view.state.snapshotId, elementId: chosen.id }
+        if (chosen.submenu) await call('performAction', { ...open, action: 'ExpandCollapse.Expand' })
+        else await call('invoke', open)
+        opened = chosen.submenu
+        for (let attempt = 0; attempt < config.readbacks && !level.length; attempt++) {
+          await sleep(config.repaintMs, undefined, { signal: execution.signal })
+          view = await expand()
+          level = entryAt(path.slice(0, index + 1))?.items ?? []
+          // An opened submenu appears beside the menu that holds its item.
+          if (!level.length) level = view.open.filter(({ id }) => !shown.has(id))
+        }
         if (!level.length) return await kept({ status: 'unavailable', reason: 'SUBMENU_UNREADABLE', menu: path.slice(0, index + 1),
           next: 'The menu may be open. Use a keyboard shortcut or a screenshot.' })
       }
@@ -647,31 +675,32 @@ export function chatTools(native: Executor, config: ChatControl, control: System
         return await kept({ status: 'other_window', dispatched: false, focused: { window: focused.windowId, title: focused.title },
           next: 'Menu commands act on the focused window. Pass window to use that one, or focus an element in the intended window first.' })
       }
-      const old = target ? await read(appHandle, target.windowId) : undefined
+      if (!old && target) old = await read(appHandle, target.windowId)
       view = await expand()
-      const current = entryAt(path) ?? findMenuItem(view.open, path.at(-1) ?? '')
+      const { id: chosenId } = chosen
+      const current = entryAt(path) ?? view.open.find(({ id }) => id === chosenId) ?? findMenuItem(view.open, path.at(-1) ?? '')
       if (!current?.id || !current.enabled) return await kept({ status: 'refreshed', dispatched: false, next: 'The menu changed before the item was chosen. List it again.' })
       targets.delete(agent)
       const result = ActionResult.parse(await call('invoke', { ...scope(), snapshotId: view.state.snapshotId, elementId: current.id }))
-      if (!result.dispatched) return { status: 'not_dispatched', menu: path, next: 'Use a keyboard shortcut.' }
+      if (!result.dispatched) return await kept({ status: 'not_dispatched', menu: path, next: 'Use a keyboard shortcut.' })
       try {
         for (let attempt = 1; ; attempt++) {
           await sleep(config.repaintMs, undefined, { signal: execution.signal })
           const windows = await list()
-          const opened = windows.filter(w => !before.some(known => known.windowId === w.windowId))
-          const shown = opened[0] ?? windows.find(w => w.windowId === target?.windowId)
+          const added = windows.filter(w => !before.some(known => known.windowId === w.windowId))
+          const shown = added[0] ?? windows.find(w => w.windowId === target?.windowId)
           const after = shown && await read(appHandle, shown.windowId)
-          const alreadyVisible = !!request.expect && !opened.length && !!old && evidence(old.tree, request.expect)
+          const alreadyVisible = !!request.expect && !added.length && !!old && evidence(old.tree, request.expect)
           const expected = !!request.expect && !alreadyVisible && !!after && evidence(after.tree, request.expect)
-          const changed = opened.length > 0 || windows.length !== before.length || after?.tree !== old?.tree
+          const changed = added.length > 0 || windows.length !== before.length || after?.tree !== old?.tree
           if ((request.expect ? expected : changed) || attempt >= config.readbacks) {
             let status = 'unverified'
             if (expected) status = 'verified'
             else if (!request.expect && changed) status = 'changed'
             return { status, dispatched: true, menu: path, ...request.expect && { expectedVisible: expected, alreadyVisible },
-              ...opened.length > 0 && { opened: opened.map(w => ({ window: w.windowId, title: w.title })) },
+              ...added.length > 0 && { opened: added.map(w => ({ window: w.windowId, title: w.title })) },
               ...status === 'unverified' && { next: 'The command was sent once. Commands such as copy change nothing visible. Do not repeat it without checking.' },
-              ...after && await report(after, request, opened.length ? undefined : old) }
+              ...after && await report(after, request, added.length ? undefined : old) }
           }
         }
       } catch (error) {

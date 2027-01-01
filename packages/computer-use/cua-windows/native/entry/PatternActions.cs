@@ -19,6 +19,9 @@ internal static class PatternActions
     /// <summary>Moves the keyboard focus to an element. UI Automation offers this on the element, not on a pattern.</summary>
     internal const string Focus = "Element.SetFocus";
 
+    /// <summary>Opens the menu or list of a control, which can bring its window forward.</summary>
+    internal const string Expand = "ExpandCollapse.Expand";
+
     private static JsonSchemaBuilder StringValue(string? description = null) => Described(SchemaValueType.String, description);
     private static JsonSchemaBuilder NumberValue(string? description = null) => Described(SchemaValueType.Number, description);
     private static JsonSchemaBuilder Described(SchemaValueType type, string? description)

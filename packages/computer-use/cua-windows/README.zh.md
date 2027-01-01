@@ -84,7 +84,7 @@ inputGap:
   useSystemInput: { quietForMs: 500,  maxWaitMs: 1000, events: all }
 ```
 
-`show: off` 跳过输入采样和输入空隙的截止时间，仍保留正常的桌面串行执行、授权、目标校验和取消。将 `show` 设置为策略对象会启用检查，未指定的字段默认为空闲 500 毫秒、等待 2000 毫秒和 `keyboard` 事件。`events` 接受 `keyboard` 或 `all`，两个时间字段都是正整数毫秒。单独覆盖字段时，其他字段保留默认值。Windows 的 `typeText`、`paste` 和 `scroll` 始终发送系统输入，使用 `useSystemInput` 策略。启动应用和 `Element.SetFocus` 可能使应用置前，因此使用 `activate` 策略。读取、普通后台输入和显式释放不检查空隙。已准入的拖动继续到终点，取消任务仍会释放输入。
+`show: off` 跳过输入采样和输入空隙的截止时间，仍保留正常的桌面串行执行、授权、目标校验和取消。将 `show` 设置为策略对象会启用检查，未指定的字段默认为空闲 500 毫秒、等待 2000 毫秒和 `keyboard` 事件。`events` 接受 `keyboard` 或 `all`，两个时间字段都是正整数毫秒。单独覆盖字段时，其他字段保留默认值。Windows 的 `typeText`、`paste` 和 `scroll` 始终发送系统输入，使用 `useSystemInput` 策略。启动应用、`Element.SetFocus` 和 `ExpandCollapse.Expand` 可能使应用置前，因此使用 `activate` 策略。读取、普通后台输入和显式释放不检查空隙。已准入的拖动继续到终点，取消任务仍会释放输入。
 
 `USER_ACTIVE` 表示最后一次检查仍有近期输入；`DESKTOP_QUEUE_TIMEOUT` 表示截止前未能取得桌面队列；`INPUT_GAP_TIMEOUT` 表示检查发生延迟，无法确认截止时已有空隙。三者均在本次动作的第一个桌面副作用前返回工具错误，依赖该动作的输入必须停止。后续动作重新检查，关闭窗口监视时也一样。
 
@@ -98,7 +98,7 @@ inputGap:
 
 窗口记录通过 `isMinimized` 报告是否最小化。控件变化时，UI Automation 提供方可能抢占焦点。对于最小化的窗口或由 `show` 恢复的窗口，helper 会把前台还给原来的窗口。用户按下键盘或鼠标按钮，或者操作打开了另一个可见窗口时，helper 停止归还。读取辅助功能树时包含在独立窗口中运行的 WebView2 控件内容；只有一个这样的窗口时，键盘消息发送给它。
 
-`Element.SetFocus` 将键盘焦点移到已启用且可获得焦点的元素。UI Automation 在元素上提供这项操作，不属于任何模式，因此 `listActions` 把它列在各模式的动作之后。窗口最小化时不提供这项动作。Windows 可能因此把窗口移到前台，helper 随后把前台还给原来的窗口。
+`Element.SetFocus` 将键盘焦点移到已启用且可获得焦点的元素。UI Automation 在元素上提供这项操作，不属于任何模式，因此 `listActions` 把它列在各模式的动作之后。窗口最小化时不提供这项动作。Windows 可能因此把窗口移到前台，helper 随后把前台还给原来的窗口。`ExpandCollapse.Expand` 也可能如此。窗口失去前台时，已展开的菜单会关闭，因此 helper 等到对该窗口的下一次操作（例如选择命令或收起菜单）之后再归还前台。
 
 仅供 Host 使用的请求 `captureDisplay {appHandles, display?}` 返回已连接的显示器，以及其中一块的画面。helper 逐个截取给定应用的可见窗口，从后到前按原位置画在黑色背景上。其他窗口、桌面和任务栏不会进入画面。菜单和其他工具窗口不包含在内。
 

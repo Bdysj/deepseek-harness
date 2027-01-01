@@ -5,6 +5,8 @@ export interface MenuItem {
   readonly id: string | undefined
   readonly title: string
   readonly enabled: boolean
+  /** The item opens further items. Windows creates those only while the item is expanded. */
+  readonly submenu: boolean
   readonly items: MenuItem[]
 }
 
@@ -36,7 +38,9 @@ export function readMenus(tree: string): { menus: MenuItem[]; open: MenuItem[] }
       const title: unknown = quoted === undefined ? '' : JSON.parse(quoted)
       if (typeof title !== 'string' || !title) { parents.push({ depth, items: undefined }); continue }
       if (parent.items === menus && type === 'AXMenuBarItem' && title === 'Apple') { parents.push({ depth, items: undefined }); continue }
-      const entry: MenuItem = { id, title, enabled: id !== undefined && !/^ disabled\b/u.test(rest), items: [] }
+      const entry: MenuItem = { id, title, enabled: id !== undefined && !/^ disabled\b/u.test(rest),
+        // Windows reports this state only for submenus, and macOS for every item.
+        submenu: type === 'MenuItem' && /^[^"]* expanded=/u.test(rest), items: [] }
       parent.items?.push(entry)
       parents.push({ depth, items: parent.items && entry.items })
     }
@@ -72,7 +76,7 @@ export function listMenu(items: readonly MenuItem[], max: number): { items: List
   for (const entry of items) {
     length += entry.title.length + 4
     if (length > max) return { items: listed, truncated: true }
-    const submenu = entry.items.length > 0
+    const submenu = entry.submenu || entry.items.length > 0
     listed.push(entry.enabled && !submenu ? entry.title
       : { title: entry.title, ...!entry.enabled && { disabled: true as const }, ...submenu && { submenu: true as const } })
   }

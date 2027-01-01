@@ -54,7 +54,7 @@ async function setup(platform = 'windows', system = false, services: Partial<Cha
     appName: 'Editor', windowId: '1', isOnScreen: true, onCurrentSpace: true, title: 'Draft',
     bounds: { x: 0, y: 0, width: 160, height: 100 },
   }
-  const behavior = { focus: '1', windows: [window], fail: '', locked: false, lost: false, notepad: false, browser: false, added: false, tree: '', visual: false, pixels: 'AA==', opened: false, menus: '', chosen: '' }
+  const behavior = { focus: '1', windows: [window], fail: '', locked: false, lost: false, notepad: false, browser: false, added: false, tree: '', visual: false, pixels: 'AA==', opened: false, menus: '', chosen: '', expanded: new Array<string>(), popups: {} as Record<string, string> }
   let snapshot = 0
   let value = ''
   const native = {
@@ -77,7 +77,8 @@ async function setup(platform = 'windows', system = false, services: Partial<Cha
           if (behavior.lost) throw new NativeError('WINDOW_CHANGED', 'Target closed')
           if (params.includeMenus) {
             return { appHandle: 'handle', windowId: '1', snapshotId: `s${++snapshot}`, windows: behavior.windows,
-              focusedWindowId: behavior.focus, truncated: false, tree: `- [a] Edit "Title"\n${behavior.menus}` }
+              focusedWindowId: behavior.focus, truncated: false,
+              tree: `- [a] Edit "Title"\n${behavior.menus}${behavior.expanded.map(id => behavior.popups[id]).join('')}` }
           }
           return {
             appHandle: 'handle', windowId: '1', snapshotId: `s${++snapshot}`, windows: behavior.windows,
@@ -103,6 +104,8 @@ async function setup(platform = 'windows', system = false, services: Partial<Cha
         case 'findApps': return [{ id: 'com.example.viewer', identity: null, displayName: 'Viewer', isRunning: false }]
         case 'listActions': return platform === 'macos' ? ['Window.AXFocused.Set'] : ['Value.SetValue', 'Element.SetFocus']
         case 'performAction':
+          if (params.action === 'ExpandCollapse.Expand') { behavior.expanded.push(String(params.elementId)); return { dispatched: true } }
+          if (params.action === 'ExpandCollapse.Collapse') { behavior.expanded = []; return { dispatched: true } }
           behavior.tree = behavior.tree.replace('AXTextField "Name"', 'AXTextField focused "Name"')
           return { dispatched: true }
         case 'invoke':
@@ -273,9 +276,9 @@ it('surfaces page search before a long browser toolbar, observes a menu and chec
   f.behavior.tree = '- [1] Edit "Address bar" = "maps"\n' + '  - [2] Button "Tab"\n'.repeat(40)
     + '- [3] Document "Map"\n  - [4] Edit focused "搜地点" = "EMPTY"\n  - [5] Button "工具箱"'
   const view = await f.observe()
-  expect(view.value).toMatchObject({ tree: expect.stringContaining('[e1] Edit focused "搜地点"'), filtered: true })
+  expect(view.value).toMatchObject({ tree: expect.stringContaining('[e1] Edit focused "搜地点"') as string, filtered: true })
   const hover = await f.act({ action: 'hover', element: 'e2', expect: '标记' })
-  expect(hover.value).toMatchObject({ status: 'verified', expectedVisible: true, tree: expect.stringContaining('标记') })
+  expect(hover.value).toMatchObject({ status: 'verified', expectedVisible: true, tree: expect.stringContaining('标记') as string })
   expect((await f.run({ action: 'verify', find: '已保存' })).value).toMatchObject({ found: false })
   expect(f.calls.some(c => c.params.useSystemInput)).toBe(false)
 })
@@ -314,9 +317,9 @@ it('keeps page controls after typing and accepts a read-only refresh with a snap
     + '  - [a] Edit focused "搜索" = "EMPTY"\n  - [b] Button "搜索"'
   await f.observe()
   const changed = await f.act({ action: 'setValue', element: 'e1', text: 'School' })
-  expect(changed.value).toMatchObject({ tree: expect.stringContaining('[e2] Button'), includesControls: true })
+  expect(changed.value).toMatchObject({ tree: expect.stringContaining('[e2] Button') as string, includesControls: true })
   const refresh = await f.run({ action: 'observe', snapshot: 's2' })
-  expect(refresh.value).toMatchObject({ snapshot: 's3', tree: expect.stringContaining('School') })
+  expect(refresh.value).toMatchObject({ snapshot: 's3', tree: expect.stringContaining('School') as string })
   expect(f.calls.filter(c => c.method === 'getApp')).toHaveLength(1)
   expect((await f.run({ action: 'observe', app: 'Editor', snapshot: 's3' })).value).toMatchObject({ snapshot: 's4' })
 })
@@ -327,7 +330,7 @@ it('retains the map location when a menu changes, without resending unrelated br
     + '  - [a] Button "工具箱"\n  - [b] Button "学校 地图位置"\n  - [c] Text "请点击地图添加标记"'
   await f.observe()
   const view = await f.act({ action: 'hover', element: 'e1' })
-  expect(view.value).toMatchObject({ tree: expect.stringContaining('学校 地图位置') })
+  expect(view.value).toMatchObject({ tree: expect.stringContaining('学校 地图位置') as string })
   expect(JSON.stringify(view.value)).not.toContain('Address bar')
 })
 
@@ -470,6 +473,24 @@ it('chooses a menu command in the foreground, only for the focused window', asyn
   f.behavior.focus = '1'
   expect((await f.run({ ...copy, window: '1', foreground: true })).value).toMatchObject({ dispatched: true })
   expect(f.calls.filter(c => ['activate', 'invoke'].includes(c.method)).map(c => c.method)).toEqual(['activate', 'invoke'])
+})
+
+it('opens a Windows submenu to list it, closes it afterwards and chooses a nested command', async () => {
+  const f = await setup()
+  f.behavior.menus = '- [b] MenuBar automationId="MenuBar"\n  - [4] MenuItem expanded=false "File" automationId="File"\n'
+  f.behavior.popups = {
+    4: '- [p] Menu\n  - [5] MenuItem "New"\n  - [6] MenuItem expanded=false "Recent"\n',
+    6: '- [q] Menu\n  - [7] MenuItem "New"\n',
+  }
+  const expansions = () => f.calls.filter(c => c.method === 'performAction').map(c => [c.params.elementId, c.params.action])
+  expect((await f.run({ action: 'menu', app: 'Editor', menu: ['File'] })).value)
+    .toMatchObject({ status: 'listed', items: ['New', { title: 'Recent', submenu: true }] })
+  expect(expansions()).toEqual([['4', 'ExpandCollapse.Expand'], ['4', 'ExpandCollapse.Collapse']])
+  expect((await f.run({ action: 'menu', app: 'Editor', menu: ['File', 'Missing'] })).value).toMatchObject({ status: 'not_found', missing: 'Missing' })
+  expect(f.behavior.expanded).toEqual([])
+  expect(f.calls.some(c => c.method === 'invoke')).toBe(false)
+  expect((await f.run({ action: 'menu', app: 'Editor', menu: ['File', 'Recent', 'New'] })).value).toMatchObject({ dispatched: true })
+  expect(f.behavior.chosen).toBe('7')
 })
 
 it('reads the menus of a minimized macOS window from the application', async () => {

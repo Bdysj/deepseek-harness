@@ -24,8 +24,13 @@ it('reads the Windows menu bar without the title-bar menu, and a menu that opene
   expect(open.map(entry => entry.id)).toEqual(['6'])
 })
 
+it('recognizes Windows submenus whose items do not exist yet', () => {
+  const { menus } = readMenus('- [3] MenuBar automationId="MenuBar"\n  - [4] MenuItem expanded=false "File" automationId="File"\n  - [5] MenuItem "About expanded=false"')
+  expect(listMenu(menus, 100).items).toEqual([{ title: 'File', submenu: true }, 'About expanded=false'])
+})
+
 it('matches titles by text and refuses to choose between equal ones', () => {
-  const entry = (title: string) => ({ id: title, title, enabled: true, items: [] })
+  const entry = (title: string) => ({ id: title, title, enabled: true, submenu: false, items: [] })
   expect(findMenuItem([entry('Save…'), entry('Print')], 'save')?.title).toBe('Save…')
   expect(findMenuItem([entry('Save…'), entry('Save')], 'Save')?.title).toBe('Save')
   expect(findMenuItem([entry('Save…'), entry('Save')], 'SAVE')).toBeUndefined()

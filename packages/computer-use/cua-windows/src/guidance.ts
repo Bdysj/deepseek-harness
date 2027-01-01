@@ -60,7 +60,7 @@ export function windowsGuidance(systemInput: boolean, inputGap: Config['inputGap
   waiting.push(requirement('`activate()`', inputGap.activate),
     requirement('A Windows `typeText()`, `paste()` or `scroll()` call', inputGap.useSystemInput))
   if (systemInput) waiting.push(`${requirement('An action using `useSystemInput: true`', inputGap.useSystemInput)} Explicit releases skip this check.`)
-  waiting.push('', 'Application launch and Element.SetFocus use the activate() policy because Windows may bring the application to the foreground.',
+  waiting.push('', 'Application launch, Element.SetFocus and ExpandCollapse.Expand use the activate() policy because Windows may bring the application to the foreground.',
     'USER_ACTIVE means the helper exhausted the wait budget and the action was not dispatched. Continue with background work if possible, or wait for the user before retrying.')
   const paragraphs = [catalog.replace(PLATFORM_INPUT_NOTES, `${notes}\n\n`), waiting.join('\n')]
   if (activityEnabled) paragraphs.push('After you read or act on a window, a notice identifies the first subsequent interaction by another agent or external input during its watch interval. Check the window before using an earlier observation.')

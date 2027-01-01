@@ -44,6 +44,8 @@ internal sealed class WindowState(ResolvedWindow window)
     internal long? ActivatedAt { get; set; }
     /// <summary>The window that was in front before a background action on this window, and when the action ran.</summary>
     internal (nint Window, long Since)? ForegroundOwner { get; set; }
+    /// <summary>The window that was in front before a background action opened a menu or list of this window.</summary>
+    internal (nint Window, long Since)? PopupOwner { get; set; }
     private WindowGeometry? observation;
 
     internal void RequireCurrent(AppState app, RequestContext context)
@@ -279,6 +281,7 @@ internal static class Windows
         target.RestoredInBackground = false;
         target.ActivatedAt = now;
         target.ForegroundOwner = null;
+        target.PopupOwner = null;
         var restored = Win32.IsIconic(target.Handle) && Win32.ShowWindowAsync(target.Handle, 9);
         if (Win32.GetForegroundWindow() == target.Handle) return restored;
         if (!Win32.SetForegroundWindow(target.Handle))
@@ -327,6 +330,7 @@ internal static class Windows
         target.RestoredInBackground = false;
         target.ActivatedAt = null;
         target.ForegroundOwner = null;
+        target.PopupOwner = null;
         // SW_SHOWMINNOACTIVE would leave a front window active while hidden; SW_MINIMIZE activates the next one.
         return Win32.ShowWindowAsync(target.Handle, front ? 6 : 7);
     }

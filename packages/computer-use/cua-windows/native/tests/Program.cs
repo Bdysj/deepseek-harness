@@ -92,8 +92,9 @@ InputGapPolicy? PerformPolicy(string action) => ReadConfig().InputGap.For("perfo
 InputGapPolicy? TargetPolicy(string action) => ReadConfig().InputGap.For("localTarget", JsonSerializer.SerializeToElement(new { action }));
 Check(TargetPolicy("present_folder") == ReadConfig().InputGap.UseSystemInput && TargetPolicy("open_file") is null,
     "Only the local target that can click waits for the user");
-Check(PerformPolicy(PatternActions.Focus) == ReadConfig().InputGap.Activate && PerformPolicy("Invoke.Invoke") is null,
-    "Only the accessibility action that can bring a window forward waits for the keyboard");
+Check(PerformPolicy(PatternActions.Focus) == ReadConfig().InputGap.Activate && PerformPolicy(PatternActions.Expand) == ReadConfig().InputGap.Activate
+    && PerformPolicy("Invoke.Invoke") is null,
+    "Only the accessibility actions that can bring a window forward wait for the keyboard");
 handshakeConfig["inputGap"]!["show"] = "off";
 Check(ReadConfig().InputGap.Show is null, "Show off disables admission without changing the other policies");
 Check(ReadConfig().InputGap.Activate == new InputGapPolicy(1000, 4000, InputEvents.Keyboard)

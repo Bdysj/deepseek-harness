@@ -38,27 +38,51 @@ internal sealed partial class DesktopExecutor(MtaDispatcher mta, StaDispatcher s
 
     // A provider can move focus during or after its action, so the earlier foreground window is also checked on later
     // reads of the target. A key or button press by the user ends this, because it may have chosen the front window.
-    // takesForeground marks an action that is known to bring its window forward; other actions keep a visible target's
-    // change of the foreground.
-    private async Task KeepForeground(WindowState target, nint before, RequestContext context, Func<Task> act, bool takesForeground = false)
+    private async Task KeepForeground(WindowState target, nint before, RequestContext context, Func<Task> act,
+        ForegroundUse use = ForegroundUse.Unexpected)
     {
         var started = InputClock();
         desktop.BeginAction();
         try
         {
             await act();
-            if (!takesForeground && !target.RestoredInBackground && !Win32.IsIconic(target.Handle)) return;
             var owner = Windows.Front(before);
-            if (owner != target.Handle && Windows.Presented(owner)) target.ForegroundOwner = (owner, started);
+            var elsewhere = owner != target.Handle && Windows.Presented(owner);
+            if (use == ForegroundUse.Popup)
+            {
+                target.ForegroundOwner = null;
+                if (elsewhere) target.PopupOwner ??= (owner, started);
+                return;
+            }
+            if (target.PopupOwner is { } popup)
+            {
+                target.PopupOwner = null;
+                target.ForegroundOwner = popup;
+            }
+            else if (use != ForegroundUse.Focus && !target.RestoredInBackground && !Win32.IsIconic(target.Handle)) return;
+            else if (elsewhere) target.ForegroundOwner = (owner, started);
             var settled = InputClock() + ForegroundSettleMs;
             while (ReturnForeground(target) && InputClock() < settled)
                 await Task.Delay(context.Config.PollIntervalMs, context.Cancellation);
         }
         finally { desktop.EndAction(); }
     }
+
+    /// <summary>How an action is known to use the foreground.</summary>
+    private enum ForegroundUse
+    {
+        /// <summary>A visible window that comes forward keeps the foreground.</summary>
+        Unexpected,
+        /// <summary>The window comes forward while its control takes the keyboard focus, and then gives the foreground back.</summary>
+        Focus,
+        /// <summary>An opened menu or list closes when its window loses the foreground. The next action on the window
+        /// gives the foreground back.</summary>
+        Popup,
+    }
+
     private bool ReturnForeground(WindowState target)
     {
-        if (target.ForegroundOwner is not { } owner) return false;
+        if (target.PopupOwner is not null || target.ForegroundOwner is not { } owner) return false;
         if (desktop.ChoseSince(owner.Since))
         {
             target.ForegroundOwner = null;
@@ -488,7 +512,7 @@ internal sealed partial class DesktopExecutor(MtaDispatcher mta, StaDispatcher s
                 return new(async () =>
                 {
                     await KeepForeground(target, foreground, context, () => mta.Invoke(() => { act(); return true; }, cancellation),
-                        takesForeground: action == PatternActions.Focus);
+                        action switch { PatternActions.Focus => ForegroundUse.Focus, PatternActions.Expand => ForegroundUse.Popup, _ => ForegroundUse.Unexpected });
                     return completed(target, foreground, true);
                 },
                     ElementSite(app, element, new PointerGesture.Click(1, 0)));

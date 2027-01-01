@@ -38,8 +38,8 @@ internal sealed record InputGapConfig(InputGapPolicy? Show, InputGapPolicy Activ
     internal InputGapPolicy? For(string method, JsonElement parameters)
     {
         if (method is "activate" or "launchApp") return Activate;
-        // UI Automation can bring a window forward before it moves the focus.
-        if (method == "performAction" && parameters.GetProperty("action").GetString() == PatternActions.Focus) return Activate;
+        // UI Automation can bring a window forward before it moves the focus or opens a menu.
+        if (method == "performAction" && parameters.GetProperty("action").GetString() is PatternActions.Focus or PatternActions.Expand) return Activate;
         if (method == "show") return Show;
         if (method is "sendKeyEvent" or "toggleMouse" && parameters.GetProperty("direction").GetString() == "up") return null;
         if (method == "localTarget") return parameters.GetProperty("action").GetString() == "present_folder" ? UseSystemInput : null;
