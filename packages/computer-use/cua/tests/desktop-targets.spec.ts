@@ -1,4 +1,7 @@
 /** Validate local requests without launching a browser or reading any personal documents. */
+import { randomUUID } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import SubprocessLocal from '@deepseek-ai/dsh-subprocess-local'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -12,6 +15,14 @@ it.each([
   { action: 'open_url', url: 'file:///sample' },
   { action: 'open_url', url: 'https://example@example.com/' },
   { action: 'open_file', name: 'install.exe' },
+  { action: 'open_file', name: 'report' },
+  { action: 'open_file', path: 'notes.txt' },
+  { action: 'open_file', path: '\\\\server\\share\\notes.txt' },
+  { action: 'open_file', path: '//server/share/notes.txt' },
+  { action: 'open_file', path: process.platform === 'win32' ? 'C:\\notes.txt:hidden.txt' : '/tmp/run.sh' },
+  { action: 'open_file', path: process.platform === 'win32' ? 'C:\\run.ps1' : '/tmp/run.command' },
+  { action: 'open_file', path: process.platform === 'win32' ? 'C:\\a.txt' : '/tmp/a.txt', name: 'a.txt' },
+  { action: 'open_file' },
 ])('rejects invalid requests before spawning a process %o', async (request) => {
   const spawn = vi.fn()
   await expect(desktopTarget({ spawn }, request, new AbortController().signal, config)).rejects.toThrow()
@@ -26,4 +37,13 @@ it.skipIf(!['win32', 'darwin'].includes(process.platform))('queries the register
     new AbortController().signal, config)
   expect(['handler', 'unavailable']).toContain(result.status)
   if (result.status === 'handler') expect(result.path).toBeTruthy()
+})
+
+it.skipIf(!['win32', 'darwin'].includes(process.platform))('reports a missing absolute path without searching other folders', async () => {
+  const ctx = new Context()
+  onTestFinished(() => ctx.fiber.dispose())
+  await ctx.plugin(SubprocessLocal)
+  const path = join(tmpdir(), 'dsh-missing-' + randomUUID() + '.txt')
+  expect(await desktopTarget(ctx.subprocess, { action: 'open_file', path }, new AbortController().signal, config))
+    .toMatchObject({ status: 'not_found', matches: [] })
 })

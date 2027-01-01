@@ -16,6 +16,8 @@ internal sealed class DesktopActivity : Forms.NativeWindow, IDisposable
     private readonly uint headerSize = (uint)Marshal.SizeOf<Header>();
     private long lastInput;
     private long lastKeyboardInput;
+    private long lastChoice;
+    private int actions;
     private bool unreadable;
     private readonly bool registered;
     private readonly WindowActivity activity;
@@ -55,6 +57,7 @@ internal sealed class DesktopActivity : Forms.NativeWindow, IDisposable
             if (!GetLastInputInfo(ref initial)) throw new NativeFailure("INPUT_UNAVAILABLE", "Windows could not read the last desktop input time");
             lastInput = Expand(initial.Tick);
             lastKeyboardInput = lastInput;
+            lastChoice = lastInput;
         }
         catch (Exception error) when (error is NativeFailure or System.ComponentModel.Win32Exception)
         {
@@ -93,9 +96,14 @@ internal sealed class DesktopActivity : Forms.NativeWindow, IDisposable
                 if (packet.Header.Type == 1)
                 {
                     Interlocked.Exchange(ref lastKeyboardInput, Math.Max(lastKeyboardInput, time));
+                    Choose(packet.Header.Device, time);
                     WindowInputMonitor.Keyboard(activity, time);
                 }
-                else WindowInputMonitor.Mouse(activity, packet.Data.Buttons, time);
+                else
+                {
+                    if ((packet.Data.Buttons & WindowInputMonitor.Press) != 0) Choose(packet.Header.Device, time);
+                    WindowInputMonitor.Mouse(activity, packet.Data.Buttons, time);
+                }
             }
         }
         base.WndProc(ref message);
@@ -106,6 +114,19 @@ internal sealed class DesktopActivity : Forms.NativeWindow, IDisposable
         if (Volatile.Read(ref unreadable)) throw new NativeFailure("INPUT_UNAVAILABLE", "Windows could not classify desktop input; restart Computer Use");
         return GetTickCount64() - (events == InputEvents.Keyboard ? Interlocked.Read(ref lastKeyboardInput) : Interlocked.Read(ref lastInput));
     }
+
+    // UI Automation injects a key press when it focuses a control. During an action only a physical device counts;
+    // otherwise injected input counts too, because remote-control software sends the user's input that way.
+    private void Choose(nint device, long time)
+    {
+        if (device != 0 || Volatile.Read(ref actions) == 0) Interlocked.Exchange(ref lastChoice, Math.Max(lastChoice, time));
+    }
+    internal void BeginAction() => Interlocked.Increment(ref actions);
+    internal void EndAction() => Interlocked.Decrement(ref actions);
+
+    /// <summary>Whether the user pressed a key or mouse button since a time, and so may have chosen the front window.
+    /// Unreadable input counts as a choice. Pointer movement does not.</summary>
+    internal bool ChoseSince(long time) => Volatile.Read(ref unreadable) || Interlocked.Read(ref lastChoice) >= time;
 
     public void Dispose()
     {

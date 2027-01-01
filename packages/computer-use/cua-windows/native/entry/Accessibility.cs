@@ -19,6 +19,7 @@ internal static class Accessibility
         AutomationElement.AutomationIdProperty, AutomationElement.IsEnabledProperty,
         AutomationElement.HasKeyboardFocusProperty, AutomationElement.IsPasswordProperty,
         AutomationElement.BoundingRectangleProperty,
+        AutomationElement.NativeWindowHandleProperty,
         ValuePattern.ValueProperty, ValuePattern.IsReadOnlyProperty,
         RangeValuePattern.ValueProperty, RangeValuePattern.IsReadOnlyProperty, SelectionItemPattern.IsSelectedProperty,
         TogglePattern.ToggleStateProperty, ExpandCollapsePattern.ExpandCollapseStateProperty,
@@ -47,12 +48,17 @@ internal static class Accessibility
             rows.Add(row);
         }
         var geometry = target.Geometry(app, context);
+        var embedded = new HashSet<nint>();
         var source = new AccessibilitySource<AutomationElement>(
             element => WindowNotifications.Id(context.Ax(element.GetRuntimeId))
                 ?? throw new NativeFailure("STALE_SNAPSHOT", "An element has no RuntimeId; read fresh state"),
             element => Read(element, target, geometry, context),
-            element => context.Ax(() => TreeWalker.ControlViewWalker.GetFirstChild(element, cache)),
-            element => context.Ax(() => TreeWalker.ControlViewWalker.GetNextSibling(element, cache)),
+            element => context.Ax(() => TreeWalker.ControlViewWalker.GetFirstChild(element, cache)
+                ?? (Windows.EmbeddedContent(NativeWindow(element)) is var content && content != 0 && embedded.Add(content)
+                    ? AutomationElement.FromHandle(content).GetUpdatedCache(cache) : null)),
+            // The siblings of an embedded root are unrelated desktop windows.
+            element => embedded.Contains(NativeWindow(element)) ? null
+                : context.Ax(() => TreeWalker.ControlViewWalker.GetNextSibling(element, cache)),
             error => error is ElementNotAvailableException,
             context.Check);
         var traversal = new AccessibilityTraversal<AutomationElement>(source, maximumElements, maximumDepth, includeMenus, details, Add,
@@ -107,6 +113,7 @@ internal static class Accessibility
     }
 
     private static object Property(AutomationElement element, AutomationProperty property) => element.GetCachedPropertyValue(property, true);
+    private static nint NativeWindow(AutomationElement element) => Property(element, AutomationElement.NativeWindowHandleProperty) is int handle ? handle : 0;
     private static bool Flag(AutomationElement element, AutomationProperty property) => Property(element, property) is true;
     private static string Text(AutomationElement element, AutomationProperty property) => Property(element, property) as string ?? "";
 

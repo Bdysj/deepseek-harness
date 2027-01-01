@@ -38,6 +38,12 @@ internal sealed class WindowState(ResolvedWindow window)
     internal Win32.Point? MousePosition { get; set; }
     internal WindowMouseCapture? MouseCapture { get; set; }
     internal WindowMouseDown? LastMouseDown { get; set; }
+    /// <summary>Whether <c>show</c> restored this window from the taskbar on this connection.</summary>
+    internal bool RestoredInBackground { get; set; }
+    /// <summary>The input clock when <c>activate</c> last brought this window forward on this connection.</summary>
+    internal long? ActivatedAt { get; set; }
+    /// <summary>The window that was in front before a background action on this window, and when the action ran.</summary>
+    internal (nint Window, long Since)? ForegroundOwner { get; set; }
     private WindowGeometry? observation;
 
     internal void RequireCurrent(AppState app, RequestContext context)
@@ -114,6 +120,7 @@ internal sealed class WindowState(ResolvedWindow window)
         {
             windowId = Id.ToString(CultureInfo.InvariantCulture), appName = app.Name,
             title = title.ToString(), bounds, isOnScreen = IsOnScreen(Handle), onCurrentSpace = (bool?)null,
+            isMinimized = Win32.IsIconic(Handle),
         };
     }
 
@@ -245,22 +252,93 @@ internal static class Windows
         var before = Win32.GetForegroundWindow();
         RequireControllable(app, target, context);
         context.Check();
+        var minimized = Win32.IsIconic(target.Handle);
         if (!Win32.ShowWindowAsync(target.Handle, 4)) throw new NativeFailure("UNSUPPORTED", "Windows refused background restoration; explicitly activate the application if needed");
+        if (minimized) target.RestoredInBackground = true;
         var after = Win32.GetForegroundWindow();
         return new { dispatched = true, windowId = target.Id.ToString(CultureInfo.InvariantCulture),
             foregroundChanged = before == 0 || after == 0 ? (bool?)null : before != after };
     }
 
-    internal static bool Activate(AppState app, WindowState target, RequestContext context)
+    internal static bool Activate(AppState app, WindowState target, RequestContext context, long now)
     {
         RequireControllable(app, target, context);
         context.Check();
+        target.RestoredInBackground = false;
+        target.ActivatedAt = now;
+        target.ForegroundOwner = null;
         var restored = Win32.IsIconic(target.Handle) && Win32.ShowWindowAsync(target.Handle, 9);
         if (Win32.GetForegroundWindow() == target.Handle) return restored;
         if (!Win32.SetForegroundWindow(target.Handle))
             throw new NativeFailure("FOREGROUND_DENIED", "Windows refused foreground access; ask the user to focus the target window");
         return true;
     }
+
+    /// <summary>The content window of a composition-hosted WebView2, or zero. WebView2 draws into its host and keeps
+    /// accessibility and keyboard input on a separate top-level window. Each window must name the other.</summary>
+    internal static nint EmbeddedContent(nint host)
+    {
+        if (host == 0) return 0;
+        var content = Win32.GetProp(host, "CrossProcessChildHWND");
+        return content != 0 && Win32.IsWindow(content) && Win32.GetProp(content, "CrossProcessParentHWND") == host ? content : 0;
+    }
+
+    /// <summary>The window that receives keys for a top-level window: its only embedded content, or itself.</summary>
+    internal static nint InputWindow(nint window)
+    {
+        var contents = new List<nint>();
+        Win32.EnumChildWindows(window, (child, _) =>
+        {
+            if (EmbeddedContent(child) is var content && content != 0) contents.Add(content);
+            return true;
+        }, 0);
+        return contents.Count == 1 ? contents[0] : window;
+    }
+
+    /// <summary>The top-level window in which the user sees <paramref name="window"/>, resolving embedded content to its host.</summary>
+    internal static nint Front(nint window)
+    {
+        var root = Win32.GetAncestor(window, 2);
+        var host = Win32.GetProp(root, "CrossProcessParentHWND");
+        return host != 0 && EmbeddedContent(host) == root ? Win32.GetAncestor(host, 2) : root;
+    }
+
+    /// <summary>Puts a restored window back on the taskbar. A window in front stays there unless <c>activate</c> brought
+    /// it forward and the user pressed nothing since.</summary>
+    internal static bool Minimize(AppState app, WindowState target, RequestContext context, Func<long, bool> userChoseSince)
+    {
+        target.RequireCurrent(app, context);
+        target.RequireControl();
+        if (Win32.IsIconic(target.Handle)) return false;
+        var front = Front(Win32.GetForegroundWindow()) == target.Handle;
+        if (front && (target.ActivatedAt is not { } activated || userChoseSince(activated))) return false;
+        target.RestoredInBackground = false;
+        target.ActivatedAt = null;
+        target.ForegroundOwner = null;
+        // SW_SHOWMINNOACTIVE would leave a front window active while hidden; SW_MINIMIZE activates the next one.
+        return Win32.ShowWindowAsync(target.Handle, front ? 6 : 7);
+    }
+
+    /// <summary>Gives the foreground back when a background accessibility action moved it to a target that the user
+    /// cannot see or that <c>show</c> restored. UI Automation providers can focus the control they change.</summary>
+    internal static void ReturnForeground(WindowState target, nint before)
+    {
+        var root = Front(before);
+        if (!Presented(root)) return;
+        var current = Win32.GetForegroundWindow();
+        var owner = Win32.GetWindowThreadProcessId(current, out _);
+        var front = Front(current);
+        // Chromium moves its input window under a hidden parent while minimized, and nobody can choose a hidden window.
+        // Another visible window, such as a dialog that the action opened, keeps the foreground.
+        if (owner == 0 || front != target.Handle && Presented(front)) return;
+        // Windows accepts a foreground request from a thread that shares the current foreground input queue.
+        var thread = Win32.GetCurrentThreadId();
+        var attached = owner != thread && Win32.AttachThreadInput(thread, owner, true);
+        try { Win32.SetForegroundWindow(root); }
+        finally { if (attached) Win32.AttachThreadInput(thread, owner, false); }
+    }
+
+    internal static bool Presented(nint root) => root != 0 && Win32.IsWindowVisible(root) && !Win32.IsIconic(root);
 
     internal static void RequireForeground(AppState app, WindowState target, RequestContext context)
     {

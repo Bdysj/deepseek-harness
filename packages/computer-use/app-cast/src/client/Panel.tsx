@@ -135,7 +135,9 @@ export function Panel({
             </div>
           </div>
         )}
-        <span className={css.caption}>{label}{state.active && <> · {t('active')}</>}</span>
+        <span className={css.caption} data-minimized={state.window?.minimized || undefined}>
+          {state.window?.minimized && <>{t('minimized')} · </>}{label}{state.active && <> · {t('active')}</>}
+        </span>
       </div>
       {CORNERS.map(corner => <div key={corner} className={css.corner} data-corner={corner} onPointerDown={press(corner)} />)}
       <button type="button" className={css.close} aria-label={t('close', { name: label })} onClick={() => { dismiss(state) }}>

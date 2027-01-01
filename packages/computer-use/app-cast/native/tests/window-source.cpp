@@ -40,6 +40,8 @@ int main() {
         while (std::cin.get(command)) {
             if (command == 'c') PostThreadMessageW(thread, WM_APP, 0, 0);
             if (command == 'h') PostThreadMessageW(thread, WM_APP + 1, 0, 0);
+            if (command == 'm') PostThreadMessageW(thread, WM_APP + 2, 0, 0);
+            if (command == 'r') PostThreadMessageW(thread, WM_APP + 3, 0, 0);
         }
         PostThreadMessageW(thread, WM_QUIT, 0, 0);
     });
@@ -52,6 +54,10 @@ int main() {
             ShowWindow(nested, SW_HIDE);
             ShowWindow(menu, SW_HIDE);
             std::cout << "{\"hidden\":true}" << std::endl;
+        } else if (message.message == WM_APP + 2) {
+            ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
+        } else if (message.message == WM_APP + 3) {
+            ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         } else {
             TranslateMessage(&message);
             DispatchMessageW(&message);

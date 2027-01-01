@@ -1673,6 +1673,45 @@
         },
         "method": {
           "type": "string",
+          "const": "minimize"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "appHandle": {
+              "type": "string",
+              "minLength": 1
+            },
+            "windowId": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "appHandle",
+            "windowId"
+          ],
+          "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string",
           "const": "takeWindowActivity"
         },
         "params": {

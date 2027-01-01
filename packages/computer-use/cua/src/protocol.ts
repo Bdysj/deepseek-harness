@@ -153,6 +153,7 @@ export const AppsResult = z.array(z.intersection(appProcess, z.object({
 export const WindowsResult = z.array(z.object({
   windowId, appName: z.string(), title: z.string(), bounds,
   isOnScreen: z.boolean(), onCurrentSpace: z.boolean().nullable(),
+  isMinimized: z.boolean().optional().describe('Omitted when the provider does not report it.'),
 }))
 /** Observed state for the selected application or window. */
 export const StateResult = z.object({

@@ -102,6 +102,8 @@ Target and viewport updates do not modify model requests or their cached prefixe
 
 - A short operation can finish before a new capture produces its first frame.
 
+- Windows delivers no frames for a minimized window. The preview keeps the last complete frame and its caption states that the picture may be outdated. macOS previews do not report this state.
+
 
 - Acceptance of a release-signed macOS build is outstanding. It requires a same-team signature: a team-signed `DSH Computer Use.app` starts its bundled capture helper only when the helper carries that team's signature. It also requires real window frames in a preview while Computer Use holds the only Screen Recording grant, with none for DSH Desktop. The **Application cast** row is on by default, so a release-signed build that misses either requirement shows the failure in each preview until **Show live previews** is switched off.
 

@@ -35,6 +35,37 @@ internal sealed partial class DesktopExecutor(MtaDispatcher mta, StaDispatcher s
         var after = before == 0 ? 0 : Win32.GetForegroundWindow();
         return new ActionResult(dispatched, after == 0 ? null : before != after);
     }
+
+    // A provider can move focus during or after its action, so the earlier foreground window is also checked on later
+    // reads of the target. A key or button press by the user ends this, because it may have chosen the front window.
+    private async Task KeepForeground(WindowState target, nint before, RequestContext context, Func<Task> act)
+    {
+        var started = InputClock();
+        desktop.BeginAction();
+        try
+        {
+            await act();
+            if (!target.RestoredInBackground && !Win32.IsIconic(target.Handle)) return;
+            var owner = Windows.Front(before);
+            if (owner != target.Handle && Windows.Presented(owner)) target.ForegroundOwner = (owner, started);
+            var settled = InputClock() + ForegroundSettleMs;
+            while (ReturnForeground(target) && InputClock() < settled)
+                await Task.Delay(context.Config.PollIntervalMs, context.Cancellation);
+        }
+        finally { desktop.EndAction(); }
+    }
+    private bool ReturnForeground(WindowState target)
+    {
+        if (target.ForegroundOwner is not { } owner) return false;
+        if (desktop.ChoseSince(owner.Since))
+        {
+            target.ForegroundOwner = null;
+            return false;
+        }
+        Windows.ReturnForeground(target, owner.Window);
+        return true;
+    }
+    private const int ForegroundSettleMs = 250;
     private static string String(JsonElement value, string key) => value.GetProperty(key).GetString()!;
     private static string? OptionalString(JsonElement value, string key) => value.TryGetProperty(key, out var item) ? item.GetString() : null;
     private static bool Flag(JsonElement value, string key) => value.TryGetProperty(key, out var item) && item.GetBoolean();
@@ -327,6 +358,7 @@ internal sealed partial class DesktopExecutor(MtaDispatcher mta, StaDispatcher s
                 return new(async () =>
                 {
                     if (showDiff) state.Notifications ??= new WindowNotifications(config.MaxDiffNotifications);
+                    ReturnForeground(target);
                     return await activity.Observe(state.Connection, app.Handle, target.Id, target.ProcessId, () => mta.Invoke(() => Accessibility.State(app, target.Id, parameters.GetProperty("maxElements").GetInt32(),
                         parameters.GetProperty("maxDepth").GetInt32(), Flag(parameters, "includeMenus"), Flag(parameters, "details"), showDiff, state.Notifications, context), cancellation));
                 });
@@ -336,18 +368,32 @@ internal sealed partial class DesktopExecutor(MtaDispatcher mta, StaDispatcher s
                 var target = Windows.ShowTarget(app, WindowId(parameters), context);
                 return Acting(() =>
                 {
-                    if (Windows.Activate(app, target, context)) record(target);
+                    if (Windows.Activate(app, target, context, InputClock())) record(target);
                     return new ActivateResult(SampleActionResult(foreground), target.Id);
                 });
             }
             case "show":
             {
                 var target = Windows.ShowTarget(app, WindowId(parameters), context);
+                return new(async () =>
+                {
+                    object? result = null;
+                    await KeepForeground(target, foreground, context, () =>
+                    {
+                        result = Windows.Show(app, target, context);
+                        record(target);
+                        return Task.CompletedTask;
+                    });
+                    return result!;
+                });
+            }
+            case "minimize":
+            {
+                var target = Windows.Resolve(app, ParseWindowId(parameters.GetProperty("windowId")), context);
                 return Acting(() =>
                 {
-                    var result = Windows.Show(app, target, context);
-                    record(target);
-                    return result;
+                    ReturnForeground(target);
+                    return new { dispatched = Windows.Minimize(app, target, context, desktop.ChoseSince) };
                 });
             }
             case "typeText":
@@ -356,7 +402,7 @@ internal sealed partial class DesktopExecutor(MtaDispatcher mta, StaDispatcher s
                 var typing = new object();
                 var type = Input.ResolveType(app, target, String(parameters, "text"), context, () =>
                     activity.Dispatch(state.Connection, app.Handle, target.Id, target.ProcessId, typing));
-                return new(async () => { await type(); return SampleActionResult(foreground); });
+                return new(async () => { await KeepForeground(target, foreground, context, type); return SampleActionResult(foreground); });
             }
             case "paste":
             {
@@ -394,7 +440,11 @@ internal sealed partial class DesktopExecutor(MtaDispatcher mta, StaDispatcher s
                     var element = Accessibility.Element(app, target, String(parameters, "snapshotId"), String(parameters, "elementId"), context);
                     return (element, AccessibilityActions.ResolvePerform(element, String(parameters, "action"), argument, context));
                 }, cancellation);
-                return new(async () => { await mta.Invoke(() => { act(); return true; }, cancellation); return completed(target, foreground, true); },
+                return new(async () =>
+                {
+                    await KeepForeground(target, foreground, context, () => mta.Invoke(() => { act(); return true; }, cancellation));
+                    return completed(target, foreground, true);
+                },
                     ElementSite(app, element, new PointerGesture.Click(1, 0)));
             }
             case "invoke":
@@ -409,7 +459,7 @@ internal sealed partial class DesktopExecutor(MtaDispatcher mta, StaDispatcher s
                 if (act is null) return Acting(() => new { dispatched = false });
                 return new(async () =>
                 {
-                    await mta.Invoke(() => { act(); return true; }, cancellation);
+                    await KeepForeground(target, foreground, context, () => mta.Invoke(() => { act(); return true; }, cancellation));
                     record(target);
                     return new { dispatched = true };
                 }, ElementSite(app, element, new PointerGesture.Click(1, 0)));
@@ -422,7 +472,11 @@ internal sealed partial class DesktopExecutor(MtaDispatcher mta, StaDispatcher s
                     var element = Accessibility.Element(app, target, String(parameters, "snapshotId"), String(parameters, "elementId"), context);
                     return (element, AccessibilityActions.ResolveSetValue(element, parameters.GetProperty("value"), context));
                 }, cancellation);
-                return new(async () => { await mta.Invoke(() => { act(); return true; }, cancellation); return completed(target, foreground, true); },
+                return new(async () =>
+                {
+                    await KeepForeground(target, foreground, context, () => mta.Invoke(() => { act(); return true; }, cancellation));
+                    return completed(target, foreground, true);
+                },
                     ElementSite(app, element, new PointerGesture.Move()));
             }
             case "selectText":

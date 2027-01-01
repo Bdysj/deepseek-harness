@@ -73,6 +73,8 @@ interface Capture {
   visit: number
   readonly lifetime: AbortController
   state: AppCastState
+  /** Last native report. It can precede the start reply that creates the window metadata. */
+  minimized?: boolean
   pending: number
   idleUntil: number | 'on-ready'
   idleTimer?: ReturnType<typeof setTimeout>
@@ -395,12 +397,17 @@ export default class AppCast extends TypertRemoteService {
     return (capture.viewer.companion ?? this.output).run(capture.id, capture.windowId, signal, {
       ready: (media, window) => {
         this.changed(capture, { ...capture.state, status: 'streaming', media,
-          window: { ...window, appName: capture.appName } })
+          window: { ...window, appName: capture.appName, ...(capture.minimized && { minimized: true }) } })
         this.scheduleIdle(capture)
       },
       resize: (width, height) => {
         if (!signal.aborted && capture.state.window) this.changed(capture, { ...capture.state,
           window: { ...capture.state.window, width, height } })
+      },
+      minimized: (minimized) => {
+        if (signal.aborted) return
+        capture.minimized = minimized
+        if (capture.state.window) this.changed(capture, { ...capture.state, window: { ...capture.state.window, minimized } })
       },
       ended: () => { this.retire(capture) },
     })

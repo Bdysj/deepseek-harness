@@ -1024,8 +1024,24 @@ test('helper notifications resize the matching preview, ignore unknown captures 
   f.send({ event: 'resized', cast: shown.id, width: 1024, height: 768 })
   const [resized] = await f.until(states => states[0]?.window?.width === 1024)
   expect(resized?.window).toEqual({ ...metadata('42'), appName: 'Consented App', width: 1024, height: 768 })
+  f.send({ event: 'minimized', cast: shown.id, minimized: true })
+  const [minimized] = await f.until(states => states[0]?.window?.minimized === true)
+  expect(minimized?.window).toMatchObject({ width: 1024, height: 768 })
+  f.send({ event: 'minimized', cast: shown.id, minimized: false })
+  await f.until(states => states[0]?.window?.minimized === false)
   f.send({ event: 'ended', cast: shown.id, reason: 'error' })
   expect((await f.state('failed')).failure).toEqual({ code: 'capture-failed', detail: 'Application capture failed.' })
+})
+
+test('a window minimized before its start reply is marked from the first picture', async () => {
+  const f = fixture()
+  await f.next()
+  f.onCommand((command) => {
+    if (command.op === 'start') f.send({ event: 'minimized', cast: command.cast, minimized: true })
+    f.answer(command)
+  })
+  await f.access('42')()
+  expect((await f.state('streaming')).window).toMatchObject({ minimized: true })
 })
 
 test('a resize that reaches a dismissed capture while it drains does not republish the roster', async () => {
@@ -1042,6 +1058,7 @@ test('a resize that reaches a dismissed capture while it drains does not republi
   const stop = await stopping.promise
   f.onCommand(f.answer)
   f.send({ event: 'resized', cast: shown.id, width: 1024, height: 768 })
+  f.send({ event: 'minimized', cast: shown.id, minimized: true })
   f.answer(stop)
   await dismissed
   // A republished roster would resolve this read before the next access.

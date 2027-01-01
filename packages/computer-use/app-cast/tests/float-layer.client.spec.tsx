@@ -96,6 +96,15 @@ it('names the close button after the window and dismisses it', () => {
   expect(f.dismiss).toHaveBeenCalledWith(f.windows.getSnapshot()[0])
 })
 
+it('keeps the caption of a minimized window visible because its picture is not live', () => {
+  const state = streaming('a')
+  const f = setup([{ ...state, window: { ...state.window!, minimized: true } }])
+  const caption = screen.getByText('Minimized, picture may be outdated · App · a')
+  expect(caption.hasAttribute('data-minimized')).toBe(true)
+  f.show([state])
+  expect(screen.getByText('App · a').hasAttribute('data-minimized')).toBe(false)
+})
+
 it('shows a starting capture as loading and a failed capture with its reason and remedies', () => {
   const failed = (title: string, code: AppCastState['failure'] extends infer F | undefined ? F extends { code: infer C } ? C : never : never): AppCastState => ({
     id: brandString<AppCastId>(title), active: false, status: 'failed', failure: { code },

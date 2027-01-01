@@ -15,6 +15,7 @@ import type { AppCastId, AppCastMedia, AppCastWindow } from '../types.ts'
 interface Display {
   ready(media: AppCastMedia, window: Omit<AppCastWindow, 'appName'>): void
   resize(width: number, height: number): void
+  minimized(minimized: boolean): void
   ended(): void
 }
 
@@ -156,6 +157,7 @@ export class DesktopCapture {
       const producer = this.producers.get(event.cast as AppCastId)
       if (!producer || producer.helper !== helper) return
       if (event.event === 'resized') producer.display.resize(event.width, event.height)
+      else if (event.event === 'minimized') producer.display.minimized(event.minimized)
       else if (event.reason === 'error') producer.fail(new HelperError('native-error', event.message ?? 'Application capture failed.'))
       else if (event.reason !== 'stopped') producer.display.ended()
     }, () => {

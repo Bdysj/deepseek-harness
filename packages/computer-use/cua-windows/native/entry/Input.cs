@@ -191,7 +191,9 @@ internal static class Input
 
     private static T WithWindowInputThread<T>(WindowState window, CancellationToken cancellation, Func<uint, nint, T> action, nint savedRecipient = 0)
     {
-        var targetThread = Win32.GetWindowThreadProcessId(savedRecipient == 0 ? window.Handle : savedRecipient, out _);
+        // An application that only hosts a WebView2 receives no keys itself; its content window does.
+        var destination = savedRecipient == 0 ? Windows.InputWindow(window.Handle) : savedRecipient;
+        var targetThread = Win32.GetWindowThreadProcessId(destination, out _);
         if (targetThread == 0)
             throw new NativeFailure("WINDOW_CHANGED", "The selected window is no longer available; read fresh application state");
         cancellation.ThrowIfCancellationRequested();
@@ -202,10 +204,10 @@ internal static class Input
         {
             if (savedRecipient != 0) return action(targetThread, savedRecipient);
             // SetFocus will fail for minimized window. Send to top level window anyway.
-            Win32.SetFocus(window.Handle);
+            Win32.SetFocus(destination);
             var info = new Win32.GuiThreadInfo { Size = (uint)Marshal.SizeOf<Win32.GuiThreadInfo>() };
             var recipient = Win32.GetGUIThreadInfo(targetThread, ref info) && info.Focus != 0
-                ? info.Focus : window.Handle;
+                ? info.Focus : destination;
             return action(targetThread, recipient);
         }
         finally
@@ -221,7 +223,7 @@ internal static class Input
     private static nint SendWindowKeyEvents(WindowState window, (Forms.Keys Key, bool Extended, bool Down)[] events,
         CancellationToken cancellation, nint savedRecipient = 0)
     {
-        if (savedRecipient != 0 && (!window.IsCurrent || savedRecipient != window.Handle && !Win32.IsChild(window.Handle, savedRecipient)))
+        if (savedRecipient != 0 && (!window.IsCurrent || Windows.Front(savedRecipient) != window.Handle))
             return 0;
         return WithWindowInputThread(window, cancellation, (targetThread, recipient) =>
         {

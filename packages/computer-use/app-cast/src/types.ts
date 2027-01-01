@@ -20,6 +20,8 @@ export interface AppCastWindow {
   readonly title: string
   readonly width: number
   readonly height: number
+  /** The window is minimized and the picture is its last frame. */
+  readonly minimized?: boolean
 }
 /** Where the Client finds a capture's frames. */
 export interface AppCastMedia {

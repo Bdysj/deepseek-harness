@@ -96,6 +96,8 @@ inputGap:
 4. `dispatched` 只表示分派情况，不证明预期效果已经发生。继续操作前先观察结果。窗口变化、快照过期、超时或取消后，不要盲目重放输入，也不要自动切换目标窗口。
 5. 用户拒绝或撤销授权后，应停止访问该应用。重新连接后需要重新选择应用以取得新句柄。
 
+窗口记录通过 `isMinimized` 报告是否最小化。控件变化时，UI Automation 提供方可能抢占焦点。对于最小化的窗口或由 `show` 恢复的窗口，helper 会把前台还给原来的窗口。用户按下键盘或鼠标按钮，或者操作打开了另一个可见窗口时，helper 停止归还。读取辅助功能树时包含在独立窗口中运行的 WebView2 控件内容；只有一个这样的窗口时，键盘消息发送给它。
+
 自动电脑操作插件详情页的「允许请求使用系统鼠标和键盘」默认关闭，后台窗口消息仍可使用。开启后，模型可以按[当前 profile 的授权策略](../cua/README.zh.md#permission-controls)请求系统输入。
 
 `useSystemInput` 为一次 `mouseMove`、`toggleMouse`（`down`）、`click`、`drag`、`pressKey` 或 `sendKeyEvent` 选择投递方式。省略或传 false 通过窗口消息投递给所选窗口，不改变前台。传 true 使用系统键盘和鼠标队列，要求目标窗口位于前台；系统指针操作还会检查目标窗口。
@@ -145,6 +147,7 @@ Recheck any listed window before relying on an earlier observation.
 - 已安装的包仅自带 win-x64 helper。在 Windows ARM64 上，将 `helperPath` 指向[匹配架构的构建产物](#setup)。
 - `scroll` 通过系统指针发送滚轮输入，没有窗口消息路径，也不接受 `useSystemInput` 选项。滚动不会单独申请系统输入授权。
 - 后台输入（`useSystemInput` 省略或为 false）的键盘不支持 UWP 应用，因为无法附加其输入线程；鼠标不支持启用 mouse-in-pointer 的 UI 框架（UWP、WPF、WinUI），Chromium 系应用已知可用。按住修饰键和多键组合依赖窗口消息投递，可能不可靠。
+- 部分应用最小化后停止更新辅助功能信息。Chromium 在窗口恢复后才显示操作结果，WinUI 宿主可能只暴露标题栏。
 - 拖拽只检查起点处最上层的窗口。若其他应用遮住路径或终点，即使目标仍在前台，也可能把内容拖到其他应用。
 - 持有提醒和清理只依据 helper 自己派发的输入。如果你也按住同一个键或按钮，helper 之后发送的 up 可能打断你的按压。
 - Windows 通过桌面派发输入。焦点变化或原窗口关闭后，确认释放表示桌面接受了 up，原窗口可能收不到该事件。释放时直接发送保存的 up 事件，无需检查当前前台窗口或锁屏状态。显式 up 返回 `foregroundChanged: null`。若 Windows 在处理显式清理请求时拒绝 up，本任务不能继续使用 CUA。请先检查桌面，再开始新任务。

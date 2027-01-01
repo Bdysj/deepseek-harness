@@ -26,7 +26,7 @@ export function excerpt(state: { tree: string; truncated: boolean; hasUnreadable
 } {
   const lines = state.tree.split('\n')
   const query = find?.toLowerCase()
-  const browser = lines.some(line => address.test(line) || line.includes('AXWebArea'))
+  const browser = lines.some(line => address.test(line) || line.includes('AXWebArea') || line.includes('automationId="RootWebArea"'))
   const previous = new Set(before?.tree.split('\n'))
   const delta = !!before && !find
   let indent: number | undefined
@@ -37,7 +37,9 @@ export function excerpt(state: { tree: string; truncated: boolean; hasUnreadable
     const page = indent !== undefined && !address.test(line)
     const match = query === undefined || line.toLowerCase().includes(query)
     const priority = browser && scope !== 'all' ? (page ? important.test(line) ? 0 : 1 : 2) : 0
-    return { line, i, page, match, priority }
+    // A page root repeats all page text. In a search it would hide the matching control.
+    const bulky = query !== undefined && pageStart.test(line) && line.length > max / 4
+    return { line, i, page, match, priority, bulky }
   })
   const automatic = browser && scope === undefined && !find && rows.some(row => row.page && row.priority === 0)
   const selected = rows.filter(({ i, page, match, line }) => {
@@ -48,7 +50,7 @@ export function excerpt(state: { tree: string; truncated: boolean; hasUnreadable
   const retain = browser && scope !== 'all'
   const candidates = selected.filter(({ line, page, priority }) => !delta || !previous.has(line)
     || (retain && page && (priority === 0 || /\] (?:AX)?(?:Button|Link|Hyperlink|MenuItem)\b/u.test(line))))
-  candidates.sort((a, b) => Number(b.match) - Number(a.match) || a.priority - b.priority)
+  candidates.sort((a, b) => Number(a.bulky) - Number(b.bulky) || Number(b.match) - Number(a.match) || a.priority - b.priority)
   let tree = ''
   let clipped = false
   for (const { line } of candidates) {

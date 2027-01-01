@@ -146,6 +146,11 @@
   transition: opacity var(--ds-transition-duration-fast) var(--ds-ease-in-out);
 }
 
+/* The picture of a minimized window is not live, so its caption stays visible. */
+.caption[data-minimized] {
+  opacity: 1;
+}
+
 /* Each corner resizes the panel around the opposite corner. */
 .corner {
   position: absolute;

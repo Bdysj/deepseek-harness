@@ -12,7 +12,7 @@ internal enum RawMouseButtons : ushort
 
 internal static class WindowInputMonitor
 {
-    private const RawMouseButtons Press = RawMouseButtons.LeftDown | RawMouseButtons.RightDown | RawMouseButtons.MiddleDown
+    internal const RawMouseButtons Press = RawMouseButtons.LeftDown | RawMouseButtons.RightDown | RawMouseButtons.MiddleDown
         | RawMouseButtons.Button4Down | RawMouseButtons.Button5Down;
     private const RawMouseButtons Scroll = RawMouseButtons.Wheel | RawMouseButtons.HorizontalWheel;
     private const uint SpiGetMouseWheelRouting = 0x201C, RouteFocus = 0, RoutePointer = 2;

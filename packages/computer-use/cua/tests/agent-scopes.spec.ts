@@ -67,7 +67,7 @@ it('replaces the program tool with one chat tool for the provider lifetime', asy
   const mounted = await ctx.plugin(provider, { chatControl: {} })
   const { agent } = await create('desktop-native', 'standard')
   expect(ctx.tools.getAll(agent).map(t => t.name)).toEqual(expect.arrayContaining(['deepshit_computer_use']))
-  expect((await cuaPrompts(ctx, agent)).join(' ')).toContain('call deepshit_computer_use')
+  expect((await cuaPrompts(ctx, agent)).join(' ')).toContain('Call deepshit_computer_use')
   expect(ctx.tools.get('cua_run_code', agent)).toBeUndefined()
   await mounted.dispose()
   expect(ctx.tools.get('deepshit_computer_use', agent)).toBeUndefined()

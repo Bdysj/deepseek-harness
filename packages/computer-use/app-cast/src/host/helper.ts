@@ -5,7 +5,7 @@ import type { z } from 'zod'
 import { HelperError, messageSchema } from './protocol.ts'
 
 type Message = z.infer<typeof messageSchema>
-type Event = Extract<Message, { event: 'ended' | 'resized' }>
+type Event = Extract<Message, { event: 'ended' | 'resized' | 'minimized' }>
 
 /**
  * The helper process as this Host reaches it: Desktop's own child over its pipes, or a companion the platform helper

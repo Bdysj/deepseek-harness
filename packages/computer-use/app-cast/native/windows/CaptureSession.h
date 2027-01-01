@@ -83,6 +83,7 @@ static void captureLoop(Request const& req, Job& job, bool& started) {
     uint64_t revision = 0;
     capture::Direct3D11CaptureFrame last{nullptr};
     bool dirty = false;
+    bool minimized = false;
     auto interval = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1 / req.fps));
     while (!job.cancel && !*closed) {
         dsh_frame_forwarding_event event{};
@@ -90,6 +91,14 @@ static void captureLoop(Request const& req, Job& job, bool& started) {
         // WGC can stop delivering frames without raising Closed when an HWND is destroyed.
         if (now >= nextTargetCheck) {
             if (!req.target.matches()) throw Failure(FailureCode::windowClosed, "The selected window closed.");
+            if (bool iconic = IsIconic(req.target.hwnd); iconic != minimized) {
+                minimized = iconic;
+                auto changed = object();
+                str(changed, L"event", "minimized");
+                str(changed, L"cast", req.cast);
+                changed.Insert(L"minimized", JsonValue::CreateBooleanValue(minimized));
+                emit(changed);
+            }
             nextTargetCheck = now + Ms(250);
         }
         auto wake = nextTargetCheck;
@@ -136,7 +145,8 @@ static void captureLoop(Request const& req, Job& job, bool& started) {
             outputHeight = current->height;
             dirty = true;
         }
-        if (auto frame = graphics.frame()) {
+        // A minimized window draws nothing but its title bar. The preview keeps the last complete frame.
+        if (auto frame = graphics.frame(); frame && !IsIconic(req.target.hwnd)) {
             auto size = frame.ContentSize();
             if (size.Width < 1 || size.Height < 1) continue;
             if (size.Width != source.Width || size.Height != source.Height) {

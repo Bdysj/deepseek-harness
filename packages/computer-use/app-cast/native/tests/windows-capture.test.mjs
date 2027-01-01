@@ -87,6 +87,12 @@ test('a visible cast reports its window, redraws during resizing, settles at the
     }
     viewport(220)
     await until(() => frames.some(frame => frame.version === version && frame.width === 220), 'static frame redrawn at the settled size')
+    source.child.stdin.write('m')
+    await until(() => messages.some(message => message.event === 'minimized' && message.minimized), 'minimized source reported')
+    await sleep(300)
+    assert.ok(!messages.some(message => message.event === 'resized'), 'a minimized source keeps its complete size')
+    source.child.stdin.write('r')
+    await until(() => messages.some(message => message.event === 'minimized' && !message.minimized), 'restored source reported')
     source.child.stdin.write('c')
     await until(() => destroyed, 'source HWND destroyed')
     await until(() => messages.some(message => message.event === 'ended' && message.reason === 'window-closed'),

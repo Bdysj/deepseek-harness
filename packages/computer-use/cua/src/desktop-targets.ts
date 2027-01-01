@@ -9,10 +9,20 @@ import { NativeError } from './native-client.ts'
 
 const leaf = z.string().trim().min(1).max(240)
   .refine(name => !/[\\/:*?"<>|]/u.test(name) && !name.endsWith('.') && !Array.from(name).some(c => c.charCodeAt(0) < 32))
+// Network paths can send the user's credentials to another computer. A second colon selects an alternate data stream.
+const local = z.string().trim().min(1).max(1024)
+  .refine(path => (process.platform === 'win32' ? /^[a-z]:[\\/](?![\\/])[^:*?"<>|]*$/iu : /^\/(?!\/)/u).test(path)
+    && !/[. ]$/u.test(path) && !Array.from(path).some(c => c.charCodeAt(0) < 32))
+/** File types that open in a viewer or editor. Programs, scripts, shortcuts, installers and macro-enabled types stay excluded. */
+const viewable = new RegExp(String.raw`\.(?:${[
+  'pdf|txt|md|markdown|log|csv|tsv|json|ya?ml|xml|ini|toml|rtf', 'docx?|xlsx?|pptx?|od[tsp]',
+  'png|jpe?g|gif|webp|bmp|tiff?|heic', 'mp[34]|m4a|wav|mov',
+].join('|')})$`, 'iu')
 const target = z.object({
   action: z.enum(['open_folder', 'present_folder', 'open_file', 'find']),
   location: z.enum(['desktop', 'documents', 'downloads', 'home']).default('desktop'),
   name: leaf.optional(),
+  path: local.optional(),
 }).strict()
 const handler = z.object({ action: z.literal('resolve_browser'), url: z.string().min(1).max(4096) }).strict()
 const website = z.object({
@@ -25,8 +35,8 @@ const draft = z.object({ action: z.literal('textedit_draft'), text: z.string().m
 const windows = String.raw`
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-function Respond($status, $path, $matches, $focused = $null) {
-  [Console]::Write((@{ status=$status; path=$path; focused=$focused; matches=@($matches | Where-Object { $_ }) } | ConvertTo-Json -Compress))
+function Respond($status, $path, $matches, $focused = $null, $window = $null) {
+  [Console]::Write((@{ status=$status; path=$path; focused=$focused; window=$window; matches=@($matches | Where-Object { $_ }) } | ConvertTo-Json -Compress))
   exit 0
 }
 $shell = New-Object -ComObject Shell.Application
@@ -59,9 +69,10 @@ $root = switch ($r.location) {
  'home' { [Environment]::GetFolderPath('UserProfile') }
 }
 if (!$root) { Respond 'unavailable' }
-$path = if ($r.name) { [IO.Path]::Combine($root, $r.name) } else { $root }
+$path = if ($r.path) { [IO.Path]::GetFullPath($r.path) } elseif ($r.name) { [IO.Path]::Combine($root, $r.name) } else { $root }
 $folder = [IO.Directory]::Exists($path)
 $file = [IO.File]::Exists($path)
+if ($r.path -and !($folder -or $file)) { Respond 'not_found' $path }
 if ($r.action -eq 'find' -or !($folder -or $file)) {
   $hits = @([IO.Directory]::EnumerateFileSystemEntries($root) | Where-Object {
     [IO.Path]::GetFileName($_).IndexOf($r.name, [StringComparison]::OrdinalIgnoreCase) -ge 0
@@ -81,7 +92,37 @@ if ($r.action -eq 'find' -or !($folder -or $file)) {
   Respond 'not_found'
 }
 if ($r.action -eq 'open_file' -and $file) {
+Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+public static class DshTitles {
+  delegate bool Visitor(IntPtr h, IntPtr p);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Visitor v, IntPtr p);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+  public static object[] Find(string name, string stem) {
+    object[] exact = null, loose = null;
+    EnumWindows((h, p) => {
+      if (!IsWindowVisible(h)) return true;
+      var s = new StringBuilder(1024); GetWindowText(h, s, 1024);
+      var title = s.ToString().TrimStart('*', ' ', '\u25cf'); uint id; GetWindowThreadProcessId(h, out id);
+      if (title.IndexOf(name, StringComparison.OrdinalIgnoreCase) == 0) { if (exact == null) exact = new object[] { h.ToInt64().ToString(), s.ToString(), (int)id }; }
+      else if (title.Equals(stem, StringComparison.OrdinalIgnoreCase) || title.StartsWith(stem + " ", StringComparison.OrdinalIgnoreCase)) { if (loose == null) loose = new object[] { h.ToInt64().ToString(), s.ToString(), (int)id }; }
+      return true;
+    }, IntPtr.Zero);
+    return exact ?? loose;
+  }
+}
+'@
   $shell.ShellExecute($path, '', '', 'open', 1)
+  for ($i=0; $i -lt $r.attempts * 2; $i++) {
+    Start-Sleep -Milliseconds $r.delay
+    $hit = [DshTitles]::Find([IO.Path]::GetFileName($path), [IO.Path]::GetFileNameWithoutExtension($path))
+    if ($hit) {
+      $app = (Get-Process -Id $hit[2] -ErrorAction SilentlyContinue).ProcessName
+      Respond 'opened' $path $null $null @{ id=$hit[0]; title=$hit[1]; app=$app }
+    }
+  }
   Respond 'dispatched' $path
 }
 if (!$folder -or $r.action -notin @('open_folder','present_folder')) { Respond 'wrong_kind' }
@@ -195,9 +236,11 @@ function run() {
   const file = $.NSFileManager.defaultManager
   const root = r.location==='home' ? ObjC.unwrap($.NSHomeDirectory()) :
     ObjC.unwrap(file.URLsForDirectoryInDomains({desktop:12,documents:9,downloads:15}[r.location],1).firstObject.path)
-  const path = r.name ? root+'/'+r.name : root
+  const path = r.path || (r.name ? root+'/'+r.name : root)
   const isDir = Ref()
-  if (!file.fileExistsAtPathIsDirectory(path,isDir) || r.action==='find') {
+  const exists = file.fileExistsAtPathIsDirectory(path,isDir)
+  if (r.path && !exists) return reply('not_found',path)
+  if (!exists || r.action==='find') {
     const entries=ObjC.deepUnwrap(file.contentsOfDirectoryAtPathError(root,null)) || []
     const hits=entries.filter(n=>n.toLowerCase().includes(r.name.toLowerCase())).slice(0,8).map(n=>root+'/'+n)
     if (!hits.length && r.action==='find') {
@@ -239,6 +282,7 @@ const reply = z.object({
   focused: z.boolean().nullable().optional(),
   status: z.enum(['opened', 'handler', 'verified', 'unverified', 'dispatched', 'matches', 'wrong_kind', 'unavailable', 'not_found', 'index_unavailable']),
   path: z.string().nullable().optional(), matches: z.array(z.string()).max(8),
+  window: z.object({ id: z.string(), title: z.string(), app: z.string().nullable() }).nullable().optional(),
 })
 
 /** Open or locate one named object without exposing a command interpreter to the model.
@@ -251,7 +295,7 @@ const reply = z.object({
 export async function desktopTarget(subprocess: Pick<SubprocessRuntime, 'spawn'>, args: unknown, signal: AbortSignal,
   config: { timeoutMs: number; graceMs: number; repaintMs: number; readbacks: number }) {
   const parsed = z.union([target, website, handler, draft]).safeParse(args)
-  if (!parsed.success) throw new ToolArgsError(['Use a known location and a single name, or a public HTTP(S) URL.'])
+  if (!parsed.success) throw new ToolArgsError(['Use a local absolute path, a known location with a single name, or a public HTTP(S) URL.'])
   const request = parsed.data
   if (request.action === 'textedit_draft') {
     if (process.platform !== 'darwin') throw new ToolArgsError(['TextEdit requires macOS'])
@@ -261,9 +305,10 @@ export async function desktopTarget(subprocess: Pick<SubprocessRuntime, 'spawn'>
       || (process.platform === 'win32' && 'app' in request && request.app === 'Safari')) throw new ToolArgsError(['Unsupported URL or browser'])
     request.url = url.href
   } else {
-    if (!request.name && request.action !== 'open_folder' && request.action !== 'present_folder') throw new ToolArgsError(['Supply a name'])
-    if (request.action === 'open_file' && !/\.(?:pdf|txt|docx|xlsx|pptx|png|jpe?g|csv)$/iu.test(request.name ?? '')) {
-      throw new ToolArgsError(['Only supported document and image files can be opened'])
+    if (request.path && (request.name || request.action === 'find')) throw new ToolArgsError(['Pass either path, or location and name'])
+    if (!request.name && !request.path && request.action !== 'open_folder' && request.action !== 'present_folder') throw new ToolArgsError(['Supply a path or name'])
+    if (request.action === 'open_file' && !viewable.test(request.path ?? request.name ?? '')) {
+      throw new ToolArgsError(['Only document, image and media files can be opened. Include the file extension, or use find with the partial name.'])
     }
   }
   if (process.platform !== 'win32' && process.platform !== 'darwin') throw new NativeError('UNSUPPORTED', 'Local desktop required')
