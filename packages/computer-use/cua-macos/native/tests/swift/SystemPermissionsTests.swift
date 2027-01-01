@@ -59,6 +59,22 @@ func permissionRequestOpensTheNativeGuideAndMatchingSettings(permission: String)
     #expect(!guide.isOpen)
 }
 
+/// An application that the user allowed for some applications still asks for the rest.
+@MainActor @Test(arguments: [false, true])
+func macOSAsksForEveryApplicationInsteadOfTheDragGuide(partlyAllowed: Bool) throws {
+    let guide = GuideFixture()
+    guide.isOpen = true
+    var requests = 0
+    var opened: [URL] = []
+    let permissions = SystemPermissions(application: application,
+        actions: SystemPermissionActions(accessibility: { partlyAllowed }, screenRecording: { false }, open: { opened.append($0); return true },
+                                         requestAllApplications: { requests += 1; return false }), guide: guide)
+    #expect(try permissions.request("accessibility", owner: UUID(), text: copy, interval: 1)["accessibility"] == .bool(partlyAllowed))
+    #expect(requests == 1 && opened.count == 1 && !guide.isOpen)
+    _ = try permissions.request("screenRecording", owner: UUID(), text: copy, interval: 1)
+    #expect(requests == 1 && guide.isOpen)
+}
+
 @MainActor @Test
 func settingsFailureRetainsTheNativeGuideWithManualInstructions() throws {
     let guide = GuideFixture()

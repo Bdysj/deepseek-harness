@@ -8,10 +8,24 @@ import Foundation
     var accessibility: @MainActor () -> Bool
     var screenRecording: @MainActor () -> Bool
     var open: (URL) -> Bool
+    /// Ask macOS to let the helper control every application. Returns whether it already can, or nil before macOS 27.3,
+    /// where adding the helper to the Accessibility list grants access to every application.
+    var requestAllApplications: @MainActor () -> Bool? = { nil }
 
     static func system() -> Self {
         Self(accessibility: { AXIsProcessTrusted() }, screenRecording: { CGPreflightScreenCaptureAccess() },
-             open: { NSWorkspace.shared.open($0) })
+             open: { NSWorkspace.shared.open($0) }, requestAllApplications: requestAllApplications)
+    }
+
+    /// The constants are looked up at run time because SDKs before macOS 27.3 do not declare them.
+    private static func requestAllApplications() -> Bool? {
+        func constant(_ name: String) -> CFString? {
+            dlsym(UnsafeMutableRawPointer(bitPattern: -2), name)?.assumingMemoryBound(to: CFString.self).pointee
+        }
+        guard let target = constant("kAXTrustedCheckOptionTargetBundleIdentifier"),
+              let all = constant("kAXTrustedCheckTargetAllApplications"),
+              let prompt = constant("kAXTrustedCheckOptionPrompt") else { return nil }
+        return AXIsProcessTrustedWithOptions([target: [all] as CFArray, prompt: kCFBooleanTrue!] as CFDictionary)
     }
 }
 
@@ -55,6 +69,13 @@ import Foundation
         case "accessibility": observe = actions.accessibility
         case "screenRecording": observe = actions.screenRecording
         default: throw RequestParameters.invalid("permission must be accessibility or screenRecording")
+        }
+        if permission == "accessibility", actions.requestAllApplications() == false {
+            // From macOS 27.3 an application dragged into the list controls no application, so the system asks instead.
+            guide.dismiss()
+            do { _ = try openPane(permission) }
+            catch { throw NativeFailure(code: error.code, message: text.settingsMessage) }
+            return status()
         }
         var guideFailure: NativeFailure?
         if !observe() {
