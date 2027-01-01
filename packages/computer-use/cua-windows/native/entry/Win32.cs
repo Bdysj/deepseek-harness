@@ -35,6 +35,7 @@ internal static class Win32
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] internal static extern nint GetWindowLongPtr(nint window, int index);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool GetCursorPos(out Point point);
     internal delegate bool WindowVisitor(nint window, nint parameter);
+    internal delegate bool MonitorVisitor(nint monitor, nint device, ref Rect rectangle, nint parameter);
 
     [StructLayout(LayoutKind.Sequential)] internal struct Point { internal int X, Y; }
     [StructLayout(LayoutKind.Sequential)] internal struct Rect
@@ -42,6 +43,22 @@ internal static class Win32
         internal int Left, Top, Right, Bottom;
         internal int Width => Right - Left;
         internal int Height => Bottom - Top;
+    }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] internal struct MonitorInfo
+    {
+        internal uint Size;
+        internal Rect Monitor, Work;
+        internal uint Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] internal string Device;
+    }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] internal struct DisplayDevice
+    {
+        internal uint Size;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] internal string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] internal string Description;
+        internal uint State;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] internal string Id;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] internal string Key;
     }
     [StructLayout(LayoutKind.Sequential)] internal struct GuiThreadInfo
     {
@@ -70,6 +87,9 @@ internal static class Win32
 
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool EnumWindows(WindowVisitor visitor, nint parameter);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool EnumChildWindows(nint parent, WindowVisitor visitor, nint parameter);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool EnumDisplayMonitors(nint device, nint clip, MonitorVisitor visitor, nint parameter);
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", CharSet = CharSet.Unicode)] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
+    [DllImport("user32.dll", EntryPoint = "EnumDisplayDevicesW", CharSet = CharSet.Unicode)] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool EnumDisplayDevices(string device, uint index, ref DisplayDevice info, uint flags);
     [DllImport("user32.dll")] internal static extern uint GetWindowThreadProcessId(nint window, out uint processId);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool IsWindow(nint window);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool IsWindowVisible(nint window);

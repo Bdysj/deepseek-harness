@@ -38,6 +38,8 @@ internal sealed record InputGapConfig(InputGapPolicy? Show, InputGapPolicy Activ
     internal InputGapPolicy? For(string method, JsonElement parameters)
     {
         if (method is "activate" or "launchApp") return Activate;
+        // UI Automation can bring a window forward before it moves the focus.
+        if (method == "performAction" && parameters.GetProperty("action").GetString() == PatternActions.Focus) return Activate;
         if (method == "show") return Show;
         if (method is "sendKeyEvent" or "toggleMouse" && parameters.GetProperty("direction").GetString() == "up") return null;
         // Windows always sends system input for these methods, even without an explicit route option.

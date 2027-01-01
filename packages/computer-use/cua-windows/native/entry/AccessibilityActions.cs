@@ -20,12 +20,32 @@ internal static class AccessibilityActions
     internal static string[] Actions(ElementReference reference, RequestContext context)
     {
         var supported = context.Ax(reference.Element.GetSupportedPatterns).ToHashSet();
-        return PatternActions.Names(pattern => supported.Contains(pattern.Pattern));
+        var names = PatternActions.Names(pattern => supported.Contains(pattern.Pattern));
+        return CanFocus(reference, context) ? [.. names, PatternActions.Focus] : names;
+    }
+
+    // A minimized window cannot hold the keyboard focus.
+    private static bool CanFocus(ElementReference reference, RequestContext context) => !Win32.IsIconic(reference.Window.Handle)
+        && context.Ax(() => reference.Element.Current is { IsKeyboardFocusable: true, IsEnabled: true });
+
+    private static Action ResolveFocus(ElementReference reference, JsonElement? argument, RequestContext context)
+    {
+        PatternActions.RequireNoArgument(argument);
+        if (!CanFocus(reference, context)) throw new NativeFailure("UNSUPPORTED", "The control cannot receive the keyboard focus now");
+        return () =>
+        {
+            try { context.Ax(() => { reference.Element.SetFocus(); return true; }); }
+            catch (InvalidOperationException error) when (error is not ElementNotEnabledException)
+            {
+                throw new NativeFailure("UNSUPPORTED", "The control did not accept the keyboard focus; read fresh state before further input");
+            }
+        };
     }
 
     /// <summary>Validates an accessibility action and its argument, and returns the step that performs it.</summary>
     internal static Action ResolvePerform(ElementReference reference, string action, JsonElement? argument, RequestContext context)
     {
+        if (action == PatternActions.Focus) return ResolveFocus(reference, argument, context);
         var operation = PatternActions.Resolve(action, argument);
         var pattern = Pattern<BasePattern>(reference.Element, operation.Pattern, context);
         return () =>

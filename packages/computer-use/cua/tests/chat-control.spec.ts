@@ -101,7 +101,7 @@ async function setup(platform = 'windows', system = false, services: Partial<Cha
           if (behavior.fail === 'FOREGROUND_DENIED') throw new NativeError(behavior.fail, 'Not in front')
           return { dispatched: true }
         case 'findApps': return [{ id: 'com.example.viewer', identity: null, displayName: 'Viewer', isRunning: false }]
-        case 'listActions': return ['Window.AXFocused.Set']
+        case 'listActions': return platform === 'macos' ? ['Window.AXFocused.Set'] : ['Value.SetValue', 'Element.SetFocus']
         case 'performAction':
           behavior.tree = behavior.tree.replace('AXTextField "Name"', 'AXTextField focused "Name"')
           return { dispatched: true }
@@ -386,6 +386,16 @@ it('focuses a control and reports whether the focus moved', async () => {
   expect((await f.act({ action: 'focus', element: 'e1' })).value).toMatchObject({ status: 'verified', dispatched: true })
   expect(f.calls.find(c => c.method === 'performAction')?.params).toMatchObject({ elementId: '1', action: 'Window.AXFocused.Set', argument: true })
   expect((await f.run({ action: 'focus', element: 'e2' })).value).toMatchObject({ status: 'unverified' })
+})
+
+it('focuses a Windows control without an argument', async () => {
+  const f = await setup()
+  f.behavior.tree = '- [1] AXTextField "Name"'
+  await f.observe()
+  expect((await f.act({ action: 'focus', element: 'e1' })).value).toMatchObject({ status: 'verified', dispatched: true })
+  const params = f.calls.find(c => c.method === 'performAction')?.params
+  expect(params).toMatchObject({ elementId: '1', action: 'Element.SetFocus' })
+  expect(params).not.toHaveProperty('argument')
 })
 
 it('runs steps in order, stops at the first failure and refuses nested or oversized batches', async () => {

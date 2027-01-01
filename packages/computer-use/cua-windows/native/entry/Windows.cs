@@ -152,6 +152,18 @@ internal static class Windows
         return app.Windows.Values.OrderBy(window => (long)window.Handle).ToArray();
     }
 
+    /// <summary>The given top-level windows in the order in which they cover each other. Closed windows are left out.</summary>
+    internal static List<nint> FrontToBack(ICollection<nint> windows)
+    {
+        var ordered = new List<nint>();
+        Win32.EnumWindows((window, _) =>
+        {
+            if (windows.Contains(window)) ordered.Add(window);
+            return true;
+        }, 0);
+        return ordered;
+    }
+
     internal static WindowState Resolve(AppState app, nint id, RequestContext context)
     {
         if (app.Windows.TryGetValue(id, out var known))

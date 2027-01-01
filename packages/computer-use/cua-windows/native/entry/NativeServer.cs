@@ -158,7 +158,7 @@ internal static class NativeServer
                     discardCancelledRead = false;
                     cancellation?.Dispose();
                     cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-                    cancellation.CancelAfter(request.Method == "screenshot" ? Math.Min(config.TimeoutMs, config.ScreenshotTimeoutMs) : config.TimeoutMs);
+                    cancellation.CancelAfter(request.Method is "screenshot" or "captureDisplay" ? Math.Min(config.TimeoutMs, config.ScreenshotTimeoutMs) : config.TimeoutMs);
                     latestRequest = (request.Id, request.Method == "getState");
                     replying = new(TaskCreationOptions.RunContinuationsAsynchronously);
                     active = Dispatch(request, state, executor, config, pipe, writer, replying, cancellation.Token, lifetime.Token);

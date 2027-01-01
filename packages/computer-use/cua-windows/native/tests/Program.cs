@@ -87,6 +87,10 @@ foreach (var invalidKey in new[] { "null", "false", "1", "\"bad-key\"" })
 }
 handshakeConfig.Remove("activityReadKey");
 var validGap = handshakeConfig["inputGap"]!.DeepClone();
+InputGapPolicy? PerformPolicy(string action) => ReadConfig().InputGap.For("performAction",
+    JsonSerializer.SerializeToElement(new { action }));
+Check(PerformPolicy(PatternActions.Focus) == ReadConfig().InputGap.Activate && PerformPolicy("Invoke.Invoke") is null,
+    "Only the accessibility action that can bring a window forward waits for the keyboard");
 handshakeConfig["inputGap"]!["show"] = "off";
 Check(ReadConfig().InputGap.Show is null, "Show off disables admission without changing the other policies");
 Check(ReadConfig().InputGap.Activate == new InputGapPolicy(1000, 4000, InputEvents.Keyboard)
@@ -118,6 +122,7 @@ NotificationChecks.Run(Check);
 await NotificationCleanupChecks.Run(Check);
 AccessibilityTraversalChecks.Run(Check);
 ApplicationIconChecks.Run(Check);
+DisplayChecks.Run(Check);
 SharedJobChecks.Run(Check);
 
 var request = NativeRequest.Parse(WireJson.Parse("""{"id":"one","method":"getState","params":{"appHandle":"app","maxElements":20,"maxDepth":5}}"""));
@@ -152,6 +157,9 @@ Refuses(() => NativeRequest.Parse(WireJson.Parse("""{"id":"one","method":"typeTe
 var activation = NativeRequest.Parse(WireJson.Parse("""{"id":"one","method":"activate","params":{"appHandle":"app","windowId":"12"}}"""));
 Check(activation.Params.GetProperty("windowId").GetString() == "12", "Explicit activation retains the observed window");
 Refuses(() => NativeRequest.Parse(WireJson.Parse("""{"id":"one","method":"activate","params":{"appHandle":"app","windowId":""}}""")), "INVALID_ARGUMENT");
+var display = NativeRequest.Parse(WireJson.Parse("""{"id":"one","method":"captureDisplay","params":{"appHandles":["app"],"display":"DISPLAY1"}}"""));
+Check(display.Params.GetProperty("appHandles").GetArrayLength() == 1, "Display capture names the permitted applications");
+Refuses(() => NativeRequest.Parse(WireJson.Parse("""{"id":"one","method":"captureDisplay","params":{"display":"DISPLAY1"}}""")), "INVALID_ARGUMENT");
 foreach (var query in new string?[] { "", null, " \t\n", "Editor" })
 {
     var search = NativeRequest.Parse(WireJson.Parse(System.Text.Json.JsonSerializer.Serialize(new
@@ -538,6 +546,8 @@ var actionArguments = new Dictionary<string, string?>(StringComparer.Ordinal)
 Check(actionArguments.Keys.Order().SequenceEqual(PatternActions.Names(_ => true).Order()),
     "Action schema checks cover every registered action");
 Refuses(() => PatternActions.Schema("Missing.Action"), "UNSUPPORTED");
+Check(PatternActions.Schema(PatternActions.Focus).Evaluate(WireJson.Parse("{}")).IsValid
+    && !PatternActions.Schema(PatternActions.Focus).Evaluate(WireJson.Parse("""{"argument":true}""")).IsValid, "Focus takes no argument");
 
 string[] scrollAmounts = ["LargeDecrement", "SmallDecrement", "NoAmount", "LargeIncrement", "SmallIncrement"];
 var enumValues = new Dictionary<string, string[]>(StringComparer.Ordinal)

@@ -86,6 +86,8 @@ const command = z.object({
 type Command = z.infer<typeof command>
 /** Steps that stay in the desktop conversation of one call. */
 const steppable = new Set<Command['action']>([...act.shape.action.options, 'focus', 'menu', 'select', 'search', 'wait_for', 'verify', 'observe', 'open_app'])
+/** Accessibility actions that place the keyboard focus, as macOS and Windows name them. */
+const focusAction = /(?:\.AXFocused\.Set|^Element\.SetFocus)$/u
 /** Text steps whose unconfirmed effect stops a batch, because later steps build on the text. */
 const confirmed = new Set<Command['action']>(['setValue', 'type', 'search'])
 /** Pointer and keyboard actions that accept real input. */
@@ -773,10 +775,10 @@ export function chatTools(native: Executor, config: ChatControl, control: System
       if (!request.element) throw new ToolArgsError(['Supply an element from the latest observation'])
       const target = { appHandle, windowId, snapshotId: state.snapshotId, elementId: resolve(request.element) }
       await check()
-      const focus = ActionNamesResult.parse(await call('listActions', target)).find(name => name.endsWith('.AXFocused.Set'))
+      const focus = ActionNamesResult.parse(await call('listActions', target)).find(name => focusAction.test(name))
       if (!focus) return { status: 'unsupported', dispatched: false, snapshot: last.id, next: 'Use click on this element.' }
       targets.delete(agent)
-      const { dispatched } = ActionResult.parse(await call('performAction', { ...target, action: focus, argument: true }))
+      const { dispatched } = ActionResult.parse(await call('performAction', { ...target, action: focus, ...mac && { argument: true } }))
       await sleep(config.repaintMs, undefined, { signal: execution.signal })
       const after = await read(appHandle, windowId)
       const moved = after.focusedWindowId === windowId && after.tree.split('\n')

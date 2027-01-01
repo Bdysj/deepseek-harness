@@ -19,6 +19,7 @@
     <Compile Include="../entry/ApplicationIcons.cs" Link="ApplicationIcons.cs" />
     <Compile Include="../entry/GlobalUsings.cs" Link="GlobalUsings.cs" />
     <Compile Include="../entry/NativeConfig.cs" Link="NativeConfig.cs" />
+    <Compile Include="../entry/DisplayView.cs" Link="DisplayView.cs" />
     <Compile Include="../entry/NotificationCleanup.cs" Link="NotificationCleanup.cs" />
     <Compile Include="../entry/NotificationBuffer.cs" Link="NotificationBuffer.cs" />
     <Compile Include="../entry/DesktopExecutor.InputGap.cs" Link="DesktopExecutor.InputGap.cs" />

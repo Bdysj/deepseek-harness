@@ -38,14 +38,16 @@ internal sealed partial class DesktopExecutor(MtaDispatcher mta, StaDispatcher s
 
     // A provider can move focus during or after its action, so the earlier foreground window is also checked on later
     // reads of the target. A key or button press by the user ends this, because it may have chosen the front window.
-    private async Task KeepForeground(WindowState target, nint before, RequestContext context, Func<Task> act)
+    // takesForeground marks an action that is known to bring its window forward; other actions keep a visible target's
+    // change of the foreground.
+    private async Task KeepForeground(WindowState target, nint before, RequestContext context, Func<Task> act, bool takesForeground = false)
     {
         var started = InputClock();
         desktop.BeginAction();
         try
         {
             await act();
-            if (!target.RestoredInBackground && !Win32.IsIconic(target.Handle)) return;
+            if (!takesForeground && !target.RestoredInBackground && !Win32.IsIconic(target.Handle)) return;
             var owner = Windows.Front(before);
             if (owner != target.Handle && Windows.Presented(owner)) target.ForegroundOwner = (owner, started);
             var settled = InputClock() + ForegroundSettleMs;
@@ -138,7 +140,35 @@ internal sealed partial class DesktopExecutor(MtaDispatcher mta, StaDispatcher s
                 return new(() => activity.Observe(state.Connection, app.Handle, window.Id, window.ProcessId,
                     () => capture.Capture(app, window, context)));
             });
+        if (request.Method == "captureDisplay") return await CaptureDisplay(request.Params, state, context);
         return await ExecuteWithInputGapAsync(request, state, context, config.InputGap.For(request.Method, request.Params), cancellation);
+    }
+
+    // Like a screenshot, this holds the queue only while it resolves the windows. The Host supplies the applications
+    // that it still permits. Without a window of any of them, the reply lists the displays and has no picture.
+    private async Task<object> CaptureDisplay(JsonElement parameters, ClientState state, RequestContext context)
+    {
+        var displays = Displays.Read();
+        var selected = new Dictionary<nint, (AppState App, WindowState Window)>();
+        List<(AppState, WindowState)> visible;
+        await EnterDesktopQueueAsync(null, context.Cancellation);
+        try
+        {
+            DesktopSession.RequireInteractive();
+            foreach (var handle in parameters.GetProperty("appHandles").EnumerateArray())
+            {
+                if (!state.Apps.TryGetValue(handle.GetString()!, out var app)) continue;
+                foreach (var window in Windows.Refresh(app, context)) selected[window.Handle] = (app, window);
+            }
+            visible = Windows.FrontToBack(selected.Keys).Where(WindowState.IsOnScreen).Select(handle => selected[handle]).ToList();
+        }
+        finally { queue.Release(); }
+        var described = displays.Select(display => display.Describe()).ToArray();
+        if (selected.Count == 0) return new { displays = described };
+        var target = Displays.Select(OptionalString(parameters, "display"), displays);
+        var (png, width, height) = await capture.CaptureDisplay(target, visible, context);
+        return new { displays = described, display = target.Id, mimeType = "image/png", data = Convert.ToBase64String(png),
+            pixelWidth = width, pixelHeight = height };
     }
 
     // The input gap admits a request before it resolves, so a request that the gap refuses sends no prepare frame,
@@ -434,15 +464,17 @@ internal sealed partial class DesktopExecutor(MtaDispatcher mta, StaDispatcher s
             case "performAction":
             {
                 var target = Selected(app, parameters, context);
+                var action = String(parameters, "action");
                 var argument = parameters.TryGetProperty("argument", out var raw) ? raw : (JsonElement?)null;
                 var (element, act) = await mta.Invoke(() =>
                 {
                     var element = Accessibility.Element(app, target, String(parameters, "snapshotId"), String(parameters, "elementId"), context);
-                    return (element, AccessibilityActions.ResolvePerform(element, String(parameters, "action"), argument, context));
+                    return (element, AccessibilityActions.ResolvePerform(element, action, argument, context));
                 }, cancellation);
                 return new(async () =>
                 {
-                    await KeepForeground(target, foreground, context, () => mta.Invoke(() => { act(); return true; }, cancellation));
+                    await KeepForeground(target, foreground, context, () => mta.Invoke(() => { act(); return true; }, cancellation),
+                        takesForeground: action == PatternActions.Focus);
                     return completed(target, foreground, true);
                 },
                     ElementSite(app, element, new PointerGesture.Click(1, 0)));

@@ -85,6 +85,30 @@ it.skipIf(!helperPath || !selector)('reads a private Windows inventory fixture a
   expect(draft.tree).toContain('A102 缺口 18')
   expect(draft.status).toBe('verified')
   expect(draft.route).toBe('background')
+  const run = async (args: object) => {
+    const batch = await ctx.tools.execute({ agent: owner.agent, signal: new AbortController().signal,
+      calls: [{ type: 'tool-call', id: brandString<ToolCallId>(`probe-${++sequence}`), name: 'deepshit_computer_use', arguments: JSON.stringify(args) }] })
+    const result = batch.results[0]!.result
+    expect(result.isError, JSON.stringify(result.content)).toBe(false)
+    return result
+  }
+  const focused = await run({ action: 'focus', snapshot: draft.snapshot, element: /\[([^\]]+)\] Edit /u.exec(draft.tree)![1] })
+  // Windows reports the focus only while the probe is in front.
+  expect(focused.value).toMatchObject({ dispatched: true, status: expect.stringMatching(/^(?:verified|unverified)$/u) })
+  const screen = await run({ action: 'screen' })
+  const picture = screen.content.find(block => block.type === 'image')
+  const shown = picture && ctx.attachments.imageHostPath(picture.attachment)
+  if (!shown) throw new Error('Display picture is missing')
+  const display = await sharp(shown).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+  let magenta = 0, black = 0
+  for (let i = 0; i < display.data.length; i += display.info.channels) {
+    const [red, green, blue] = display.data.subarray(i, i + 3)
+    if (red! > 225 && green! < 35 && blue! > 225) magenta++
+    if (red! + green! + blue! === 0) black++
+  }
+  // Only the probe is permitted, so the rest of the display stays black.
+  expect(magenta).toBeGreaterThan(20)
+  expect(black).toBeGreaterThan(display.info.width * display.info.height / 2)
   const stale = await ctx.tools.execute({ agent: owner.agent, signal: new AbortController().signal,
     calls: [{ type: 'tool-call', id: brandString<ToolCallId>('expired'), name: 'deepshit_computer_use',
       arguments: JSON.stringify({ snapshot: first.snapshot, action: 'invoke', element: button![1] }) }] })

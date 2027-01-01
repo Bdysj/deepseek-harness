@@ -21,6 +21,48 @@ internal sealed class WindowCapture
         using var bitmap = await CaptureBitmap(window.Handle, context);
         // Capture pixels can differ from the visible window bounds; the Host maps screenshot pixels to those bounds.
 
+        var bytes = await Encode(bitmap, context);
+
+        DesktopSession.RequireInteractive();
+        var current = window.Geometry(app, context);
+        if (current.Pixels.Width != geometry.Pixels.Width || current.Pixels.Height != geometry.Pixels.Height || current.Dpi != geometry.Dpi)
+            throw new NativeFailure("WINDOW_CHANGED", "The window size or display scale changed during capture; capture the window again");
+        window.Observe(current);
+        return new
+        {
+            mimeType = "image/png", data = Convert.ToBase64String(bytes),
+            pixelWidth = bitmap.PixelWidth, pixelHeight = bitmap.PixelHeight,
+            windowId = window.Id.ToString(CultureInfo.InvariantCulture),
+            bounds = current.Bounds, coordinateSpace = "window-pixels",
+        };
+    }
+
+    /// <summary>Captures one display with only the given windows, which are ordered from the front to the back.
+    /// Each window is captured by itself, so no other window, the desktop or the taskbar can appear in the picture.</summary>
+    internal async Task<(byte[] Png, int Width, int Height)> CaptureDisplay(DisplayInfo display,
+        IReadOnlyList<(AppState App, WindowState Window)> windows, RequestContext context)
+    {
+        var canvas = new DisplayCanvas(display.Pixels);
+        foreach (var (app, window) in windows.Reverse())
+        {
+            var pixels = window.Geometry(app, context).Pixels;
+            if (!DisplayCanvas.Intersects(display.Pixels, pixels)) continue;
+            using var bitmap = await CaptureBitmap(window.Handle, context);
+            var source = new byte[checked(bitmap.PixelWidth * bitmap.PixelHeight * 4)];
+            bitmap.CopyToBuffer(source.AsBuffer());
+            canvas.Paint(source, bitmap.PixelWidth, bitmap.PixelHeight, pixels.Left, pixels.Top);
+        }
+        using var picture = SoftwareBitmap.CreateCopyFromBuffer(canvas.Pixels.AsBuffer(), BitmapPixelFormat.Bgra8,
+            canvas.Width, canvas.Height, BitmapAlphaMode.Premultiplied);
+        var png = await Encode(picture, context);
+        DesktopSession.RequireInteractive();
+        if (!Displays.Read().Contains(display))
+            throw new NativeFailure("DISPLAY_UNAVAILABLE", "The display changed or was disconnected during capture; capture it again");
+        return (png, canvas.Width, canvas.Height);
+    }
+
+    private static async Task<byte[]> Encode(SoftwareBitmap bitmap, RequestContext context)
+    {
         using var stream = new InMemoryRandomAccessStream();
         var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
         context.Check();
@@ -36,19 +78,7 @@ internal sealed class WindowCapture
                 throw new NativeFailure("NATIVE_OPERATION", "The encoded screenshot could not be read completely");
             reader.ReadBytes(bytes);
         }
-
-        DesktopSession.RequireInteractive();
-        var current = window.Geometry(app, context);
-        if (current.Pixels.Width != geometry.Pixels.Width || current.Pixels.Height != geometry.Pixels.Height || current.Dpi != geometry.Dpi)
-            throw new NativeFailure("WINDOW_CHANGED", "The window size or display scale changed during capture; capture the window again");
-        window.Observe(current);
-        return new
-        {
-            mimeType = "image/png", data = Convert.ToBase64String(bytes),
-            pixelWidth = bitmap.PixelWidth, pixelHeight = bitmap.PixelHeight,
-            windowId = window.Id.ToString(CultureInfo.InvariantCulture),
-            bounds = current.Bounds, coordinateSpace = "window-pixels",
-        };
+        return bytes;
     }
 
     // The caller owns the CPU bitmap. The frame wait has its own timeout; request cancellation also covers initialization and encoding.

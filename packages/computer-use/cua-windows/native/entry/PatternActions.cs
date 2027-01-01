@@ -16,6 +16,9 @@ internal sealed record PatternOperations(AutomationPattern Pattern, AutomationPr
 
 internal static class PatternActions
 {
+    /// <summary>Moves the keyboard focus to an element. UI Automation offers this on the element, not on a pattern.</summary>
+    internal const string Focus = "Element.SetFocus";
+
     private static JsonSchemaBuilder StringValue(string? description = null) => Described(SchemaValueType.String, description);
     private static JsonSchemaBuilder NumberValue(string? description = null) => Described(SchemaValueType.Number, description);
     private static JsonSchemaBuilder Described(SchemaValueType type, string? description)
@@ -140,7 +143,7 @@ internal static class PatternActions
         .Where(supported).SelectMany(pattern => pattern.Actions.Select(action => action.Name)).ToArray();
 
     // Basic types and descriptive value limits; binding enforces the action's constraints.
-    internal static JsonSchema Schema(string name) => Find(name).Action.ParameterSchema;
+    internal static JsonSchema Schema(string name) => name == Focus ? Parameters(null) : Find(name).Action.ParameterSchema;
 
     // Bind validates the complete JSON argument before any UIA operation is attempted.
     internal static (AutomationPattern Pattern, Action<BasePattern> Invoke) Resolve(string name, JsonElement? argument)
@@ -165,11 +168,16 @@ internal static class PatternActions
         .AdditionalProperties(false)
         .Build();
 
+    internal static void RequireNoArgument(JsonElement? value)
+    {
+        if (value is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) })
+            throw Invalid("omit argument or pass null for this no-argument action");
+    }
+
     private static PatternAction NoArgument<T>(string method, Action<T> invoke) where T : BasePattern =>
         new(Name<T>(method), value =>
         {
-            if (value is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) })
-                throw Invalid("omit argument or pass null for this no-argument action");
+            RequireNoArgument(value);
             return pattern => invoke((T)pattern);
         }, Parameters(null));
 

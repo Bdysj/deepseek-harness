@@ -6,6 +6,8 @@ import { nativeProtocol } from '@deepseek-ai/dsh-cua/native-schema'
 const path = new URL('protocol.schema.json', import.meta.url)
 const content = nativeProtocol({ activate: z.object({ windowId: z.string().min(1).optional() }) }, [
   z.object({ method: z.literal('minimize'), params: z.object({ appHandle: z.string().min(1), windowId: z.string().min(1) }).strict() }).strict(),
+  z.object({ method: z.literal('captureDisplay'), params: z.object({ appHandles: z.array(z.string().min(1)),
+    display: z.string().min(1).optional() }).strict() }).strict(),
   z.object({ method: z.literal('takeWindowActivity'), params: z.object({ readKey: z.string().regex(/^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$/).optional() }).strict() }).strict(),
 ]).json
 if (process.argv.includes('--check')) {
