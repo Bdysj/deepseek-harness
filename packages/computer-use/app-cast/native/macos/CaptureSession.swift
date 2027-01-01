@@ -161,9 +161,9 @@ final class CaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
                     return
                 }
                 // An accessibility reply can take axTimeoutMs, so it is awaited outside the worker that delivers frames.
-                let minimized = windowMinimized(self.selected.window.windowID, pid: self.selected.pid, axTimeoutMs: self.axTimeoutMs)
+                let state = self.selected.state(axTimeoutMs: self.axTimeoutMs, wasMinimized: self.minimized)
                 self.worker.sync {
-                    if let minimized { self.report(minimized: minimized) }
+                    self.report(minimized: state.minimized)
                     if kind == 1 { self.receive(text) }
                     else if let sample = self.latest {
                         self.latest = nil
@@ -171,7 +171,7 @@ final class CaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
                     }
                     // ScreenCaptureKit can stop delivering frames for a closed window without reporting an error, so
                     // the owner check runs while capturing as well as while hidden.
-                    if !self.updating, !self.selected.available { self.finish(reason: "window-closed") }
+                    if !self.updating, state.closed { self.finish(reason: "window-closed") }
                 }
             }
         }
@@ -254,7 +254,7 @@ final class CaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
             }
             return
         }
-        guard selected.available else {
+        guard minimized || selected.available else {
             updating = false
             finish(reason: "window-closed")
             return
@@ -464,7 +464,7 @@ final class CaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
     private func streamFailed(_ error: Error) {
         let nsError = error as NSError
         let windows = CGWindowListCopyWindowInfo(.optionIncludingWindow, selected.window.windowID) as? [[String: Any]]
-        let missing = windows?.isEmpty == true || (nsError.domain == SCStreamErrorDomain && (nsError.code == -3813 || nsError.code == -3815))
+        let missing = (windows?.isEmpty == true && !minimized) || (nsError.domain == SCStreamErrorDomain && (nsError.code == -3813 || nsError.code == -3815))
         finish(reason: missing ? "window-closed" : "error", message: error.localizedDescription)
     }
 

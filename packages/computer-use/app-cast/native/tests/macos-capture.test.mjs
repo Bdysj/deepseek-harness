@@ -181,8 +181,16 @@ test('a visible cast arrives at the preview size, pauses while the preview resiz
     await until(() => floored().length > settledFrames, 'a new frame off the window aspect ratio arrives at its floored capture size')
     source.child.stdin.write('d\n')
     await until(() => messages.some(message => message.event === 'minimized' && message.minimized), 'minimized source reported')
+    // Resizing the preview and looking the window up both find a minimized window instead of reporting it closed.
+    viewport(200)
+    await until(() => frames.some(frame => frame.version === version && frame.width === 200), 'last frame redrawn while minimized')
+    helper.child.stdin.write(JSON.stringify({ op: 'resolveWindow', id: 'minimized', windowId: identity.windowId, lookupTimeoutMs: 5000,
+      axTimeoutMs: 350, minWindowSize: 80 }) + '\n')
+    await until(() => messages.some(message => message.id === 'minimized'), 'minimized window lookup answered')
+    assert.deepEqual(messages.find(message => message.id === 'minimized'), { id: 'minimized', ok: true, result: { windowId: identity.windowId } })
     source.child.stdin.write('r\n')
     await until(() => messages.some(message => message.event === 'minimized' && !message.minimized), 'restored source reported')
+    assert.ok(!messages.some(message => message.event === 'ended'), 'minimizing kept the capture')
     source.child.stdin.write('c\n')
     await until(() => closed, 'source window closed')
     await until(() => messages.some(message => message.event === 'ended' && message.reason === 'window-closed'),

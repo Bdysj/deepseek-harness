@@ -40,29 +40,38 @@ func includeChildWindows(for window: CGWindowID) -> Bool {
 /// Accessibility title of the single button in the system's window-sharing indicator.
 private let sharingIndicatorButton = "WindowSharingSessionButton"
 
+/// WindowServer omits a minimized window here, as it omits a closed window that its process keeps.
 private func windowInfo(_ id: CGWindowID) -> [String: Any]? {
     (CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]])?.first
 }
 
-/// Whether a window is in the Dock. WindowServer reports only that it is off screen, as for a window on another Space,
-/// so Accessibility decides.
-/// - Parameter axTimeoutMs: Longest wait for one accessibility message.
-/// - Returns: Nil when Accessibility does not expose the window or does not answer.
-func windowMinimized(_ window: CGWindowID, pid: pid_t, axTimeoutMs: UInt32) -> Bool? {
-    guard let info = windowInfo(window) else { return nil }
-    if info[kCGWindowIsOnscreen as String] as? Bool == true { return false }
+/// Describes every window that its process keeps, including minimized and closed ones.
+private func retainedWindowInfo(_ id: CGWindowID) -> [String: Any]? {
+    var ids = [UnsafeRawPointer(bitPattern: UInt(id))]
+    return (CGWindowListCreateDescriptionFromArray(CFArrayCreate(nil, &ids, 1, nil)) as? [[String: Any]])?.first
+}
+
+/// Whether a window is in the Dock. WindowServer reports only that it is off screen, as for a closed window or one on
+/// another Space, so Accessibility decides.
+/// - Parameters:
+///   - axTimeoutMs: Longest wait for one accessibility message.
+///   - previous: Last known state, kept while the application does not answer.
+func windowMinimized(_ window: CGWindowID, pid: pid_t, axTimeoutMs: UInt32, previous: Bool) -> Bool {
+    guard let info = retainedWindowInfo(window), info[kCGWindowOwnerPID as String] as? pid_t == pid,
+          info[kCGWindowIsOnscreen as String] as? Bool != true else { return false }
     func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
         var value: CFTypeRef?
         guard AXUIElementSetMessagingTimeout(element, Float(axTimeoutMs) / 1000) == .success,
               AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success else { return nil }
         return value
     }
-    let windows = attribute(AXUIElementCreateApplication(pid), "AXWindows") as? [AXUIElement] ?? []
+    guard let windows = attribute(AXUIElementCreateApplication(pid), "AXWindows") as? [AXUIElement] else { return previous }
     let match = windows.first { element in
         var id: CGWindowID = 0
         return windowNumber?(element, &id) == .success && id == window
     }
-    return match.flatMap { attribute($0, "AXMinimized") as? Bool }
+    guard let match else { return false }
+    return attribute(match, "AXMinimized") as? Bool ?? previous
 }
 
 /// Both hierarchies see the full live set. A window presents itself only if neither hides it.
@@ -111,9 +120,8 @@ func presentationTargets(_ live: Set<CGWindowID>, axOwners: [CGWindowID: Set<CGW
 func presentationWindow(_ accessed: CGWindowID, live: Set<CGWindowID>, timeoutMs: UInt32, axTimeoutMs: UInt32,
                         minSize: Double) throws -> CGWindowID? {
     guard CGPreflightScreenCaptureAccess() else { throw HelperFailure.permission }
-    guard let pid = windowInfo(accessed)?[kCGWindowOwnerPID as String] as? pid_t else {
-        throw HelperFailure(code: "window-not-found", message: "The selected window is unavailable.")
-    }
+    let unavailable = HelperFailure(code: "window-not-found", message: "The selected window is unavailable.")
+    guard let pid = retainedWindowInfo(accessed)?[kCGWindowOwnerPID as String] as? pid_t else { throw unavailable }
     let deadline = ProcessInfo.processInfo.systemUptime + Double(timeoutMs) / 1000
     func remainingTime() throws -> TimeInterval {
         try Task.checkCancellation()
@@ -122,9 +130,15 @@ func presentationWindow(_ accessed: CGWindowID, live: Set<CGWindowID>, timeoutMs
         return remaining
     }
 
+    var roots: [(element: AXUIElement, id: CGWindowID, role: String?)] = []
+    /// A window absent from the window list is minimized if Accessibility exposes it, and closed otherwise.
+    func openWindowInfo(_ id: CGWindowID) -> [String: Any]? {
+        windowInfo(id) ?? (roots.contains { $0.id == id } ? retainedWindowInfo(id) : nil)
+    }
+
     func sameProcess(_ id: CGWindowID) throws -> Bool {
         _ = try remainingTime()
-        return windowInfo(id)?[kCGWindowOwnerPID as String] as? pid_t == pid
+        return openWindowInfo(id)?[kCGWindowOwnerPID as String] as? pid_t == pid
     }
 
     func prepare(_ element: AXUIElement) throws {
@@ -189,7 +203,7 @@ func presentationWindow(_ accessed: CGWindowID, live: Set<CGWindowID>, timeoutMs
     }
 
     func presentable(_ window: CGWindowID) -> CGWindowID? {
-        guard let info = windowInfo(window), info[kCGWindowOwnerPID as String] as? pid_t == pid,
+        guard let info = openWindowInfo(window), info[kCGWindowOwnerPID as String] as? pid_t == pid,
               let representation = info[kCGWindowBounds as String] as? [String: Any],
               let bounds = CGRect(dictionaryRepresentation: representation as CFDictionary),
               bounds.width >= minSize, bounds.height >= minSize else { return nil }
@@ -197,7 +211,6 @@ func presentationWindow(_ accessed: CGWindowID, live: Set<CGWindowID>, timeoutMs
     }
 
     let app = AXUIElementCreateApplication(pid)
-    var roots: [(element: AXUIElement, id: CGWindowID, role: String?)] = []
     for root in try attribute(app, "AXWindows") as? [AXUIElement] ?? [] {
         guard let id = try number(root) else { continue }
         let role = try attribute(root, "AXRole") as? String
@@ -213,6 +226,7 @@ func presentationWindow(_ accessed: CGWindowID, live: Set<CGWindowID>, timeoutMs
         }
     }
 
+    guard let accessedInfo = openWindowInfo(accessed) else { throw unavailable }
     let selected = roots.first { $0.id == accessed }
     if let selected, try isSharingIndicator(selected.element) {
         // The sharing indicator has no AX owner. Only a unique enclosing window can identify it.
@@ -228,7 +242,7 @@ func presentationWindow(_ accessed: CGWindowID, live: Set<CGWindowID>, timeoutMs
         let candidates = try live.filter(sameProcess)
         return try presentationTargets(candidates, axOwners: axOwners, sameProcess: sameProcess)[accessed]
     }
-    let independent = selected?.role == "AXWindow" || windowInfo(accessed)?[kCGWindowLayer as String] as? Int == 0
+    let independent = selected?.role == "AXWindow" || accessedInfo[kCGWindowLayer as String] as? Int == 0
     if transient(selected?.role) || !independent {
         let owners = axOwners[accessed]
         let axParent = owners?.count == 1 ? owners?.first : nil

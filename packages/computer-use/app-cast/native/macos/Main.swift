@@ -101,7 +101,7 @@ private final class HelperController {
                 job.session = session
                 try await session.start(tx: tx, timeout: timeout, cancellation: job.cancellation)
                 try job.cancellation.check()
-                guard selected.available else {
+                guard !selected.state(axTimeoutMs: axTimeout, wasMinimized: false).closed else {
                     throw HelperFailure(code: "window-not-found", message: "The selected window closed.")
                 }
                 job.windowID = selected.window.windowID
