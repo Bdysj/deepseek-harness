@@ -84,9 +84,9 @@ function props(
 ) {
   return {
     sessionId: 'session',
-    useProjection: () => stored ?? value,
+    useProjection: (key: string) => key === 'timeline' ? stored ?? value : undefined,
     useSession: (selector: (value: unknown) => unknown) =>
-      selector({ blank: draft, running: false, awaitingFirstTurn: false, pendingSubmissions: [] }),
+      selector({ subagent: null, blank: draft, running: false, awaitingFirstTurn: false, pendingSubmissions: [] }),
     useStore: (selector: (value: ViewState) => unknown) => selector(state),
     useSettings: (selector: (value: unknown) => unknown) =>
       selector({ value: { progressDecimals: decimals, segmentedProgress: segmented } }),

@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useWork, useVisibility } from './automatic.tsx'
+import { useEffect, useCallback, useMemo, useState } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
 import {
   Button,
@@ -22,6 +23,7 @@ export interface TaskDockInjected extends Pick<TreeTransferActions, 'removeTree'
   hooks: {
     settings: ObservableSnapshot<ConfigFormSnapshot<Config>>
   }
+  expand: (key: string) => void
   toggleSidebar: (showingTree: boolean) => void
 }
 type TaskDockProps = PropsRuntime<'conversation.input.dock'> &
@@ -37,7 +39,7 @@ export function TaskDock({
   actions,
   useSettings,
   useSession,
-  toggleSidebar,
+  toggleSidebar, expand,
   removeTree,
   t,
 }: TaskDockProps): ReactNode {
@@ -82,7 +84,37 @@ export function TaskDock({
       .catch(() => { setFailed({ sessionId, tree: tree.id }) })
       .finally(() => { setRemoving(false) })
   }, [actions, removeTree, sessionId, tree])
-  if (view === undefined || tree === undefined) return null
+  const work = useWork(useProjection)
+  const running = useSession(snapshot => snapshot.running)
+  const child = useSession(snapshot => snapshot.subagent !== null)
+  const mode = useVisibility(work, settings, running)
+  const key = work.team ? 'team' : String(work.since)
+  useEffect(() => {
+    if (!child && mode === 'panel' && settings?.autoOpenSidebar && (work.team || running)) expand(key)
+  }, [child, mode, key, expand, settings?.autoOpenSidebar, work.team, running])
+  if (child || view === undefined || (mode === 'hidden' && !draft && work.activity !== undefined)) return null
+  if (!tree || (!draft && !work.brief && work.activity !== undefined)) {
+    if (mode === 'hidden') return null
+    const total = work.entries.length
+    const label = work.entries.find(item => item.active)?.title ?? work.entries.find(item => !item.done)?.title
+      ?? t(total ? 'done' : running ? 'working' : work.team ? 'standby' : 'tasks')
+    return <section className="timeline-dock" aria-label={t('tasks')} data-mode={mode}>
+      <div className="timeline-dock-bar" onClick={() => {
+        actions.update({ tab: 'tasks', details: { ...state.details, tasks: [] } })
+        toggleSidebar(state.tab === 'tasks')
+      }}>
+        <span className="timeline-dock-title">{label}</span>
+        {total > 0 && <>
+          <Progress label={t('progress')} value={work.done / total} status={work.done === total ? 'done' : 'active'} t={t} />
+          <span>{work.done}/{total}</span>
+        </>}
+        {work.children.length > 0 && <span>{t('workers')} {work.children.length}</span>}
+        <Button size="sm" className="timeline-dock-action timeline-dock-toggle" aria-label={t('title')}>
+          <IconRightUpOutlineRegular size={16} />
+        </Button>
+      </div>
+    </section>
+  }
   const progress = overall?.progress ?? 0
   const removeLabel = t(removeFailed ? 'draftRemoveFailed' : 'removeDraftTree')
   return (
@@ -104,7 +136,7 @@ export function TaskDock({
           parts={overall?.parts}
           t={t}
         />
-        <span className="timeline-dock-percent">{formatProgress(progress, decimals)}%</span>
+        <span title={t('estimate')} className="timeline-dock-percent">{formatProgress(progress, decimals)}%</span>
         <Tooltip
           label={t('tasks')}
           side="top"

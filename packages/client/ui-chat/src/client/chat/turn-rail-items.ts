@@ -67,7 +67,7 @@ export function mergeTurnRailItems(
   const byTurn = new Map<number, TurnRailItem>()
   for (const raw of outlineEntries(outline)) {
     const entry = outlineEntry(raw)
-    if (entry === undefined) continue
+    if (entry === undefined || !entry.prompt.trim()) continue
     byTurn.set(entry.turn, {
       turn: entry.turn,
       prompt: entry.prompt,
@@ -77,9 +77,10 @@ export function mergeTurnRailItems(
   }
   for (const item of loaded) {
     const preview = byTurn.get(item.turn)
+    if (!item.prompt.trim()) continue
     byTurn.set(item.turn, {
       turn: item.turn,
-      prompt: item.prompt !== '' ? item.prompt : preview?.prompt ?? '',
+      prompt: item.prompt,
       response: item.response !== '' ? item.response : preview?.response ?? '',
       anchor: { kind: 'loaded', key: item.anchorKey },
     })

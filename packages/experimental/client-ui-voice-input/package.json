@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-experimental-client-ui-voice-input",
   "description": "Record speech and insert editable text into the conversation draft",
-  "version": "0.3.54",
+  "version": "0.3.55",
   "publishConfig": {
     "access": "public"
   },

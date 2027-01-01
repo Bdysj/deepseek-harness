@@ -352,3 +352,11 @@ body:has(.dsh-timeline[data-timeline-dock-open=true]) .timeline-dock[data-curren
   .timeline-add-level:hover{border-color:var(--dsw-alias-link);color:var(--dsw-alias-link);background:var(--dsw-alias-bg-layer-1)}
 }
 @media(prefers-reduced-motion:reduce){:is(.dsh-timeline,.timeline-dock,.timeline-tool-update),:is(.dsh-timeline,.timeline-dock,.timeline-tool-update) *,:is(.dsh-timeline,.timeline-dock,.timeline-tool-update) *::before,:is(.dsh-timeline,.timeline-dock,.timeline-tool-update) *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+.timeline-live{display:grid;gap:12px;padding:16px;border-radius:var(--dsw-radius-md);background:var(--dsw-specific-menu)}
+.timeline-live-row{display:flex;justify-content:space-between;gap:12px;overflow-wrap:anywhere;padding:8px 0;border-bottom:1px solid var(--dsw-alias-border-l1)}
+.timeline-live-row small{display:block;flex-shrink:0;color:var(--dsw-alias-label-secondary)}
+
+.timeline-live-row button{cursor:pointer;background:transparent;color:inherit;border:none;padding:0;text-align:start;font:inherit}
+.timeline-live-row button:hover{text-decoration:underline}
+.timeline-live-row small{margin-top:3px}

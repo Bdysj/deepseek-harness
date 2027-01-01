@@ -8,6 +8,15 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 
 /** English labels and the key set for all Timeline translations. */
 export const en = {
+  standby: 'Team collaboration enabled · Waiting for tasks',
+  working: 'Working',
+  workers: 'Subagents',
+  depends: 'Waiting for prerequisites',
+  estimate: 'Estimated by task weight',
+  autoShow: 'Show progress automatically',
+  showAt: 'Show after this many tasks',
+  expandAt: 'Expand after this many tasks',
+  stripSeconds: 'Show after (seconds)', expandSeconds: 'Expand after (seconds)',
   markdownCopy: 'Copy',
   markdownCopied: 'Copied',
   markdownCode: 'Code',
@@ -97,7 +106,7 @@ export const en = {
   children: 'Included reports',
   details: 'Details',
   back: 'Back',
-  replaceTodo: 'Replace Todo tools (recommended)',
+  replaceTodo: 'Use model-managed task trees after reload',
   resetLevelHint: 'Clear this level’s extra instructions and keep the global prompt.',
   detailUnavailable: 'Select a task or report from Timeline to open its details.',
   time: 'Time',
@@ -143,7 +152,7 @@ export const en = {
   replaceTodoHint: 'Uses Timeline task trees in place of Todo tools in this profile.',
   autoOpenSidebar: 'Auto-open sidebar',
   autoOpenSidebarHint:
-    'Opens the sidebar when the first task tree appears in a session and the window is wider than 768 px. You can still open it from the progress bar.',
+    'Opens for complex work or team mode when the sidebar is free.',
   followAppLanguage: 'Follow app',
   followChatLanguage: 'Follow chat',
   progressDecimals: 'Progress decimal places',
@@ -237,6 +246,15 @@ export const en = {
 export type TimelineKey = keyof typeof en
 /** Simplified Chinese labels and messages for Timeline. */
 export const zh: Record<TimelineKey, string> = {
+  standby: '团队协作已开启 · 等待任务',
+  working: '正在处理任务',
+  workers: '子智能体',
+  depends: '等待前置任务',
+  estimate: '根据任务工作量加权估算',
+  autoShow: '自动显示任务进度',
+  showAt: '显示进度条的步骤数',
+  expandAt: '展开时间线的步骤数',
+  stripSeconds: '显示进度条的用时（秒）', expandSeconds: '展开时间线的用时（秒）',
   markdownCopy: '复制',
   markdownCopied: '已复制',
   markdownCode: '代码',
@@ -271,7 +289,7 @@ export const zh: Record<TimelineKey, string> = {
   blockedWork: '{count} 项阻塞的工作 ({percent}%)',
 
   title: '时间线',
-  guide: '任务树与定时报告',
+  guide: '自动展示任务进度与智能体协作状态',
   tasks: '任务树',
   taskTreeChoice: '选择任务树',
   openTaskTree: '打开任务树',
@@ -324,7 +342,7 @@ export const zh: Record<TimelineKey, string> = {
   children: '包含的报告',
   details: '详情',
   back: '返回',
-  replaceTodo: '替代待办清单（推荐）',
+  replaceTodo: '使用模型维护详细任务树（重载后生效）',
   resetLevelHint: '清除这一层的附加要求，保留所有层级的要求',
   detailUnavailable: '请在时间线中选择任务或报告，打开其详情',
   time: '时间',
@@ -367,7 +385,7 @@ export const zh: Record<TimelineKey, string> = {
   replaceTodoHint: '在当前配置的会话中，用时间线任务树替代待办工具',
   autoOpenSidebar: '自动打开侧栏',
   autoOpenSidebarHint:
-    '窗口宽度超过 768 像素时，会话中出现第一棵任务树会自动打开侧栏。也可从进度条手动打开。',
+    '复杂任务或开启团队协作时自动展开，保留已打开的其他面板。',
   followAppLanguage: '跟随应用',
   followChatLanguage: '跟随对话',
   progressDecimals: '进度小数位数',
@@ -453,6 +471,15 @@ export const zh: Record<TimelineKey, string> = {
 
 /** Japanese labels and messages for Timeline. */
 export const ja: Record<TimelineKey, string> = {
+  standby: 'Team collaboration enabled · Waiting for tasks',
+  working: 'Working',
+  workers: 'Subagents',
+  depends: 'Waiting for prerequisites',
+  estimate: 'Estimated by task weight',
+  autoShow: 'Show progress automatically',
+  showAt: 'Show after this many tasks',
+  expandAt: 'Expand after this many tasks',
+  stripSeconds: 'Show after (seconds)', expandSeconds: 'Expand after (seconds)',
   markdownCopy: 'コピー',
   markdownCopied: 'コピーしました',
   markdownCode: 'コード',
@@ -677,6 +704,15 @@ export const ja: Record<TimelineKey, string> = {
 
 /** Spanish labels and messages for Timeline. */
 export const es: Record<TimelineKey, string> = {
+  standby: 'Team collaboration enabled · Waiting for tasks',
+  working: 'Working',
+  workers: 'Subagents',
+  depends: 'Waiting for prerequisites',
+  estimate: 'Estimated by task weight',
+  autoShow: 'Show progress automatically',
+  showAt: 'Show after this many tasks',
+  expandAt: 'Expand after this many tasks',
+  stripSeconds: 'Show after (seconds)', expandSeconds: 'Expand after (seconds)',
   markdownCopy: 'Copiar',
   markdownCopied: 'Copiado',
   markdownCode: 'Código',
@@ -908,6 +944,15 @@ export const es: Record<TimelineKey, string> = {
 
 /** French labels and messages for Timeline. */
 export const fr: Record<TimelineKey, string> = {
+  standby: 'Team collaboration enabled · Waiting for tasks',
+  working: 'Working',
+  workers: 'Subagents',
+  depends: 'Waiting for prerequisites',
+  estimate: 'Estimated by task weight',
+  autoShow: 'Show progress automatically',
+  showAt: 'Show after this many tasks',
+  expandAt: 'Expand after this many tasks',
+  stripSeconds: 'Show after (seconds)', expandSeconds: 'Expand after (seconds)',
   markdownCopy: 'Copier',
   markdownCopied: 'Copié',
   markdownCode: 'Code',
@@ -1140,6 +1185,15 @@ export const fr: Record<TimelineKey, string> = {
 
 /** German labels and messages for Timeline. */
 export const de: Record<TimelineKey, string> = {
+  standby: 'Team collaboration enabled · Waiting for tasks',
+  working: 'Working',
+  workers: 'Subagents',
+  depends: 'Waiting for prerequisites',
+  estimate: 'Estimated by task weight',
+  autoShow: 'Show progress automatically',
+  showAt: 'Show after this many tasks',
+  expandAt: 'Expand after this many tasks',
+  stripSeconds: 'Show after (seconds)', expandSeconds: 'Expand after (seconds)',
   markdownCopy: 'Kopieren',
   markdownCopied: 'Kopiert',
   markdownCode: 'Code',
@@ -1375,6 +1429,15 @@ export const de: Record<TimelineKey, string> = {
 
 /** Russian labels and messages for Timeline. */
 export const ru: Record<TimelineKey, string> = {
+  standby: 'Team collaboration enabled · Waiting for tasks',
+  working: 'Working',
+  workers: 'Subagents',
+  depends: 'Waiting for prerequisites',
+  estimate: 'Estimated by task weight',
+  autoShow: 'Show progress automatically',
+  showAt: 'Show after this many tasks',
+  expandAt: 'Expand after this many tasks',
+  stripSeconds: 'Show after (seconds)', expandSeconds: 'Expand after (seconds)',
   markdownCopy: 'Копировать',
   markdownCopied: 'Скопировано',
   markdownCode: 'Код',
@@ -1602,6 +1665,15 @@ export const ru: Record<TimelineKey, string> = {
 
 /** Portuguese labels and messages for Timeline. */
 export const pt: Record<TimelineKey, string> = {
+  standby: 'Team collaboration enabled · Waiting for tasks',
+  working: 'Working',
+  workers: 'Subagents',
+  depends: 'Waiting for prerequisites',
+  estimate: 'Estimated by task weight',
+  autoShow: 'Show progress automatically',
+  showAt: 'Show after this many tasks',
+  expandAt: 'Expand after this many tasks',
+  stripSeconds: 'Show after (seconds)', expandSeconds: 'Expand after (seconds)',
   markdownCopy: 'Copiar',
   markdownCopied: 'Copiado',
   markdownCode: 'Código',

@@ -22,7 +22,8 @@ import {
   exportManifest, exportSessionFile, exportSessionIndex, parseKnownFragment, SUPPORTED_EXPORT_FORMAT_VERSION,
 } from './format.ts'
 import type { ExportSessionFile } from './format.ts'
-import { ExportEntryError, ExportSourceError, openExportArchive } from './archive.ts'
+import { openTranscript } from './universal.ts'
+import { ExportEntryError, ExportSourceError } from './archive.ts'
 import type { ExportArchive, ExportEntryInfo, ExportStreamHandler } from './archive.ts'
 import type { DeepseekChatImportFailureReason, DeepseekChatImportResult, DeepseekChatImportSkip } from './types.ts'
 
@@ -166,7 +167,7 @@ export async function importDeepseekChatExport(
   signal: AbortSignal,
 ): Promise<DeepseekChatImportResult> {
   const { limits, workspace } = request
-  const archive = await openExportArchive(request.archiveFd, limits.maxEntryBytes, signal)
+  const archive = await openTranscript(request.archiveFd, limits.maxEntryBytes, signal)
   const skipped: DeepseekChatImportSkip[] = []
   const report = (item: DeepseekChatImportSkip): void => {
     skipped.push(item)

@@ -20,11 +20,10 @@ describe('mergeTurnRailItems', () => {
     ])
     expect(items).toEqual([
       { turn: 1, prompt: 'first', response: 'first answer', anchor: { kind: 'unloaded', seq: 0 } },
-      { turn: 2, prompt: '', response: '', anchor: { kind: 'unloaded', seq: 9 } },
     ])
   })
 
-  it('prefers the loaded side on overlap but fills empty previews from the outline', () => {
+  it('pages the original prompt when only the response is loaded', () => {
     const items = mergeTurnRailItems(
       [loadedItem(2, '', ''), loadedItem(3)],
       [
@@ -39,7 +38,7 @@ describe('mergeTurnRailItems', () => {
         turn: 2,
         prompt: 'two from outline',
         response: 'answer two from outline',
-        anchor: { kind: 'loaded', key: 'anchor-2' },
+        anchor: { kind: 'unloaded', seq: 8 },
       },
       { turn: 3, prompt: 'p3', response: 'r3', anchor: { kind: 'loaded', key: 'anchor-3' } },
     ])
@@ -68,9 +67,8 @@ describe('mergeTurnRailItems', () => {
       { turn: 6, seq: 7, prompt: 'kept', response: 8 },
       null,
     ])
-    // turn/seq are load-bearing (drop); previews are decorative (degrade).
+    // Only a valid user prompt can supply a navigation mark.
     expect(items).toEqual([
-      { turn: 3, prompt: '', response: '', anchor: { kind: 'unloaded', seq: 4 } },
       { turn: 6, prompt: 'kept', response: '', anchor: { kind: 'unloaded', seq: 7 } },
     ])
   })

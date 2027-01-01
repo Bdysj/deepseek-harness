@@ -165,8 +165,8 @@ type DialogState =
 /** MIME types browsers report for a ZIP archive; some report none, so the name is checked as well. */
 const ZIP_TYPES: ReadonlySet<string> = new Set(['application/zip', 'application/x-zip-compressed'])
 
-function isZip(file: File): boolean {
-  return ZIP_TYPES.has(file.type) || file.name.toLowerCase().endsWith('.zip')
+function isTranscript(file: File): boolean {
+  return ZIP_TYPES.has(file.type) || /\.(zip|json|jsonl|md|txt)$/iu.test(file.name)
 }
 
 function ImportDialog({
@@ -231,7 +231,7 @@ function ImportDialog({
   const pickFile = useCallback((): void => { fileInput.current?.click() }, [])
   /** Accept a ZIP archive; a rejected replacement keeps the previously selected archive. */
   const choose = (chosen: File) => {
-    if (isZip(chosen)) {
+    if (isTranscript(chosen)) {
       setFile(chosen)
       setState({ phase: 'editing' })
     } else {
@@ -425,7 +425,7 @@ function ImportDialog({
               ref={fileInput}
               className={css.hiddenInput}
               type="file"
-              accept=".zip,application/zip"
+              accept=".zip,.json,.jsonl,.md,.txt,application/zip,application/json"
               aria-label={t('dialog.file')}
               tabIndex={-1}
               onChange={(event) => {

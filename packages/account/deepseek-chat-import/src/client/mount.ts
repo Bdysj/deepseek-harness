@@ -1,4 +1,5 @@
 /** Remote contribution mounting and the General settings row. */
+import { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
@@ -135,14 +136,30 @@ function registerUi(ctx: Context): void {
       }
     },
     importArchive: async (file, workspaceId, onProgress, signal): Promise<DeepseekChatImportOutcome> => {
+      let single: SessionId | undefined
       try {
         const limits = await ctx.remote.deepseekChatImport.limits(signal)
         if (!limits.ok) return { ok: false, reason: 'unknown', message: limits.error.message }
         const limit = limits.value.maxUploadBytes
         if (file.size > limit) return { ok: false, reason: 'too-large', message: `the file exceeds ${limit} bytes`, limit }
-        return outcomeOf(await uploadArchive(file, workspaceId, onProgress, signal), 'upload-failed')
+        const outcome = outcomeOf(await uploadArchive(file, workspaceId, onProgress, signal), 'upload-failed')
+        if (outcome.ok) {
+          const ids = outcome.result.sessionIds
+          if (ids.length === 1 && ids[0] !== undefined) single = SessionId(ids[0])
+        }
+        return outcome
       } finally {
         await refreshSessions()
+        // The temporary import agent detaches before the cold list has its cached title.
+        // Recover a single file's missing summary without opening a chat or fanning out across a bulk import.
+        if (single !== undefined && !lifetime.signal.aborted && !ctx.sessions.list.getSnapshot().byId[single]?.title) {
+          try {
+            await ctx.sessions.refreshProjections(single)
+            if (!ctx.sessions.list.getSnapshot().byId[single]) await refreshSessions()
+          } catch (error) {
+            ctx.logger.warn('deepseek-chat-import: imported title refresh failed', error)
+          }
+        }
       }
     },
   }

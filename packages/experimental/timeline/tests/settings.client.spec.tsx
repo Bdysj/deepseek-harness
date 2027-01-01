@@ -197,14 +197,14 @@ describe('the Timeline Settings section', () => {
   it('replaces Todo by default and restores its tools when the switch is turned off', async () => {
     const save = vi.fn().mockResolvedValue(true)
     render(<Fixture save={save} />)
-    const toggle = screen.getByRole('switch', { name: 'Replace Todo tools (recommended)' })
+    const toggle = screen.getByRole('switch', { name: 'Use model-managed task trees after reload' })
     expect(toggle.getAttribute('aria-checked')).toBe('true')
     expect(
       screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Report instructions' }).maxLength,
     ).toBe(32768)
     fireEvent.click(toggle)
     fireEvent.click(saveButton())
-    await waitFor(() => { expect(save).toHaveBeenCalledWith({ ...value, allowTodo: true }, 9) })
+    await waitFor(() => { expect(save).toHaveBeenCalledWith({ ...value, allowTodo: true, passive: true }, 9) })
   })
   it('keeps prompt selection and resets global instructions when editing hour intervals', () => {
     render(<Fixture save={vi.fn()} />)

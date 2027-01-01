@@ -187,21 +187,6 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Serves the IM bundle\'s bot page: bots without their secrets, mutations, readiness checks and QR-code provisioning streams.',
   },
   {
-    key: 'cotTranslation',
-    pkg: 'experimental-client-ui-cot-translation',
-    title: 'Reasoning translation Remote',
-    mode: 'service',
-    note: 'Serves reasoning translations, reuses saved results, and joins ordinary Session activation for uncached inactive Sessions.',
-  },
-  {
-    key: 'translator',
-    pkg: 'experimental-translator',
-    title: 'Anonymous text translation',
-    mode: 'service',
-    consumers: ['experimental-client-ui-cot-translation'],
-    note: 'Resolves Google or Bing requests and retains shared experimental records through the active Session writer.',
-  },
-  {
     key: 'hmr',
     pkg: 'hmr',
     title: 'Serialized module and configuration reloads',
@@ -486,13 +471,6 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Experimental transcription Remote',
     mode: 'core',
     note: 'Validates bounded browser audio before provider dispatch.',
-  },
-  {
-    key: 'readAloud',
-    pkg: 'read-aloud',
-    title: 'Experimental read-aloud Remote',
-    mode: 'core',
-    note: 'Plans a stored reply as segments and synthesizes one segment per call, so the browser paces what is submitted.',
   },
   {
     key: 'sidechat',
@@ -1091,8 +1069,8 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Experimental speech synthesis providers',
     mode: 'seam',
     implementations: ['text-to-speech-deepseek'],
-    consumers: ['read-aloud'],
-    note: 'Routes text to the configured synthesizer and streams its PCM; the read-aloud Remote is the consumer.',
+    consumers: [],
+    note: 'Routes text to the configured synthesizer and streams its PCM.',
   },
   {
     key: 'agentTeams',

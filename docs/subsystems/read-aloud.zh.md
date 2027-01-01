@@ -40,55 +40,6 @@ Host 拥有文本和凭据。`ReadingTarget` 指明一个 Session 和一条消�
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
-<a id="ctxreadaloud--readaloudcontroller"></a>
-
-### `ctx.readAloud` — `ReadAloudController`
-
-Read-aloud calls never activate, read from, or submit to an Agent, and append no Session event.
-
-```ts cordis-catalog
-/**
- * Follow whether a reading can start and which voices exist, so the Client offers the action only while it can and
- * shows the saved voice.
- * @param signal - Client observation lifetime.
- * @returns the current status, then each change of it.
- */
-@Remote({ mode: 'stream' }) async *follow(signal: AbortSignal): AsyncIterable<ReadAloudStatus>
-
-/**
- * Save the voice that readings started afterwards use.
- * @param selection - one of the voices `follow()` reports.
- */
-@Remote async configure(selection: VoiceSelection): Promise<void>
-
-/**
- * Locate one finalized assistant message and cut its readable text into segments.
- * @param target - Session and message to read.
- * @param signal - Client cancellation.
- * @returns the message's log position, its segments, the voice, and the pacing and audio facts; no text leaves the Host.
- */
-@Remote({ resources: { session: target => target.sessionId } }) async plan(target: ReadingTarget, signal: AbortSignal): Promise<ReadingPlan>
-
-/**
- * Synthesize one planned segment in the plan's voice. The range must be a segment of the message under the current
- * configuration, so a Client cannot have other text spoken.
- * @param request - message position, one segment of its plan, and the plan's voice.
- * @param signal - Client cancellation; it ends the provider request.
- * @returns frames of whole PCM samples in playback order.
- */
-@Remote({ mode: 'stream', resources: { session: request => request.sessionId } }) async *synthesize(request: SegmentRequest, signal: AbortSignal): AsyncIterable<AudioFrame>
-
-/**
- * Speak the Host's sample sentence in one voice, so a listener can choose between voices.
- * @param request - voice to hear and the language of the sentence.
- * @param signal - Client cancellation; it ends the provider request.
- * @returns frames of whole PCM samples in playback order, at `SynthesisFacts.sampleRate`.
- */
-@Remote({ mode: 'stream' }) async *sample(request: SampleRequest, signal: AbortSignal): AsyncIterable<AudioFrame>
-```
-
-Source: [`packages/experimental/read-aloud/src/index.ts`](../../packages/experimental/read-aloud/src/index.ts)
-
 <a id="ctxtexttospeech--texttospeech"></a>
 
 ### `ctx.textToSpeech` — `TextToSpeech`

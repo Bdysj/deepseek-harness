@@ -1521,7 +1521,7 @@ describe('ChatView', () => {
     expect(railRenders).toBe(afterMount)
   })
 
-  it('projects loaded turns into prompt and response navigation previews', async () => {
+  it('shows only the user prompt when previewing a loaded turn', async () => {
     const snapshot = chatSnapshotFixture({
       nodes: [
         userInTurn(1, 'first prompt', 1),
@@ -1547,7 +1547,7 @@ describe('ChatView', () => {
     fireEvent.focus(first)
     const preview = view.getByRole('tooltip')
     expect(preview.textContent).toContain('first prompt')
-    expect(preview.textContent).toContain('first response')
+    expect(preview.textContent).not.toContain('first response')
   })
 
   it('returns focus to the transcript only when the focused rail becomes hidden', async () => {
@@ -1613,9 +1613,9 @@ describe('ChatView', () => {
     const third = view.getByRole('button', { name: '跳转到第 3 轮' })
     expect(third.getAttribute('aria-current')).toBe('true')
     fireEvent.focus(first)
-    // An unloaded turn previews both sides from the outline.
+    // A paged-out turn also previews only the prompt.
     expect(view.getByRole('tooltip').textContent).toContain('first prompt from outline')
-    expect(view.getByRole('tooltip').textContent).toContain('first answer from outline')
+    expect(view.getByRole('tooltip').textContent).not.toContain('first answer from outline')
 
     fireEvent.click(first)
     expect(h.loadThrough).toHaveBeenCalledWith(0)

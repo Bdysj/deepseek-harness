@@ -26,13 +26,13 @@ Timeline shows what an agent is working on and what it has finished. Its task tr
 <a id="use-this-package"></a>
 ## Use this package
 
-Open **Plugins → More → Timeline** and turn it on. Timeline is experimental and off by default. During a task with several steps, select the progress strip above the message box to open the task tree. Select it again to close the task tree.
+Web and Desktop include Timeline. It uses existing Todo, team and subagent activity without adding model tools or report requests. Three tasks show the strip and six open the panel. Team mode shows Timeline immediately. Open a session from Mission Control for details.
 
 ### Replace Todo and track progress
 
 The sidebar opens when the first task tree appears in a session and the window is wider than 768 px. Turn off **Auto-open sidebar** under **Task tracking** to open it from the progress bar when you need it.
 
-**Replace Todo tools (recommended)** is on by default when Timeline is enabled. The agent breaks work into tasks and subtasks and keeps the plan across turns. Open a task to read its description, results, blockers, and change history. When the main agent delegates work, subagents report progress and blockers to it. The main agent records their results in the shared tree.
+When configured to replace Todo tools, Timeline maintains a separate tree. The agent breaks work into tasks and subtasks and keeps the plan across turns. Open a task to read its description, results, blockers, and change history. When the main agent delegates work, subagents report progress and blockers to it. The main agent records their results in the shared tree.
 
 Timeline calculates progress from the completed steps and weights recorded in the tree. Weights compare tasks under the same parent, including top-level tasks. For example, a completed task with weight 3 and an unstarted task with weight 1 give the group 75% progress. Subtasks divide their parent's share of the work. Splitting existing work into more subtasks leaves that share unchanged. The segmented bar shows how much work is completed, in progress, pending, or blocked. You can set the number of decimal places and turn the segments on or off.
 
@@ -108,7 +108,7 @@ Task planning uses the conversation’s normal model calls. Timed reports can us
 
 #### KV Cache effect
 
-Enabling Timeline adds tools and planning guidance to subsequent requests. The first report level reuses the latest eligible request prefix. Higher levels send the saved reports they summarize. If a draft fails validation, Timeline can send one separate repair request. The Session log stores the report request and references any reused prefix by sequence.
+Enabling task authoring adds tools and planning guidance to subsequent requests. The first report level reuses the latest eligible request prefix. Higher levels send the saved reports they summarize. If a draft fails validation, Timeline can send one separate repair request. The Session log stores the report request and references any reused prefix by sequence.
 
 ## Known Limitations and Deferred Work
 

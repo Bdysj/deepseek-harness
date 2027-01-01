@@ -28,11 +28,11 @@ describe('Official catalogs', () => {
 })
 
 describe('Optional Office bundle', () => {
-  it('ships disabled by default and appears in More with the Experimental badge', () => {
+  it('ships disabled by default and appears in More without an Experimental badge', () => {
     const office = '@deepseek-ai/dsh-office-frame-forwarding-bundle'
     expect(OPTIONAL_BUNDLES).toContain(office)
     expect(MORE_BUNDLES).toContain(office)
-    expect(EXPERIMENTAL_BUNDLES.has(office)).toBe(true)
+    expect(EXPERIMENTAL_BUNDLES.has(office)).toBe(false)
     expect(HIDDEN_BUNDLES.has(office)).toBe(false)
     for (const template of Object.values(PROFILE_TEMPLATES)) {
       expect(template.bundles).not.toContain(office)

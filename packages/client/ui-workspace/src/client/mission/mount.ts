@@ -1,4 +1,5 @@
 /** Bind the workspace overview to live catalog facts, without retaining any Session. */
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ISessions, SessionTarget } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { IWorkspaces } from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -165,6 +166,10 @@ export function mountMissions(ctx: Context, sessions: ISessions, spaces: IWorksp
       },
     },
     change, open, memory, refresh: schedule,
+    timeline: (key) => {
+      open(key)
+      ctx.get('sidebarRight')?.openTabIn(key, 'timeline')
+    },
     select: () => { ctx.layout.selectPanel(id) },
     back: () => { ctx.layout.selectPanel(null) },
     stop: async (key, since) => {

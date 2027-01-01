@@ -20,6 +20,7 @@ export interface MissionProps {
   memory: { expanded: Set<SessionId>; filter: string; scroll: number }
   refresh: () => void
   change: (patch: Partial<Preferences>) => void
+  timeline?: (id: SessionId) => void
   open: (target: SessionTarget) => void
   select: () => void
   back: () => void
@@ -81,6 +82,7 @@ function duration(since: number, now: number, t: Copy): string {
 
 interface Detail {
   t: Copy
+  timeline?: MissionProps['timeline']
   open: MissionProps['open']
   expanded: Set<SessionId>
   toggle: (id: SessionId) => void
@@ -144,7 +146,13 @@ function Task({ item, detail, stop, access, online }: {
       {item.agents > 1 && <span>{t('agents')} {item.agents} · {t('running')} {item.active}
         {item.unresolved === 0 && <> · {t('finished')} {item.completed}</>}</span>}
       {item.failed > 0 && <span>{t('failed')} {item.failed}</span>}
-      {tasks.length > 0 && <span>{t('shared')} {count}/{tasks.length}</span>}
+      {item.progress && <span className={css.brief}>
+        <progress value={item.progress.fraction} aria-label={t('timeline')} />
+        {Math.min(item.progress.fraction < 1 ? 99.9 : 100, Math.round(item.progress.fraction * 1000) / 10)}%
+        {' · '}{item.progress.done}/{item.progress.total}
+        <small>{item.progress.title}</small>
+      </span>}
+      {item.timeline && detail.timeline && <button onClick={() => { detail.timeline?.(root.id) }}>{t('timeline')}</button>}
       {review && <button className={css.emphasis} onClick={() => { open(item.target) }}>{t('act')}</button>}
     </div>
     {visible && <div className={css.detailBody}>
@@ -170,7 +178,7 @@ function Task({ item, detail, stop, access, online }: {
 }
 
 /** @param props - Main panel actions and live rows. @returns The cross-workspace overview. */
-export function Board({ useBoard, useOverviewState, t, open, memory, refresh, back, stop, useSessionAccess }: Page) {
+export function Board({ timeline, useBoard, useOverviewState, t, open, memory, refresh, back, stop, useSessionAccess }: Page) {
   const rows = useBoard(value => value)
   const state = useOverviewState(value => value)
   const [expanded, setExpanded] = useState(memory.expanded)
@@ -188,7 +196,7 @@ export function Board({ useBoard, useOverviewState, t, open, memory, refresh, ba
   const options = new Map(rows.map(row => [row.workspaceId, row.workspace || t('ungrouped')]))
   const selected = options.has(filter) ? filter : ''
   const visible = selected ? rows.filter(row => row.workspaceId === selected) : rows
-  const detail = { t, open, expanded, now, toggle: (key: SessionId) => {
+  const detail = { t, open, timeline, expanded, now, toggle: (key: SessionId) => {
     const next = new Set(expanded)
     if (!next.delete(key)) next.add(key)
     memory.expanded = next

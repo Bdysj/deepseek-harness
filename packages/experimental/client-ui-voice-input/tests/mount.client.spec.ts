@@ -45,8 +45,8 @@ async function fixture(fail = false, navigation = true) {
     }
   }
   new Remote()
-  const openBundle = vi.fn()
-  if (navigation) ctx.provide('pluginNavigation', { openBundle })
+  const openItem = vi.fn()
+  if (navigation) ctx.provide('pluginNavigation', { openItem })
   const configure = vi.fn(async () => ({ ok: true, value: {} }))
   const prepare = vi.fn(async () => ({ ok: true, value: {} }))
   const cancelPreparation = vi.fn(async () => ({ ok: true, value: {} }))
@@ -57,11 +57,11 @@ async function fixture(fail = false, navigation = true) {
   ctx.slots.register({ name: 'root', children: {
     'conversation.input.activity': { kind: 'single', scope: 'session' },
     'plugins.bundle.activation': { kind: 'keyed', scope: 'root' },
-    'plugins.bundle.config': { kind: 'keyed', scope: 'root' },
+    'plugins.item': { kind: 'list', scope: 'root' },
   } } as never,
   () => null)
   if (fail) vi.spyOn(ctx.slots, 'inject').mockImplementationOnce(() => { throw new Error('slot failed') })
-  return { ctx, unmount, openBundle, configure, prepare, cancelPreparation, transcribe }
+  return { ctx, unmount, openItem, configure, prepare, cancelPreparation, transcribe }
 }
 
 it('starts without the Plugins page navigation and follows its presence', async () => {
@@ -74,11 +74,11 @@ it('starts without the Plugins page navigation and follows its presence', async 
     assertVoiceActions(actions)
     expect(actions.hooks.pluginNavigation.getSnapshot()).toBe(false)
     expect(() => { actions.openSettings() }).not.toThrow()
-    const navigation = b.ctx.plugin({ apply: (ctx: Context) => { ctx.provide('pluginNavigation', { openBundle: b.openBundle } as never) } })
+    const navigation = b.ctx.plugin({ apply: (ctx: Context) => { ctx.provide('pluginNavigation', { openItem: b.openItem } as never) } })
     await navigation
     await vi.waitFor(() => { expect(actions.hooks.pluginNavigation.getSnapshot()).toBe(true) })
     actions.openSettings()
-    expect(b.openBundle).toHaveBeenCalledWith('@deepseek-ai/dsh-experimental-voice-input-bundle')
+    expect(b.openItem).toHaveBeenCalledWith('ui-voice-input')
     await navigation.dispose()
     expect(actions.hooks.pluginNavigation.getSnapshot()).toBe(false)
   } finally {
@@ -119,7 +119,7 @@ it('withdraws its Remote, localized slot and microphone captures on disposal', a
     const actions = entry!.inject!()
     assertVoiceActions(actions)
     actions.openSettings()
-    expect(b.openBundle).toHaveBeenCalledWith('@deepseek-ai/dsh-experimental-voice-input-bundle')
+    expect(b.openItem).toHaveBeenCalledWith('ui-voice-input')
     const finished = actions.createRecording()
     assert(finished instanceof Recording)
     await finished.dispose()
@@ -131,7 +131,7 @@ it('withdraws its Remote, localized slot and microphone captures on disposal', a
     await actions.prepare('local' as SpeechProviderId, { downloadSource: 'https://hf-mirror.com' })
     expect(b.prepare).toHaveBeenLastCalledWith('local', { downloadSource: 'https://hf-mirror.com' })
     await actions.cancelPreparation('local' as SpeechProviderId)
-    for (const slot of ['plugins.bundle.config', 'plugins.bundle.activation'] as const) {
+    for (const slot of ['plugins.item'] as const) {
       const item = b.ctx.slots.entries(slot)[0]!
       expect(item.locale).toBe('voice-input')
       const injected = item.inject!()

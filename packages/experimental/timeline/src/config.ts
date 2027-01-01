@@ -7,6 +7,13 @@ import { reportPeriods, validReportPeriods } from './periods.ts'
 
 /** Profile-owned task tracking, report cadence, and summarization instructions. */
 export interface Config {
+  /** Render the existing task sources without adding model tools. */
+  passive?: boolean
+  autoShow?: boolean
+  showAt?: number
+  expandAt?: number
+  stripSeconds?: number
+  expandSeconds?: number
   /** Generate new interval reports. */
   reportsEnabled: boolean
   /** Minimum elapsed time between reports, in milliseconds. */
@@ -52,6 +59,12 @@ export interface Config {
 /** Loader input with live references for settings that can change without a restart. */
 export interface PluginConfig extends Pick<Config, 'maxTasks' | 'maxTrees' | 'maxConcurrent' | 'timeoutMs' | 'maxResponseBytes' | 'reportMaxTokens' | 'reportReasoningEffort'> {
   /** Generate new interval reports. */
+  autoShow: Volatile<boolean>
+  showAt: Volatile<number>
+  expandAt: Volatile<number>
+  stripSeconds: Volatile<number>
+  expandSeconds: Volatile<number>
+  passive: boolean
   reportsEnabled: Volatile<Config['reportsEnabled']>
   /** Minimum elapsed time between reports, in milliseconds. */
   intervalMs: Volatile<Config['intervalMs']>
@@ -79,6 +92,12 @@ export interface PluginConfig extends Pick<Config, 'maxTasks' | 'maxTrees' | 'ma
 
 /** No tool-call or browser-visibility gate is applied to timed reports. */
 export const Config: Schema<Partial<Config>, PluginConfig> = Schema.object({
+  autoShow: Schema.boolean().default(true).volatile(),
+  showAt: Schema.number().min(1).max(86400).step(1).default(3).volatile(),
+  expandAt: Schema.number().min(1).max(86400).step(1).default(6).volatile(),
+  stripSeconds: Schema.number().min(1).max(86400).step(1).default(90).volatile(),
+  expandSeconds: Schema.number().min(1).max(86400).step(1).default(300).volatile(),
+  passive: Schema.boolean().default(false),
   reportsEnabled: Schema.boolean()
     .default(true)
     .description('Generate new interval reports. Saved reports remain available when disabled.')
@@ -189,6 +208,12 @@ Object.defineProperty(Config, '~standard', {
  */
 export function liveConfig(input: PluginConfig, readLanguage = () => Intl.DateTimeFormat().resolvedOptions().locale): Config {
   return {
+    get autoShow() { return input.autoShow.get() },
+    get showAt() { return input.showAt.get() },
+    get expandAt() { return input.expandAt.get() },
+    get stripSeconds() { return input.stripSeconds.get() },
+    get expandSeconds() { return input.expandSeconds.get() },
+    passive: input.passive,
     get reportsEnabled() {
       return input.reportsEnabled.get()
     },

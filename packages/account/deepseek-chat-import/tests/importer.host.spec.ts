@@ -821,3 +821,41 @@ describe('image attachments', () => {
     expect(result).toMatchObject({ conversationCount: 3, omittedByLimit: 0 })
   })
 })
+
+describe('portable chat imports', () => {
+  it.each([
+    ['Codex', [
+      { type: 'event_msg', payload: { type: 'user_message', message: 'duplicate' } },
+      { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'hello' }] } },
+      { type: 'response_item', payload: { type: 'function_call', name: 'shell', arguments: 'untrusted' } },
+      { type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'world' }] } },
+    ].map(row => JSON.stringify(row)).join('\n')],
+    ['Claude Code', [{ type: 'user', message: { role: 'user', content: 'hello' } },
+      { type: 'assistant', message: { role: 'assistant', content: [{ type: 'thinking', text: 'untrusted' }, { type: 'text', text: 'world' }] } },
+    ].map(row => JSON.stringify(row)).join('\n')],
+    ['ChatGPT', JSON.stringify([{ title: 'greeting', current_node: 'answer', mapping: {
+      user: { message: { author: { role: 'user' }, content: { parts: ['hello'] } } },
+      ignored: { parent: 'user', message: { author: { role: 'assistant' }, content: { parts: ['untrusted'] } } },
+      answer: { parent: 'user', message: { author: { role: 'assistant' }, content: { parts: ['world'] } } },
+    } }])],
+    ['Kiro', JSON.stringify({ history: [{ message: { role: 'user', content: 'hello' } }, { message: { role: 'assistant', content: 'world' } }] })],
+    ['Antigravity', '## User\nhello\n## Antigravity\nworld'],
+    ['Windsurf', '**User**\nhello\n**Cascade**\nworld'],
+  ])('seeds visible messages from %s without replaying tools', async (_name, data) => {
+    const h = harness()
+    await h.run(strToU8(data))
+    expect(h.attached).toHaveLength(1)
+    const log = JSON.stringify(h.stored[0]?.events)
+    expect(log).toContain('hello')
+    expect(log).toContain('world')
+    expect(log).not.toMatch(/duplicate|untrusted|tool\/call/u)
+  })
+
+  it('imports a multi-file ZIP and rejects malformed JSONL without a partial write', async () => {
+    const h = harness()
+    await h.run(zipSync({ 'first.md': strToU8('# User\nHi'), 'second.json': strToU8('[{"role":"user","content":"Bye"}]') }))
+    expect(h.attached).toHaveLength(2)
+    await expect(h.run(strToU8('{"role":"user","content":"ok"}\n{'))).rejects.toMatchObject({ reason: 'unreadable-archive' })
+    expect(h.attached).toHaveLength(2)
+  })
+})

@@ -133,7 +133,7 @@ function bench(options: BenchOptions = {}) {
 async function open(view: ReturnType<typeof render>) {
   // The dialog appears once the row's question to the Host has settled.
   await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Import' })) })
-  return within(view.getByRole('dialog', { name: 'Import DeepSeek chats' }))
+  return within(view.getByRole('dialog', { name: 'Import conversations' }))
 }
 
 /** Queries scoped to the import dialog. */
@@ -155,7 +155,7 @@ function dragLeave(target: HTMLElement, to: Element) {
 }
 
 /** The note shown before an import starts. */
-const ONE_TIME_NOTE = 'The import runs once. Later chats on the DeepSeek website are not synced automatically.'
+const ONE_TIME_NOTE = 'One-time import. Portable transcripts retain user and assistant text only, without tools, files or rollback history.'
 /** The note's second line: the import limit and the duplicate-import warning share it. */
 const LIMIT_NOTE = 'Each import takes the most recently updated conversations, up to a limit of 1000. Importing again can create duplicate sessions.'
 
@@ -172,7 +172,7 @@ function summaryLines(dialog: Dialog): Array<[string | null, 'result' | 'failed'
 }
 
 /** The drop zone before a file is chosen. */
-const dropZone = (dialog: Dialog) => dialog.getByRole('button', { name: /Drop a ZIP file here/ })
+const dropZone = (dialog: Dialog) => dialog.getByRole('button', { name: /Drop a conversation file here/ })
 
 afterEach(cleanup)
 
@@ -186,8 +186,8 @@ describe('ImportSessionsRow', () => {
 
   it('shows the title, the description, and the action that opens the dialog', async () => {
     const { view, readHostLimits } = bench()
-    expect(view.getByText('Import DeepSeek chats')).toBeTruthy()
-    expect(view.getByText('Import your chats from your DeepSeek account or from a ZIP export of the DeepSeek website, and continue them in DeepSeek Harness.')).toBeTruthy()
+    expect(view.getByText('Import conversations')).toBeTruthy()
+    expect(view.getByText('Continue chats from DeepSeek, Codex, Claude, ChatGPT and other apps.')).toBeTruthy()
     expect(view.queryByRole('dialog')).toBeNull()
     // Rendering the row sends the Host nothing; opening the import asks once.
     expect(readHostLimits).not.toHaveBeenCalled()
@@ -196,7 +196,7 @@ describe('ImportSessionsRow', () => {
     // Without the account import the dialog has one source and no tabs.
     expect(dialog.queryByRole('tablist')).toBeNull()
     expect(dialog.queryByRole('tabpanel')).toBeNull()
-    expect(dropZone(dialog).getAttribute('aria-describedby')).toBe(dialog.getByText('deepseek_data-*.zip, exported from the DeepSeek website').id)
+    expect(dropZone(dialog).getAttribute('aria-describedby')).toBe(dialog.getByText('ZIP, JSON, JSONL or role-labelled Markdown and TXT (Kiro, Windsurf, Antigravity)').id)
     // The note leads with the exclamation glyph.
     const noteLines = dialog.getByText(ONE_TIME_NOTE).parentElement
     expect(noteLines?.previousElementSibling?.getAttribute('data-icon')).toBe('dsw-icon-warning-outline-regular')
@@ -212,7 +212,7 @@ describe('ImportSessionsRow', () => {
     setAccount({ signedIn: true })
     await act(async () => { answer.resolve(25) })
     // The sources are settled when the dialog appears: it opens on the account, and names the Host's session limit.
-    const dialog = within(view.getByRole('dialog', { name: 'Import DeepSeek chats' }))
+    const dialog = within(view.getByRole('dialog', { name: 'Import conversations' }))
     expect(dialog.getByRole('tab', { name: 'From account' }).getAttribute('aria-selected')).toBe('true')
     expect(dialog.getByText('Each import takes the most recently updated conversations, up to a limit of 25. Importing again can create duplicate sessions.')).toBeTruthy()
   })
@@ -236,7 +236,7 @@ describe('ImportSessionsRow', () => {
     expect(dialog.getByRole('button', { name: 'Import into project-one' })).toBeTruthy()
     expect(picker()).toMatchObject({ open: false, selectedId: W1 })
     const file = choose(view)
-    expect(dialog.queryByRole('button', { name: /Drop a ZIP file here/ })).toBeNull()
+    expect(dialog.queryByRole('button', { name: /Drop a conversation file here/ })).toBeNull()
     expect(dialog.getByText('deepseek_data-2026-11-11.zip')).toBeTruthy()
     expect(dialog.getByText('2.0KB')).toBeTruthy()
     expect(dialog.getByRole('button', { name: 'Change' })).toBeTruthy()
@@ -367,7 +367,7 @@ describe('ImportSessionsRow', () => {
     const click = vi.spyOn(input, 'click')
     fireEvent.click(dropZone(dialog))
     expect(click).toHaveBeenCalledOnce()
-    expect(input.accept).toBe('.zip,application/zip')
+    expect(input.accept).toBe('.zip,.json,.jsonl,.md,.txt,application/zip,application/json')
     fireEvent.change(input, { target: { files: [] } })
     expect(dropZone(dialog)).toBeTruthy()
     choose(view)
@@ -410,7 +410,7 @@ describe('ImportSessionsRow', () => {
     // A file dragged over the chosen-file card marks it as the place a drop replaces.
     fireEvent.dragOver(card, files(archive()))
     expect(card.className).toContain('dragging')
-    expect(dialog.getByText('Drop a ZIP file here, or click to choose')).toBeTruthy()
+    expect(dialog.getByText('Drop a conversation file here or click to browse')).toBeTruthy()
     expect(dialog.getByText('first.zip').closest('[class*="concealed"]')).toBeTruthy()
     dragLeave(card, document.body)
     expect(card.className).not.toContain('dragging')
@@ -474,8 +474,8 @@ describe('ImportSessionsRow', () => {
     const { view, importArchive } = bench()
     const dialog = await open(view)
     choose(view)
-    choose(view, archive('notes.txt', 'text/plain'))
-    expect(view.getByRole('alert').textContent).toBe('The file is not a readable ZIP archive.')
+    choose(view, archive('unknown.bin', 'application/octet-stream'))
+    expect(view.getByRole('alert').textContent).toBe('Cannot read this transcript. Choose a supported export or role-labelled text.')
     // The rejected file is not kept, so nothing can be submitted.
     expect(dialog.getByText('deepseek_data-2026-11-11.zip')).toBeTruthy()
     expect(dialog.getByRole('button', { name: 'Import' })).toHaveProperty('disabled', false)
@@ -489,7 +489,7 @@ describe('ImportSessionsRow', () => {
     [{ reason: 'too-large', limit: 512 * 1024 * 1024 }, 'The file is too large: the limit is 512MB.', true],
     // A Host failure knows its own limit, so its message is shown instead of the pre-check one.
     [{ reason: 'too-large' }, 'gateway closed', true],
-    [{ reason: 'unreadable-archive' }, 'The file is not a readable ZIP archive.', true],
+    [{ reason: 'unreadable-archive' }, 'Cannot read this transcript. Choose a supported export or role-labelled text.', true],
     [{ reason: 'missing-manifest' }, 'This is not a DeepSeek export: manifest.json is missing.', true],
     [{ reason: 'missing-index' }, 'This is not a DeepSeek export: chat_session_index.json is missing or unreadable.', true],
     [{ reason: 'unsupported-version' }, 'This export format version is not supported.', true],
@@ -555,7 +555,7 @@ describe('ImportSessionsRow', () => {
       const { view } = bench({ account: SIGNED_IN, importAccount, loadAccount: () => profile.promise })
       const dialog = await open(view)
       expect(dialog.getByRole('tablist', { name: 'Import from' })).toBeTruthy()
-      expect([tab(dialog, 'From account').getAttribute('aria-selected'), tab(dialog, 'Upload ZIP file').getAttribute('aria-selected')])
+      expect([tab(dialog, 'From account').getAttribute('aria-selected'), tab(dialog, 'Import from file').getAttribute('aria-selected')])
         .toEqual(['true', 'false'])
       expect(dialog.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(tab(dialog, 'From account').id)
       // The archive input belongs to the upload source only.
@@ -619,7 +619,7 @@ describe('ImportSessionsRow', () => {
       expect(tab(dialog, 'From account').getAttribute('aria-selected')).toBe('true')
       expect(dialog.queryByLabelText('Export file')).toBeNull()
       // The upload needs no sign-in.
-      fireEvent.click(tab(dialog, 'Upload ZIP file'))
+      fireEvent.click(tab(dialog, 'Import from file'))
       expect(dropZone(dialog)).toBeTruthy()
       fireEvent.click(tab(dialog, 'From account'))
       expect(dialog.getByText('Sign in to DeepSeek to import your chats directly.')).toBeTruthy()
@@ -685,7 +685,7 @@ describe('ImportSessionsRow', () => {
       expect(dialog.queryByText('Ada')).toBeNull()
       expect(dialog.getByText('Grace')).toBeTruthy()
       // Leaving the account tab and returning keeps this sign-in's profile; nothing is read again.
-      fireEvent.click(tab(dialog, 'Upload ZIP file'))
+      fireEvent.click(tab(dialog, 'Import from file'))
       fireEvent.click(tab(dialog, 'From account'))
       expect(dialog.getByText('Grace')).toBeTruthy()
       expect(dialog.getByRole('tabpanel').querySelector('[aria-busy="true"]')).toBeNull()
@@ -716,10 +716,10 @@ describe('ImportSessionsRow', () => {
       const { view, loadAccount } = bench({ account: SIGNED_IN, loadAccount: () => loading.promise })
       const dialog = await open(view)
       // The read started with the dialog; switching the source neither restarts nor drops it.
-      fireEvent.click(tab(dialog, 'Upload ZIP file'))
+      fireEvent.click(tab(dialog, 'Import from file'))
       fireEvent.click(tab(dialog, 'From account'))
       expect(dialog.getByRole('tabpanel').querySelector('[aria-busy="true"]')).toBeTruthy()
-      fireEvent.click(tab(dialog, 'Upload ZIP file'))
+      fireEvent.click(tab(dialog, 'Import from file'))
       await act(async () => { loading.resolve(ADA) })
       fireEvent.click(tab(dialog, 'From account'))
       expect(dialog.getByText('Ada')).toBeTruthy()
@@ -746,7 +746,7 @@ describe('ImportSessionsRow', () => {
       expect(view.getByRole('alert').textContent).toBe(text)
       expect(dialog.getByRole('tabpanel').innerHTML).not.toContain('invalid')
       expect(dialog.getByRole('button', { name: 'Import' })).toHaveProperty('disabled', false)
-      fireEvent.click(tab(dialog, 'Upload ZIP file'))
+      fireEvent.click(tab(dialog, 'Import from file'))
       expect(dialog.queryByRole('alert')).toBeNull()
       expect(dropZone(dialog)).toBeTruthy()
     })

@@ -764,7 +764,15 @@ export class ChatViewport {
         low = middle + 1
       }
     }
-    return reading
+    // A worker notification may occupy a turn without adding a user question.
+    let start = 0
+    let end = this.turns.length
+    while (start < end) {
+      const mid = (start + end) >>> 1
+      if ((this.turns[mid]?.turn ?? Infinity) <= reading) start = mid + 1
+      else end = mid
+    }
+    return this.turns[Math.max(0, start - 1)]?.turn ?? reading
   }
 
   /**
@@ -777,7 +785,17 @@ export class ChatViewport {
     const item = this.turns.find(candidate => candidate.turn === turn)
     if (item === undefined) return null
     const row = this.anchor(item.anchorKey, 'node')
-    return row === null ? null : this.align(row, 24, turn)
+    if (row === null) return null
+    const landing = this.align(row, 24, turn)
+    if (landing !== null) {
+      const target = row.querySelector<HTMLElement>('[data-message-bubble]') ?? row
+      for (const animation of target.getAnimations?.() ?? []) {
+        if (animation.id === 'dsh-prompt-highlight') animation.cancel()
+      }
+      target.animate?.([{ backgroundColor: 'color-mix(in srgb, currentColor 13%, transparent)' },
+        { backgroundColor: 'transparent' }], { duration: 500, id: 'dsh-prompt-highlight' })
+    }
+    return landing
   }
 
   /**

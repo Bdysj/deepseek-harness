@@ -43,6 +43,7 @@ interface TaskTreeProps extends PropsLocale<'timeline'>, TreeTransferActions {
   requestTask: (request: TaskRequest) => Promise<void>
   playback: PlaybackState
   running: boolean
+  quiet?: boolean
 }
 
 /** Whole minutes in the units of formatDuration; less than one minute reads `<1m`. */
@@ -63,7 +64,7 @@ export function TaskTree({
   openTask,
   requestTask,
   playback,
-  running,
+  running, quiet,
   importTree,
   removeTree,
   t,
@@ -386,8 +387,8 @@ export function TaskTree({
           )}
           {!missing && (
             <>
-              <p>{t('emptyTasks')}</p>
-              <p className="timeline-muted">{t('planHint')}</p>
+              {!quiet && <p>{t('emptyTasks')}</p>}
+              {!quiet && <p className="timeline-muted">{t('planHint')}</p>}
               <Button
                 variant="outline"
                 disabled={running}
@@ -423,7 +424,7 @@ export function TaskTree({
                 parts={overall?.parts}
                 t={t}
               />
-              <strong>
+              <strong title={t('estimate')}>
                 {formatProgress(overall?.progress ?? 0, decimals)}
                 <span>%</span>
               </strong>

@@ -17,8 +17,14 @@ export type { SessionListMetadata } from '@deepseek-ai/dsh-session-query/types'
 
 declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionMap {
+    /** Active task counts for overview cards. */
+    timelineBrief: { id: string; title: string; total: number; done: number; progress: number; updated: number } | null
     /** Latest workspace activity without conversation or tool content. */
     missionActivity: {
+      goalSince?: number | undefined
+      stages?: number | undefined
+      lastWork?: string | undefined
+      todos?: { total: number; done: number; title: string } | undefined
       phase: 'idle' | 'model' | 'read' | 'write' | 'command' | 'desktop' | 'tool' | 'waiting' | 'retry' | 'compact' | 'done' | 'failed' | 'stopped'
       since: number
       ended: number

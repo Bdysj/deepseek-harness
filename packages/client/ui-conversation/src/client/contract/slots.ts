@@ -334,8 +334,9 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * }
      */
     'conversation.hero.workspace.mark': { kind: 'list'; scope: 'session'; inline: true }
-    /** Compact options right-aligned in the New Session row after the workspace and preset controls; rendered only with a Session. */
+    /** Session previews on the New Session page. */
     'conversation.hero.preview': { kind: 'list'; scope: 'root' }
+    /** Compact options right-aligned in the New Session row after the workspace and preset controls; rendered only with a Session. */
     'conversation.hero.options': { kind: 'list'; scope: 'session' }
     /**
      * Full-width entries above the composer card; fixed overlays must portal to the document body
@@ -428,6 +429,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
         'conversation.hero.workspace.mark': { kind: 'list'; scope: 'session'; inline: true }
         'conversation.hero.agentPreset': { kind: 'single'; scope: 'session-maybe' }
         'conversation.hero.preview': { kind: 'list'; scope: 'root' }
+        /** Compact options right-aligned in the New Session row after the workspace and preset controls; rendered only with a Session. */
         'conversation.hero.options': { kind: 'list'; scope: 'session' }
       }
       inject: ConversationInjected

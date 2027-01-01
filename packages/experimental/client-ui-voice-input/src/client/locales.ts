@@ -5,9 +5,10 @@ export const NS = 'voice-input'
 
 /** Chinese dictionary and key source. */
 export const zh = {
+  voiceTitle: '语音输入', voiceSummary: '本地识别普通话、粤语和英语，首次使用时下载模型。',
   dictate: '听写',
   'setupPrompt.title': '使用语音输入前需要安装',
-  'setupPrompt.body': '语音输入插件已开启。首次使用需要在本机下载并准备识别模型，请前往插件详情页查看空间、内存和时间说明，再开始安装。',
+  'setupPrompt.body': '首次使用需要在本机下载并准备识别模型，请前往语音输入设置查看空间、内存和时间说明，再开始安装。',
   'setupPrompt.later': '稍后',
   'setupPrompt.open': '前往安装',
   'setupPrompt.trigger': '打开语音输入引导',
@@ -90,7 +91,7 @@ export const zh = {
   inputLevel: '麦克风输入电平',
   deviceUnavailable: '不可用',
   deviceMissing: '麦克风不可用，请选择其他输入设备',
-  auto: '自动识别', zh: '中文', en: '英语', yue: '粤语', ja: '日语', es: '西班牙语', fr: '法语', de: '德语', ru: '俄语', pt: '葡萄牙语', ko: '韩语',
+  auto: '自动识别', zh: '中文（普通话）', en: '英语', yue: '粤语', ja: '日语', es: '西班牙语', fr: '法语', de: '德语', ru: '俄语', pt: '葡萄牙语', ko: '韩语',
   start: '开始录音', stop: '停止并识别', cancel: '取消', insert: '插入文字',
   loading: '正在读取识别服务…', requesting: '请允许使用麦克风…', recording: '正在录音…',
   interrupted: '录音中断，请重试。',
@@ -137,6 +138,7 @@ export type VoiceKey = keyof typeof zh
 
 /** English dictionary with the same complete key set. */
 export const en: Record<VoiceKey, string> = {
+  voiceTitle: 'Voice input', voiceSummary: 'Dictate locally in Mandarin, Cantonese and English. Download the model on first use.',
   dictate: 'Dictate',
   'setupPrompt.title': 'Set up voice input before recording',
   'setupPrompt.body': 'Voice input is enabled. First use requires downloading and preparing local recognition models. Open the plugin details to review disk space, memory and time estimates before starting setup.',
@@ -273,6 +275,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 
 /** Japanese copy, checked against the English keys. */
 export const ja = {
+  voiceTitle: 'Voice input', voiceSummary: 'Dictate locally in Mandarin, Cantonese and English. Download the model on first use.',
   'dictate': 'ディクテーション',
   'setupPrompt.title': '録音前に音声入力を設定してください',
   'setupPrompt.body': '音声入力が有効です。初回利用時はローカル認識モデルのダウンロードと準備が必要です。プラグインの詳細を開き、セットアップを開始する前にディスク容量、メモリ、所要時間の目安を確認してください。',
@@ -414,6 +417,7 @@ export const ja = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
+  voiceTitle: 'Voice input', voiceSummary: 'Dictate locally in Mandarin, Cantonese and English. Download the model on first use.',
   dictate: 'Dictar',
   'setupPrompt.title': 'Configurar la entrada de voz antes de grabar',
   'setupPrompt.body': 'La entrada de voz está habilitada. El primer uso requiere descargar y preparar modelos de reconocimiento local. Abra los detalles del complemento para revisar las estimaciones de espacio en disco, memoria y tiempo antes de comenzar la configuración.',
@@ -543,6 +547,7 @@ export const es = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
+  voiceTitle: 'Voice input', voiceSummary: 'Dictate locally in Mandarin, Cantonese and English. Download the model on first use.',
   dictate: 'Dicter',
   'setupPrompt.title': "Configurer la saisie vocale avant l'enregistrement",
   'setupPrompt.body': "La saisie vocale est activée. La première utilisation nécessite le téléchargement et la préparation de modèles de reconnaissance locaux. Ouvrez les détails du plugin pour consulter les estimations d'espace disque, de mémoire et de temps avant de démarrer l'installation.",
@@ -672,6 +677,7 @@ export const fr = {
 
 /** German dictionary, checked against the English keys. */
 export const de = {
+  voiceTitle: 'Voice input', voiceSummary: 'Dictate locally in Mandarin, Cantonese and English. Download the model on first use.',
   dictate: 'Diktieren',
   'setupPrompt.title': 'Richten Sie vor der Aufnahme die Spracheingabe ein',
   'setupPrompt.body': 'Die Spracheingabe ist aktiviert. Für die erste Verwendung müssen lokale Erkennungsmodelle heruntergeladen und vorbereitet werden. Öffnen Sie die Plugin-Details, um die Schätzungen zu Speicherplatz, Speicher und Zeit zu überprüfen, bevor Sie mit der Einrichtung beginnen.',
@@ -801,6 +807,7 @@ export const de = {
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
+  voiceTitle: 'Voice input', voiceSummary: 'Dictate locally in Mandarin, Cantonese and English. Download the model on first use.',
   dictate: 'Диктовать',
   'setupPrompt.title': 'Настройте голосовой ввод перед записью',
   'setupPrompt.body': 'Голосовой ввод включен. Для первого использования требуется загрузка и подготовка моделей локального распознавания. Откройте сведения о плагине, чтобы просмотреть оценки дискового пространства, памяти и времени перед началом установки.',
@@ -930,6 +937,7 @@ export const ru = {
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
+  voiceTitle: 'Voice input', voiceSummary: 'Dictate locally in Mandarin, Cantonese and English. Download the model on first use.',
   dictate: 'Ditar',
   'setupPrompt.title': 'Configure a entrada de voz antes de gravar',
   'setupPrompt.body': 'A entrada de voz está habilitada. A primeira utilização requer o download e a preparação de modelos de reconhecimento local. Abra os detalhes do plug-in para revisar as estimativas de espaço em disco, memória e tempo antes de iniciar a configuração.',

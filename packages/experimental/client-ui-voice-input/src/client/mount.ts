@@ -14,8 +14,7 @@ import { en, ja, es, fr, de, ru, pt, NS, zh } from './locales.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings-account/client'
 import { observeReadiness } from './readiness.ts'
-import { VoicePreparation } from './PreparationCard.tsx'
-import { VoiceSetupPrompt } from './VoiceSetupPrompt.tsx'
+import { VoiceSettings } from './PreparationCard.tsx'
 
 export const inject = ['remote', 'slots', 'locale']
 
@@ -43,7 +42,7 @@ function registerUi(ctx: Context): void {
     }, 'voice-input: account sign-in presence')
   })
   const actions: VoiceInputInjected = {
-    openSettings: () => { ctx.get('pluginNavigation')?.openBundle('@deepseek-ai/dsh-experimental-voice-input-bundle') },
+    openSettings: () => { ctx.get('pluginNavigation')?.openItem('ui-voice-input') },
     signIn: () => { ctx.get('accountSignIn')?.open() },
     hooks: { speechReadiness: readiness.state, microphoneDevice: microphone, pluginNavigation, accountSignIn },
     selectMicrophone: (device) => { microphone.set(device) },
@@ -65,12 +64,10 @@ function registerUi(ctx: Context): void {
   ctx.slots.inject('conversation.input.activity', () => ctx.slots.register({
     name: 'conversation.input.activity', locale: NS, inject: () => actions,
   }, VoiceInput))
-  ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({ name: 'plugins.bundle.config',
-    key: '@deepseek-ai/dsh-experimental-voice-input-bundle', locale: NS, inject: () => actions,
-  }, VoicePreparation))
-  ctx.slots.inject('plugins.bundle.activation', () => ctx.slots.register({ name: 'plugins.bundle.activation',
-    key: '@deepseek-ai/dsh-experimental-voice-input-bundle', locale: NS, inject: () => actions,
-  }, VoiceSetupPrompt))
+  ctx.slots.inject('plugins.item', () => ctx.slots.register({
+    name: 'plugins.item', id: 'ui-voice-input', order: 52,
+    label: () => ctx.locale.bind(NS)('voiceTitle'), locale: NS, inject: () => actions,
+  }, VoiceSettings))
 
 }
 

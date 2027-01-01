@@ -791,3 +791,5 @@
 .embeddedBody[data-content-phase='settling'] :where(:scope, *) .composerSeat {
   visibility: hidden;
 }
+
+.composerStack:has(:global(.timeline-dock)) [data-testid="todo-panel"] { display: none; }

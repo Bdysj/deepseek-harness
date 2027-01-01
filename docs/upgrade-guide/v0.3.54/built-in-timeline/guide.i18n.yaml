@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.3.54/built-in-timeline/guide.md
+/:
+  en: 17bf2cc808189d6e
+  zh: 3df4ddfe3e61e218
+/timeline-and-voice-input:
+  en: eec22c4bdc9a5b12
+  zh: bfb414ddd4c00429
+/timeline-and-voice-input/change:
+  en: 611a4080aac6bf09
+  zh: 41a4f4400c0f885c
+/timeline-and-voice-input/migration:
+  en: 781ab0acd532a45f
+  zh: 85f71498f46bd65e

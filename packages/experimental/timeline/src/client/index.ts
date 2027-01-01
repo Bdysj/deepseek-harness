@@ -1,3 +1,4 @@
+import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
@@ -116,11 +117,11 @@ export function apply(ctx: Context): void {
       TaskCard,
     ),
   )
-  ctx.slots.inject('plugins.bundle.config', () =>
+  ctx.slots.inject('plugins.item', () =>
     ctx.slots.register(
       {
-        name: 'plugins.bundle.config',
-        key: id,
+        name: 'plugins.item',
+        id: TIMELINE_CONFIG_ID, order: 51, label: () => t('title'),
         locale: 'timeline',
         store: createSettingsStore(),
         inject: (): SettingsInjected => ({
@@ -141,6 +142,12 @@ export function apply(ctx: Context): void {
               language: value.language,
               progressDecimals: value.progressDecimals,
               segmentedProgress: value.segmentedProgress,
+              autoShow: value.autoShow ?? true,
+              showAt: value.showAt ?? 3,
+              expandAt: value.expandAt ?? 6,
+              stripSeconds: value.stripSeconds ?? 90,
+              expandSeconds: value.expandSeconds ?? 300,
+              passive: value.passive ?? false,
               allowTodo: value.allowTodo,
               autoOpenSidebar: value.autoOpenSidebar,
               reminderIterations: value.reminderIterations,
@@ -182,53 +189,17 @@ export function apply(ctx: Context): void {
     'timeline: sidebar page',
   )
   ctx.effect(() => startMinuteClock((time) => { clock.set(time) }), 'timeline: minute clock')
-  ctx.effect(() => {
-    let stopProjection: (() => void) | undefined
-    const observeSession = () => {
-      stopProjection?.()
-      stopProjection = undefined
-      const sessionId = sidebar.mounted.getSnapshot()
-      const source = sessionId === undefined ? undefined : sessions.binding(sessionId)?.session.projections.faceOf('timeline')
-      if (sessionId === undefined || source === undefined) return
-      let hasTree: boolean | undefined
-      let firstTreePending = false
-      const observeTree = () => {
-        const view = source.getSnapshot()
-        if (typeof view !== 'object' || view === null || !('trees' in view) || !Array.isArray(view.trees)) return
-        if (hasTree !== true) {
-          firstTreePending = hasTree === false && view.trees.length > 0
-          hasTree = view.trees.length > 0
-        }
-        if (!firstTreePending) return
-        // Wait for the accepted setting before opening a panel.
-        const { status, value } = settings.getSnapshot()
-        if (status === 'loading') return
-        firstTreePending = false
-        // A fullscreen sidebar would cover the conversation; the dock still opens it on request.
-        if (
-          value?.autoOpenSidebar === true &&
-          view.trees.length > 0 &&
-          !isSidebarOpen(sessionId) &&
-          matchMedia(SIDEBAR_AUTO_OPEN_QUERY).matches
-        ) {
-          openTaskTree(sessionId)
-        }
-      }
-      const stopTree = source.subscribe(observeTree)
-      const stopSettings = settings.subscribe(observeTree)
-      stopProjection = () => {
-        stopTree()
-        stopSettings()
-      }
-      observeTree()
+  const opened = new Map<SessionId, string>()
+  const expand = (sessionId: SessionId, key: string) => {
+    if (sidebar.mounted.getSnapshot() !== sessionId || opened.get(sessionId) === key) return
+    opened.set(sessionId, key)
+    if (opened.size > 256) {
+      const oldest = opened.keys().next().value
+      if (oldest !== undefined) opened.delete(oldest)
     }
-    const stopSession = sidebar.mounted.subscribe(observeSession)
-    observeSession()
-    return () => {
-      stopSession()
-      stopProjection?.()
-    }
-  }, 'timeline: first task tree')
+    if (!globalThis.document?.hidden && !sidebar.isExpanded() && matchMedia(SIDEBAR_AUTO_OPEN_QUERY).matches)
+      openTaskTree(sessionId)
+  }
   ctx.slots.inject('sidebar.right.pane.tab', () =>
     ctx.slots.register(
       {
@@ -238,6 +209,7 @@ export function apply(ctx: Context): void {
         store: viewStore,
         inject: (sessionId): PanelInjected => ({
           hooks: { clock, settings, selection, locale: ctx.locale },
+          openChild: (child) => { ctx.get('uiWorkspace')?.openSession(child) },
           consumeSelection: () => {
             if (selection.getSnapshot() === sessionId) selection.set(null)
           },
@@ -261,6 +233,7 @@ export function apply(ctx: Context): void {
         store: viewStore,
         inject: (sessionId): TaskDockInjected => ({
           hooks: { settings },
+          expand: (key) => { expand(sessionId, key) },
           removeTree: tree => requests.removeTree(sessionId, tree, true),
           toggleSidebar: (showingTree) => {
             if (showingTree && isSidebarOpen(sessionId)) sidebar.toggleExpanded()

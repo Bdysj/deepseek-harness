@@ -10,6 +10,9 @@
   ],
   "references": [
     {
+      "path": "../ui-sidebar-right"
+    },
+    {
       "path": "../../team/agent-team"
     },
     {

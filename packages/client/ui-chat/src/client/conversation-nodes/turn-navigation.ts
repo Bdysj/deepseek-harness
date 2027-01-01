@@ -84,7 +84,12 @@ export function turnNavigationItem(
   const loaded = locations.getTurn(turn)
     .map(key => nodes.get(key))
     .filter((node): node is ChatNode => node !== undefined && isVisibleChatNode(node as ChatNode))
-  const user = loaded.find(node => node.kind === 'user')
+  const user = loaded.find((node) => {
+    if (node.kind !== 'user') return false
+    const source = node.data.source
+    return !source || typeof source !== 'object' || !('kind' in source) || source.kind === 'user'
+  })
+  // ChatFlow also tracks the running clock for turns without a user prompt.
   const anchor = user ?? loaded[0]
   if (anchor === undefined) return undefined
   const response = loaded.findLast(node => responseText(node) !== '')

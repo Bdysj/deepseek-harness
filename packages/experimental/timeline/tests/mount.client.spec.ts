@@ -24,7 +24,7 @@ const next = SessionId('next')
 const tree = treeId.parse('plan')
 const task = taskId.parse('check')
 const seats = [
-  'tool.call.toolview', 'plugins.bundle.config', 'sidebar.right.pane.tab', 'conversation.input.dock',
+  'tool.call.toolview', 'plugins.item', 'sidebar.right.pane.tab', 'conversation.input.dock',
 ] as const
 
 it('mounts and disposes the Timeline surfaces with session-owned actions and settings', async () => {
@@ -56,7 +56,6 @@ it('mounts and disposes the Timeline surfaces with session-owned actions and set
     const ready: ConfigFormSnapshot<Config> = {
       status: 'ready', value: liveConfig(Config()), revision: 7, writable: true, base: {}, user: {},
     }
-    const loading: ConfigFormSnapshot<Config> = { ...ready, status: 'loading', value: undefined }
     const disabled = { ...ready, value: liveConfig(Config({ autoOpenSidebar: false })) }
     const form = createSnapshotStore(ready)
     const getForm = vi.fn(() => ({ ...form, mutate }))
@@ -73,7 +72,7 @@ it('mounts and disposes the Timeline surfaces with session-owned actions and set
     await ctx.plugin(SlotRegistry)
     ctx.slots.register({ name: 'root', children: {
       'tool.call.toolview': { kind: 'keyed', scope: 'session' },
-      'plugins.bundle.config': { kind: 'keyed', scope: 'root' },
+      'plugins.item': { kind: 'list', scope: 'root' },
       'sidebar.right.pane.tab': { kind: 'keyed', scope: 'session' },
       'conversation.input.dock': { kind: 'list', scope: 'session' },
     } } as never, () => null)
@@ -138,47 +137,13 @@ it('mounts and disposes the Timeline surfaces with session-owned actions and set
     expect(sidebar.openTabIn).not.toHaveBeenCalled()
     mounted.set(other)
     sidebar.isExpanded.mockReturnValueOnce(false)
-    later.set({ trees: [tree] })
+    const otherDock = entry('conversation.input.dock')(other as never) as Record<string, unknown> & TaskDockInjected
+    dock.expand('team')
+    expect(sidebar.openTabIn).not.toHaveBeenCalled()
+    otherDock.expand('team')
     expect(sidebar.openTabIn).toHaveBeenCalledExactlyOnceWith(other, 'timeline')
-    later.set({ trees: [tree, tree] })
+    otherDock.expand('team')
     expect(sidebar.openTabIn).toHaveBeenCalledOnce()
-
-    mounted.set(next)
-    form.set(loading)
-    future.set({ trees: [tree] })
-    expect(sidebar.openTabIn).toHaveBeenCalledOnce()
-    form.set(disabled)
-    expect(sidebar.openTabIn).toHaveBeenCalledOnce()
-    form.set(ready)
-    expect(sidebar.openTabIn).toHaveBeenCalledOnce()
-
-    mounted.set(id)
-    future.set({ trees: [] })
-    form.set(loading)
-    mounted.set(next)
-    future.set({ trees: [tree] })
-    expect(sidebar.openTabIn).toHaveBeenCalledOnce()
-    sidebar.isExpanded.mockReturnValueOnce(false)
-    form.set(ready)
-    expect(sidebar.openTabIn).toHaveBeenLastCalledWith(next, 'timeline')
-
-    mounted.set(id)
-    future.set({ trees: [] })
-    form.set(loading)
-    mounted.set(next)
-    future.set({ trees: [tree] })
-    future.set({ trees: [] })
-    form.set(ready)
-    expect(sidebar.openTabIn).toHaveBeenCalledTimes(2)
-
-    mounted.set(id)
-    future.set({ trees: [] })
-    form.set(loading)
-    mounted.set(next)
-    future.set({ trees: [tree] })
-    form.set({ ...loading, status: 'unavailable' })
-    expect(sidebar.openTabIn).toHaveBeenCalledTimes(2)
-
     mounted.set(id)
     form.set(disabled)
     dock.toggleSidebar(true)
@@ -193,7 +158,7 @@ it('mounts and disposes the Timeline surfaces with session-owned actions and set
     expect(view.getSnapshot().details.tasks[0]?.target).toEqual({ kind: 'task', tree, task })
     card.openTask(tree)
     expect(view.getSnapshot().details.tasks).toEqual([])
-    const settings = entry('plugins.bundle.config')() as Record<string, unknown> & SettingsInjected
+    const settings = entry('plugins.item')() as Record<string, unknown> & SettingsInjected
     const value = editableSettings(liveConfig(Config()))
     await expect(settings.save({ ...value, periods: [] }, 7)).resolves.toBe(false)
     expect(mutate).not.toHaveBeenCalled()
@@ -260,6 +225,7 @@ it.each([700, 768])('leaves the sidebar closed at %i px and lets the dock open i
   const { ctx, matchMedia, projection, sidebar, dock } = await mountAtWidth(width)
   try {
     projection.set({ trees: [tree] })
+    dock.expand('team')
     expect(matchMedia).toHaveBeenCalledWith('(width > 768px)')
     expect(sidebar.openTabIn).not.toHaveBeenCalled()
     dock.toggleSidebar(false)
@@ -270,10 +236,11 @@ it.each([700, 768])('leaves the sidebar closed at %i px and lets the dock open i
   }
 })
 
-it('opens the sidebar for the first task tree where it sits beside the conversation', async () => {
-  const { ctx, matchMedia, projection, sidebar } = await mountAtWidth(769)
+it('opens the sidebar for eligible work where it sits beside the conversation', async () => {
+  const { ctx, matchMedia, projection, sidebar, dock } = await mountAtWidth(769)
   try {
     projection.set({ trees: [tree] })
+    dock.expand('team')
     expect(matchMedia).toHaveBeenCalledWith('(width > 768px)')
     expect(sidebar.openTabIn).toHaveBeenCalledExactlyOnceWith(id, 'timeline')
   } finally {

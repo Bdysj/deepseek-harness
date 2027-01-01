@@ -893,6 +893,7 @@ describe('Session control projection frames', () => {
         type: 'projection', sessionId: session.id, seq: 2, changes: [
           { key: 'test/last-user', val: { text: 'm0' } },
           { key: 'sessionListMetadata', val: { blank: false, lastPromptAt: 300 } },
+          { key: 'missionActivity', val: { phase: 'model', since: 200, goalSince: 200, ended: 0 } },
         ],
       },
     ])
@@ -945,11 +946,14 @@ it('projects only phase transitions and routing from the recorded parent and chi
     for (const [index, line] of events.entries()) {
       const event: SessionEvent = { ...JSON.parse(line), time: index + 1 }
       const next = missionActivity.apply(state, event)
+      expect(JSON.parse(JSON.stringify(next))).toStrictEqual(next)
       if (next.phase !== state.phase) phases.push(next.phase)
       state = next
     }
     expect(state.ended).toBeGreaterThan(state.since)
-    expect(Object.keys(state).sort()).toEqual(['ended', 'model', 'phase', 'since'])
+    expect(Object.keys(state).sort()).toEqual(name === 'session.v4.jsonl'
+      ? ['ended', 'goalSince', 'model', 'phase', 'since']
+      : ['ended', 'model', 'phase', 'since'])
     expect(JSON.parse(JSON.stringify(state))).toStrictEqual(state)
     result.push({ model: state.model, phases })
   }

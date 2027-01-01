@@ -33,6 +33,9 @@
   ],
   "references": [
     {
+      "path": "../../todo/tool-todo"
+    },
+    {
       "path": "../gateway/tsconfig.host.json"
     },
     {

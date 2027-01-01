@@ -4,11 +4,16 @@ English | [中文](README.zh.md)
 
 **DeepShit Harness** is an unofficial visual fork of DeepSeek Harness. The [fork releases](https://github.com/Bdysj/deepseek-harness/releases) are not published or endorsed by DeepSeek AI. The `@deepseek-ai` commands below refer to upstream packages.
 
-**[Desktop 0.3.54](https://github.com/Bdysj/deepseek-harness/releases/tag/desktop-v0.3.54)** · [Windows x64](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.54/Deepshit-Harness-win-x64.exe) · [macOS Apple Silicon](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.54/Deepshit-Harness-mac-arm64.dmg)
+**[Desktop 0.3.55](https://github.com/Bdysj/deepseek-harness/releases/tag/desktop-v0.3.55)** · [Windows x64](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.55/Deepshit-Harness-win-x64.exe) · [macOS Apple Silicon](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.55/Deepshit-Harness-mac-arm64.dmg)
+
+- Team mode shows Timeline immediately. By default, single-agent work shows a progress strip at three tasks and opens the panel at six on wide windows. Open a chat from Mission Control to inspect tasks and subagents.
+- In Settings → General → Data management, import DeepSeek, Codex, Claude, ChatGPT, compatible Kiro exports and role-labelled Markdown or text. Generic imports keep dialogue without attachments, tool executions or rollback checkpoints.
+- The composer microphone supports local Mandarin, Cantonese and English dictation. Download the model on first use and review the transcript in the draft before sending.
+- The optional Powered by DeepShit badge is off by default. Read aloud and reasoning translation were removed. See the [upgrade guide](docs/upgrade-guide/v0.3.54/built-in-timeline/guide.md) for custom profiles.
 
 - Edit an earlier question to branch without losing the original chat. Keep files or preview recorded changes and restore them locally. Other edits are protected. Undo the last restore without a GitHub account.
 - Computer Use shows the agent’s orange pointer. Background actions leave your pointer in place. Foreground actions can use the system mouse. The agent can locate page controls and verify results.
-- Hover over a tick on the left to preview a question and click to jump. Windows Desktop responds to playback levels and pauses the animation on hover.
+- The left rail tracks user prompts. Hover to preview a question and click to highlight it for half a second. Windows Desktop responds to playback levels and pauses the animation on hover.
 
 - Open Mission control from More in the sidebar to see chats that need you, active chats and recent results. When two chats stay active for five seconds, the sidebar shows the entry automatically. Change the threshold or visibility in General settings.
 - Expand a chat to inspect its agents, models and shared tasks. Select a task to open its chat. The board uses existing session data without extra model calls.

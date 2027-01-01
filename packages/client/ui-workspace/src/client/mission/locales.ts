@@ -2,7 +2,7 @@
 export const NS = 'workspace.missions'
 /** Chinese task and preference labels. */
 export const zh = {
-  title: '任务总览', all: '全部工作空间', attention: '需要你处理', running: '运行中', recent: '最近结束',
+  timeline: '查看时间线', title: '任务总览', all: '全部工作空间', attention: '需要你处理', running: '运行中', recent: '最近结束',
   view: '查看全部', close: '返回对话', open: '打开对话', act: '前往处理', lead: '主智能体',
   stop: '停止主任务', stopping: '正在停止', stopError: '未能确认停止结果，请打开对话查看。',
   empty: '暂时没有活动或最近结束的任务', reconnect: '正在恢复连接，显示上次已知状态', loading: '正在同步任务',
@@ -20,7 +20,7 @@ export const zh = {
 export type Key = keyof typeof zh
 /** English task and preference labels. */
 export const en: Record<Key, string> = {
-  title: 'Mission control', all: 'All workspaces', attention: 'Needs you', running: 'Running', recent: 'Recently ended',
+  timeline: 'View timeline', title: 'Mission control', all: 'All workspaces', attention: 'Needs you', running: 'Running', recent: 'Recently ended',
   view: 'View all', close: 'Back to chat', open: 'Open chat', act: 'Review', lead: 'Lead agent',
   stop: 'Stop lead', stopping: 'Stopping', stopError: 'Could not confirm the stop. Open the chat to check.',
   empty: 'No active or recent tasks', reconnect: 'Reconnecting. Showing the last known status.', loading: 'Syncing tasks',

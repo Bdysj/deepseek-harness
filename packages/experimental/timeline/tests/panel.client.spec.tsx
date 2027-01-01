@@ -187,7 +187,7 @@ function Fixture({
   const sessionId = SessionId('panel-fixture')
   const props = {
     sessionId,
-    useProjection: () => loading ? undefined : value,
+    useProjection: (key: string) => loading || key !== 'timeline' ? undefined : value,
     useSelection: (select: (value: SessionId | null) => unknown) => select(selected ? sessionId : null),
     consumeSelection: () => undefined,
     useTabInfo: () => ({ sidebar: { expanded: true }, tab: { visible: true, actions: { openTab } } }),

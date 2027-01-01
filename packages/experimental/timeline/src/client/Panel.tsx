@@ -1,3 +1,4 @@
+import { useWork, WorkList } from './automatic.tsx'
 import { useCallback, useId, useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -29,6 +30,7 @@ export interface PanelInjected extends TreeTransferActions {
   requestTask: (request: TaskRequest) => Promise<void>
   setPriority: (request: PriorityRequest) => Promise<void>
   annotate: (request: AnnotationRequest) => Promise<{ notified: boolean }>
+  openChild: (id: SessionId) => void
   consumeSelection: () => void
 }
 type PanelProps = PropsRuntime<'sidebar.right.pane.tab'> &
@@ -52,7 +54,7 @@ export function Panel({
   annotate,
   useTabInfo,
   useSelection,
-  consumeSelection,
+  openChild, consumeSelection,
   importTree,
   removeTree,
 }: PanelProps): ReactNode {
@@ -61,6 +63,7 @@ export function Panel({
   const container = useRef<HTMLDivElement>(null)
   const restore = useRef<{ scrollTop: number; target: DetailTarget | null } | null>(null)
   const view = useProjection('timeline')
+  const work = useWork(useProjection)
   const settings = useSettings(value => value.value)
   const state = useStore(value => value)
   const now = useClock(value => value)
@@ -213,8 +216,12 @@ export function Panel({
               t={t}
             />
           )}
+          {page === undefined && state.tab === 'tasks' && (work.team || work.entries.length > 0 || work.children.length > 0 || (running && !view.trees.length)) && (
+            <WorkList openChild={openChild} work={work} t={t} running={running} />
+          )}
           {page === undefined && state.tab === 'tasks' && (
             <TaskTree
+              quiet={work.team || work.entries.length > 0 || work.children.length > 0 || running}
               sessionId={sessionId}
               view={view}
               state={state}

@@ -15,14 +15,14 @@ describe('dsh-skill-badge', () => {
 
     expect(await ctx.skills.list()).toEqual([{
       name: 'dsh-badge',
-      description: 'Add the official “powered by dsh” badge to documents, pull requests, merge requests, and other content produced with DeepSeek Harness. Use whenever creating a pull request or merge request. Also use when the user asks for a dsh badge, powered-by-dsh attribution, or a reusable dsh badge asset or snippet.',
+      description: 'Add a Powered by DeepShit attribution to documents and pull requests when requested.',
       invocation: { modelInvocable: true, userInvocable: true },
       provider: 'dsh-badge',
       source: 'bundled',
       resourceBase: { kind: 'directory', path: resourcePath },
     }])
     const loaded = await ctx.skills.get('dsh-badge')
-    expect(loaded?.content).toContain('Preserve the badge\'s 121×20 dimensions')
+    expect(loaded?.content).toContain('Powered_by-DeepShit-B88919')
     expect(loaded?.resourceBase).toEqual({ kind: 'directory', path: resourcePath })
 
     await fiber.dispose()
@@ -36,7 +36,7 @@ describe('dsh-skill-badge', () => {
     })
     for (const language of ['en', 'zh']) {
       expect(JSON.parse(await readFile(new URL(`../locale/${language}.json`, import.meta.url), 'utf8')))
-        .toMatchObject({ meta: { title: 'DSH' } })
+        .toMatchObject({ meta: { title: 'Powered by DeepShit' } })
     }
     expect(await readFile(new URL('../icon.svg', import.meta.url), 'utf8'))
       .toBe(await readFile(new URL('../../badge-skill-bundle/icon.svg', import.meta.url), 'utf8'))

@@ -19,6 +19,18 @@
   ],
   "references": [
     {
+      "path": "../../client/ui-workspace/tsconfig.client.json"
+    },
+    {
+      "path": "../../todo/tool-todo"
+    },
+    {
+      "path": "../../subagent/subagent"
+    },
+    {
+      "path": "../../team/agent-team"
+    },
+    {
       "path": "../../../vendor/schemastery"
     },
     {

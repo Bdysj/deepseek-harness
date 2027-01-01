@@ -4,11 +4,16 @@
 
 **DeepShit Harness** 是 DeepSeek Harness 的非官方视觉分支。[分支预览版](https://github.com/Bdysj/deepseek-harness/releases) 不是 DeepSeek AI 发布或认可的版本。下文的 `@deepseek-ai` 命令使用上游软件包。
 
-**[桌面版 0.3.54](https://github.com/Bdysj/deepseek-harness/releases/tag/desktop-v0.3.54)** · [Windows x64 下载](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.54/Deepshit-Harness-win-x64.exe) · [macOS Apple Silicon 下载](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.54/Deepshit-Harness-mac-arm64.dmg)
+**[桌面版 0.3.55](https://github.com/Bdysj/deepseek-harness/releases/tag/desktop-v0.3.55)** · [Windows x64 下载](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.55/Deepshit-Harness-win-x64.exe) · [macOS Apple Silicon 下载](https://github.com/Bdysj/deepseek-harness/releases/download/desktop-v0.3.55/Deepshit-Harness-mac-arm64.dmg)
+
+- 开启团队协作后即可查看时间线。单智能体默认从 3 项任务起显示进度条，6 项起在宽窗口展开面板。可从任务总览进入单个会话查看任务与子智能体。
+- 在「设置 → 通用设置 → 数据管理」导入 DeepSeek、Codex、Claude、ChatGPT、部分 Kiro 记录或带角色标题的 Markdown 和文本文件。通用导入仅保留对话文本，文件、工具执行记录与回滚节点不会迁移。
+- 点击输入框的麦克风可使用本地普通话、粤语和英语听写。首次使用需下载识别模型，转写进入草稿，可校对后发送。
+- Powered by DeepShit 署名插件默认关闭。已移除语音朗读和思考过程翻译。自定义配置请参阅[升级说明](docs/upgrade-guide/v0.3.54/built-in-timeline/guide.zh.md)。
 
 - 编辑历史消息会创建新分支，原对话仍可查看。保留当前文件，或预览后恢复有记录的修改。检测到其他编辑会保护文件。支持撤销上次恢复，无需 GitHub。
 - 电脑操作用橙色箭头显示智能体位置。后台操作保留你的指针，前台操作可能使用系统鼠标。新增页面控件定位和动作结果检查。
-- 悬停左侧刻度预览问题，点击跳转。Windows 桌面版的刻度随播放音量变化，悬停时静止。
+- 左侧刻度只定位用户提问。悬停预览，点击跳转并高亮半秒。Windows 桌面版的刻度随播放音量变化，悬停时静止。
 
 - 在侧栏的“更多”中打开任务总览，查看需要处理、正在运行和最近结束的对话。两个对话同时活跃 5 秒后，侧栏会自动显示入口。可在通用设置中修改显示方式和触发数量。
 - 展开对话可查看子智能体、模型和共享任务。点击具体任务即可返回对应对话。看板复用已有状态，无需额外调用模型。

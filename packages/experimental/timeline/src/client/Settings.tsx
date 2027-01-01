@@ -30,6 +30,12 @@ export type EditableSettings = Pick<
   | 'language'
   | 'progressDecimals'
   | 'segmentedProgress'
+  | 'autoShow'
+  | 'showAt'
+  | 'expandAt'
+  | 'stripSeconds'
+  | 'expandSeconds'
+  | 'passive'
   | 'allowTodo'
   | 'autoOpenSidebar'
   | 'reminderIterations'
@@ -42,7 +48,7 @@ export interface SettingsInjected {
   hooks: { locale: ObservableSnapshot<{ active: string }>; settings: ObservableSnapshot<ConfigFormSnapshot<Config>> }
   save: (value: EditableSettings, revision: number | undefined) => Promise<boolean>
 }
-type SettingsProps = PropsRuntime<'plugins.bundle.config'> &
+type SettingsProps = PropsRuntime<'plugins.item'> &
   PropsLocale<'timeline'> &
   PropsStore<ReturnType<typeof createSettingsStore>> &
   InjectFace<SettingsInjected>
@@ -54,6 +60,12 @@ export function editableSettings(value: Config): EditableSettings {
     language: value.language,
     progressDecimals: value.progressDecimals,
     segmentedProgress: value.segmentedProgress,
+    autoShow: value.autoShow ?? true,
+    showAt: value.showAt ?? 3,
+    expandAt: value.expandAt ?? 6,
+    stripSeconds: value.stripSeconds ?? 90,
+    expandSeconds: value.expandSeconds ?? 300,
+    passive: value.passive ?? false,
     allowTodo: value.allowTodo,
     autoOpenSidebar: value.autoOpenSidebar,
     reminderIterations: value.reminderIterations,
@@ -109,7 +121,11 @@ function RemoveLevelButton({ index, label, disabled, onRemove }: {
  * @param props Localized settings, draft store and save action.
  * @returns The settings form.
  */
-export function Settings({ useSettings, useLocale, useStore, actions, save, t }: SettingsProps): ReactNode {
+export function Settings(props: SettingsProps): ReactNode {
+  return props.view === 'summary' ? props.t('guide') : <SettingsForm {...props} />
+}
+
+function SettingsForm({ useSettings, useLocale, useStore, actions, save, t }: SettingsProps): ReactNode {
   const field = useId()
   const locale = useLocale(value => value.active)
   const source = useSettings(value => value)
@@ -162,7 +178,10 @@ export function Settings({ useSettings, useLocale, useStore, actions, save, t }:
   const editAllowTodo = useCallback((replaceTodo: boolean): void => {
     /* v8 ignore next -- the controls render only after the settings load */
     if (value === undefined) return
-    edit(value, { allowTodo: !replaceTodo })
+    edit(value, { passive: !replaceTodo, allowTodo: !replaceTodo })
+  }, [edit, value])
+  const editAutoShow = useCallback((autoShow: boolean): void => {
+    if (value !== undefined) edit(value, { autoShow })
   }, [edit, value])
   const editAutoOpenSidebar = useCallback((autoOpenSidebar: boolean): void => {
     /* v8 ignore next -- the controls render only after the settings load */
@@ -202,7 +221,10 @@ export function Settings({ useSettings, useLocale, useStore, actions, save, t }:
     value !== undefined && (!Number.isSafeInteger(value.reminderIterations) || value.reminderIterations < 1)
   const invalid =
     value !== undefined &&
-    (invalidReminder ||
+    ((value.showAt ?? 3) > (value.expandAt ?? 6) || (value.stripSeconds ?? 90) > (value.expandSeconds ?? 300) ||
+      [value.showAt, value.expandAt, value.stripSeconds, value.expandSeconds]
+        .some(n => n !== undefined && (!Number.isInteger(n) || n < 1 || n > 86400)) ||
+      invalidReminder ||
       !languages.includes(value.language) ||
       !progressPrecisions.includes(value.progressDecimals) ||
       !validReportPeriods(periods) ||
@@ -315,6 +337,20 @@ export function Settings({ useSettings, useLocale, useStore, actions, save, t }:
           </section>
           <section className="timeline-settings-section" aria-label={t('taskTracking')}>
             <h2>{t('taskTracking')}</h2>
+            <div className="timeline-config-controls">
+              <div className="timeline-switch-control">
+                <div className="timeline-setting-label"><span>{t('autoShow')}</span></div>
+                <Switch checked={value.autoShow !== false} label={t('autoShow')} disabled={state.saving || !source.writable}
+                  onChange={editAutoShow} />
+              </div>
+              {(['showAt', 'expandAt', 'stripSeconds', 'expandSeconds'] as const).map(key => (
+                <label key={key} className="timeline-setting">{t(key)}
+                  <input type="number" min={1} max={86400} step={1} value={value[key]}
+                    disabled={state.saving || !source.writable}
+                    onChange={(event) => { edit(value, { [key]: Number(event.currentTarget.value) }) }} />
+                </label>
+              ))}
+            </div>
             <div className="timeline-config-controls">
               <div className="timeline-switch-control">
                 <div className="timeline-setting-label">

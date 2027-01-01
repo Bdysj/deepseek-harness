@@ -1,5 +1,6 @@
 /** Content-free activity projection for the Session list and reconnect baseline. */
 import type {} from './types.ts'
+import type {} from '@deepseek-ai/dsh-tool-todo/client'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 import { z } from 'zod'
 
@@ -7,6 +8,8 @@ const phase = z.enum([
   'idle', 'model', 'read', 'write', 'command', 'desktop', 'tool', 'waiting', 'retry', 'compact', 'done', 'failed', 'stopped',
 ])
 const view = z.object({
+  goalSince: z.number().optional(), stages: z.number().optional(), lastWork: phase.optional(),
+  todos: z.object({ total: z.number(), done: z.number(), title: z.string() }).optional(),
   phase, since: z.number(), ended: z.number(), model: z.string().optional(), effort: z.string().optional(),
 })
 type Activity = z.infer<typeof view>
@@ -26,7 +29,7 @@ function toolPhase(name: string): Activity['phase'] {
 /** Publish transitions only. The Host running flag remains authoritative after recovery. */
 export const missionActivity = {
   key: 'missionActivity',
-  stateVersion: 1,
+  stateVersion: 2,
   stateSchema: view,
   init: (): Activity => initial,
   apply: (state, event): Activity => {
@@ -34,6 +37,16 @@ export const missionActivity = {
     switch (event.type) {
       case 'turn/start':
         return { ...state, since: event.time, ended: 0, phase: 'model' }
+      case 'user/message': {
+        if (!state.since || event.data.source.kind !== 'user' || state.goalSince === state.since) return state
+        const { todos: _todos, stages: _stages, lastWork: _lastWork, ...current } = state
+        return { ...current, goalSince: state.since }
+      }
+      case 'todo/write': {
+        const items = event.data.todos
+        return { ...state, todos: { total: items.length, done: items.filter(item => item.status === 'completed').length,
+          title: (items.find(item => item.status === 'in_progress') ?? items[0])?.content.slice(0, 100) ?? '' } }
+      }
       case 'request/header': {
         const { model, reasoningEffort } = event.data.header.config
         if (state.model === model && state.effort === reasoningEffort) return state
@@ -46,6 +59,8 @@ export const missionActivity = {
         break
       case 'tool/call':
         next = toolPhase(event.data.name)
+        if (['read', 'write', 'command', 'desktop'].includes(next) && state.lastWork !== next)
+          return { ...state, phase: next, lastWork: next, stages: (state.stages ?? 0) + 1 }
         break
       case 'turn/end': {
         const kind = event.data.reason.kind

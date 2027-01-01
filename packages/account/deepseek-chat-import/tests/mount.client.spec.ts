@@ -55,14 +55,16 @@ async function fixture(
   ctx.provide('remote.deepseekChatImport', {
     limits: vi.fn((_signal?: AbortSignal) => typeof limits === 'function' ? limits() : Promise.resolve(limits)),
   } as never)
-  ctx.provide('sessions', { refresh } as never)
+  const refreshProjections = vi.fn(() => Promise.resolve())
+  const list = { getSnapshot: () => ({ byId: { s1: { title: undefined } } }) }
+  ctx.provide('sessions', { refresh, list, refreshProjections } as never)
   ctx.provide('locale', new LocaleRuntime(ctx))
   await ctx.plugin(SlotRegistry)
   ctx.slots.register({ name: 'root', children: {
     'settings.general.group.data.item': { kind: 'list', scope: 'root' },
     'shell.overlay': { kind: 'list', scope: 'root' },
   } } as never, () => null)
-  return { ctx, unmount, refresh }
+  return { ctx, unmount, refresh, refreshProjections }
 }
 
 function importFace(value: Record<string, unknown>): asserts value is Record<string, unknown> & DeepseekChatImportInjected {
@@ -92,7 +94,8 @@ it('uploads within the limit, refreshes the Session list, and withdraws both con
   expect(await run(b.ctx)).toEqual({ ok: true, result: RESULT })
   expect(uploadArchive).toHaveBeenCalledWith(expect.any(File), W1, expect.any(Function), expect.any(AbortSignal))
   expect(b.refresh).toHaveBeenCalledOnce()
-  expect(b.ctx.locale.bind('deepseekChatImport')('settings.title')).toBe('Import DeepSeek chats')
+  expect(b.refreshProjections).toHaveBeenCalledExactlyOnceWith('s1')
+  expect(b.ctx.locale.bind('deepseekChatImport')('settings.title')).toBe('Import conversations')
   await dispose()
   expect(b.ctx.slots.entries('settings.general.group.data.item')).toEqual([])
   expect(b.unmount).toHaveBeenCalledOnce()

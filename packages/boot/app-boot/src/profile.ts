@@ -788,8 +788,12 @@ export function loadProfileDirectory(
     () => resolveBundleDir(binName, '@deepseek-ai/dsh-web-app', installAnchor, dir)))
   const configured = manifest.dsh?.profile?.bundles ?? []
   const connectors = '@deepseek-ai/dsh-client-ui-connectors'
-  const bundles = configured.includes('@deepseek-ai/dsh-web-app') && !configured.includes(connectors)
-    ? [...configured, connectors] : configured
+  const timeline = '@deepseek-ai/dsh-timeline'
+  const voice = '@deepseek-ai/dsh-experimental-voice-input-bundle'
+  const builtins = [connectors, voice]
+  if (!configured.includes('@magolor/dsh-timeline')) builtins.push(timeline)
+  const bundles = configured.includes('@deepseek-ai/dsh-web-app')
+    ? [...configured, ...builtins.filter(item => !configured.includes(item))] : configured
   const layers: ProfileLayer[] = []
   const skippedBundles: SkippedBundle[] = []
   const exemptions = bundles.length === 0 ? {} : readProfileVersionExemptions(dir)
@@ -807,6 +811,13 @@ export function loadProfileDirectory(
       if (issue !== undefined && !issue.exempted) throw new Error(pluginCompatibilityWarning(issue))
       const patchPaths = bundlePatchPaths(packageDir, bundle)
       const patches = patchPaths.flatMap(patchPath => loadOverlayPatches(binName, patchPath))
+      // Explicit installs keep the planning tools and cadence they previously selected.
+      if (packageName === voice && !configured.includes(voice)) {
+        patches.push({ id: 'speech-to-text', config: { defaultProvider: 'sensevoice-local' } })
+      }
+      if (packageName === timeline && !configured.includes(timeline)) {
+        patches.push({ id: 'timeline-experimental', config: { passive: true, allowTodo: true, reportsEnabled: false, progressDecimals: 1 } })
+      }
       layers.push({ packageName, packageDir, patchPaths, patches })
     } catch (error) {
       skippedBundles.push({ packageName, reason: String(error) })

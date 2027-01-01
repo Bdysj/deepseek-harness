@@ -202,3 +202,9 @@ export function VoicePreparation({ useSpeechReadiness, useAccountSignIn, signIn,
     {readiness.error && <p role="alert">{props.t('failed', { message: readiness.error })}</p>}
   </div>
 }
+
+/** Preferences for the built-in microphone. */
+export function VoiceSettings(props: Parameters<typeof VoicePreparation>[0] & { view: string }) {
+  if (props.view === 'summary') return props.t('voiceSummary')
+  return <VoicePreparation {...props} />
+}

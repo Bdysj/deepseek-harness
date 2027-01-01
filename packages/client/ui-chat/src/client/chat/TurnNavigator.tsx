@@ -314,7 +314,6 @@ function TurnNavigatorRail(
             <div className={css.previewPrompt} data-turn={preview.turn}>
               {preview.prompt || t('chat.turnNavigation.turn', { turn: preview.turn })}
             </div>
-            {preview.response !== '' && <div className={css.previewResponse}>{preview.response}</div>}
           </div>
         )}
       </nav>

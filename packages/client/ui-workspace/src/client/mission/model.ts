@@ -38,6 +38,8 @@ export interface Mission {
   phase: Phase
   since: number
   ended: number
+  progress?: { title: string; done: number; total: number; fraction: number } | undefined
+  timeline?: boolean
   tasks: SessionProjectionMap['agentTeam']['tasks']
 }
 
@@ -171,9 +173,19 @@ export function missions(
     const root = visit(id, id)
     const space = spaces.items.find(item => item.sessionIds.includes(id))
     const team = list.projectionsBySession[id]?.values.agentTeam ?? row.projectionValues?.agentTeam
+    const published = list.projectionsBySession[id]?.values ?? row.projectionValues
+    const tree = published?.timelineBrief
+    const board = team?.enabled ? team.tasks.filter(item => item.status !== 'deleted') : []
+    const todo = published?.missionActivity?.todos
+    const completedTasks = board.filter(item => item.status === 'completed').length
+    const progress = tree && tree.total && (tree.updated >= (published?.missionActivity?.goalSince ?? root.since) || tree.done < tree.total)
+      ? { title: tree.title, done: tree.done, total: tree.total, fraction: tree.progress }
+      : board.length ? { title: board.find(item => item.status === 'in_progress')?.subject ?? '',
+        total: board.length, done: completedTasks, fraction: completedTasks / board.length }
+        : todo?.total ? { ...todo, fraction: todo.done / todo.total } : undefined
     const group = needs ? 'attention' : active ? 'running' : 'recent'
     rows.push({
-      root, group, phase: needs?.phase ?? (!root.running && active ? 'waiting' : root.phase),
+      root, group, progress, timeline: published?.timelineBrief !== undefined, phase: needs?.phase ?? (!root.running && active ? 'waiting' : root.phase),
       target: needs?.target ?? id, agents: seen.size, active, completed, failed, unresolved,
       workspace: space?.title ?? row.cwd ?? '', workspaceId: space?.workspaceId ?? (row.cwd || '__ungrouped__'),
       unread: !active && !!statuses.get(id)?.completionUnread,

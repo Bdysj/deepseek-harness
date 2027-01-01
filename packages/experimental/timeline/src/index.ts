@@ -3,6 +3,7 @@ import type {} from '@deepseek-ai/dsh-settings'
 import { TimelineError } from './error.ts'
 import { Config, liveConfig } from './config.ts'
 import type { PluginConfig } from './config.ts'
+import { timelineBrief } from './brief.ts'
 import { registerProjection } from './projection.ts'
 import { installTools } from './tools.ts'
 import { installReports } from './reports.ts'
@@ -44,12 +45,16 @@ export async function apply(ctx: Context, input: PluginConfig): Promise<void> {
       : browserLanguage ?? Intl.DateTimeFormat().resolvedOptions().locale
   })
   const projection = await registerProjection(ctx)
+  await ctx.sessionProjections.register(timelineBrief)
   const storage = new TimelineStorage(ctx, projection, config, (language) => { browserLanguage = language })
-  installTools(ctx, config, storage)
+  if (!config.passive) installTools(ctx, config, storage)
   const owns = planningOwner(ctx)
-  installDelegation(ctx, owns)
   installCommand(ctx, storage)
-  installGuidance(ctx, config, storage, owns)
-  installReminders(ctx, config, storage, owns)
+  // The passive view uses the existing Todo and Team tools without changing the request prefix.
+  if (!config.passive) {
+    installDelegation(ctx, owns)
+    installGuidance(ctx, config, storage, owns)
+    installReminders(ctx, config, storage, owns)
+  }
   installReports(ctx, config, storage, owns)
 }
