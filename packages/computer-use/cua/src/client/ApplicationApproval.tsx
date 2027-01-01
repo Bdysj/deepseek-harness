@@ -4,15 +4,18 @@ import type { ComposerChainProps } from '@deepseek-ai/dsh-client-ui-conversation
 import type { QuestionComposerProps } from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type {} from '@deepseek-ai/dsh-client-ui-approval/client'
 
+/** Questions that this package asks. */
+const questionIds: ReadonlySet<string> = new Set(['cua-app-access', 'cua-system-input', 'cua-clipboard'])
+
 /**
- * Select application access and system-input questions; other interactions keep their renderer.
+ * Select application access, system-input and clipboard questions; other interactions keep their renderer.
  * @param pending The session's currently elected interaction.
  * @returns Its Computer Use decision, or null for another interaction.
  */
 export function selectApplicationApproval(pending: ComposerChainProps['pendingInteraction']) {
   if (pending?.kind !== 'question' || pending.questions.length !== 1) return null
   const item = pending.questions[0] as (typeof pending.questions)[number]
-  if ((item.id !== 'cua-app-access' && item.id !== 'cua-system-input') || item.intent?.kind !== 'approval') return null
+  if (!questionIds.has(item.id) || item.intent?.kind !== 'approval') return null
   return { pending, item, intent: item.intent }
 }
 

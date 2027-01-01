@@ -1744,6 +1744,47 @@
         },
         "method": {
           "type": "string",
+          "const": "captureDisplay"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "appHandles": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "display": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "appHandles"
+          ],
+          "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string",
           "const": "takeWindowActivity"
         },
         "params": {

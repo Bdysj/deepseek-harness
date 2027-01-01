@@ -14,7 +14,9 @@ import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { z } from 'zod'
 import { NativeClient, NativeError, type NativeClientConfig, type NativeChannelFactory, type NativePrepareObserver } from './native-client.ts'
 import { SystemInputControl } from './system-input.ts'
-import { chatTools, type ChatControl } from './chat-control.ts'
+import { SessionApproval } from './session-approval.ts'
+import { clipboardPrompt } from './clipboard-locales.ts'
+import { chatTools, type ChatControl, type HostRequest } from './chat-control.ts'
 import { BackgroundWindows } from './background-windows.ts'
 import { registerComputerUseSkill } from './skill.ts'
 import { CuaHeldInputs } from './held-inputs.ts'
@@ -23,7 +25,7 @@ import { CuaPermissionStore } from './permission-store.ts'
 import { ApplicationAuthorizationResult, installCuaAccess } from './access.ts'
 import type { CuaApplicationGrant, CuaApplicationId, CuaSystemPermission } from './access-types.ts'
 import type { CuaAppHandle, CuaCompanionLauncher, CuaOperation, CuaOperationInput, CuaOperationSubmitEvent, CuaStartupCapabilities } from './types.ts'
-import { ApplicationIcon, AppResult, NativeScreenshotResult, Request, SystemInputRequest, ScreenshotResult } from './protocol.ts'
+import { ApplicationIcon, AppResult, DisplayResult, NativeScreenshotResult, Request, SystemInputRequest, ScreenshotResult } from './protocol.ts'
 import { CuaConfigFields, type CuaScreenshotTargetConfig, type CuaStandaloneRunCodeConfig } from './config.ts'
 import { fixedScreenshotTarget, installCuaTools } from './tool-registration.ts'
 import { CuaCoordinates } from './coordinates.ts'
@@ -185,7 +187,7 @@ function renderResult(args: unknown, value: JsonValue): ContentBlock[] {
 }
 
 /** Resolve the attachment store and the request-image target before requesting a screenshot. */
-async function screenshotStore(ctx: Context, execution: Readonly<CuaExecution>, configured: CuaScreenshotTargetConfig | undefined) {
+async function screenshotStore(ctx: Context, execution: Pick<CuaExecution, 'agent' | 'signal'>, configured: CuaScreenshotTargetConfig | undefined) {
   const attachments = ctx.get('attachments')
   if (!attachments) throw new ToolContextUnavailableError('CUA screenshots require an attachment store')
   if (configured !== undefined) {
@@ -205,6 +207,55 @@ async function screenshotStore(ctx: Context, execution: Readonly<CuaExecution>, 
     throw new NativeError('MODEL_DOES_NOT_SUPPORT_IMAGES', `CUA screenshots require model "${model}" to declare image input`)
   }
   return { attachments, target: (image: ImageAttachmentRef) => llm.imageRequestTarget(provider, model, image) }
+}
+
+/**
+ * Store one native capture and prepare the image that the model receives.
+ * @param execution Tool call that owns the image.
+ * @param store Attachment store and the image limits of the model route.
+ * @param capture Encoded native capture.
+ * @param subject Captured object named in failures.
+ * @param portion Part of the capture to deliver, as fractions of its size. Omission delivers the complete capture.
+ * @returns The encoded image and its durable reference.
+ */
+async function deliver(execution: Pick<CuaExecution, 'signal'>, store: Awaited<ReturnType<typeof screenshotStore>>,
+  capture: { data: string; mimeType: 'image/png'; pixelWidth: number; pixelHeight: number }, subject: string,
+  portion?: ReturnType<CuaCoordinates['portion']>) {
+  const { signal } = execution
+  const { attachments, target } = store
+  const stage = async <T>(name: string, operation: () => Promise<T>): Promise<T> => {
+    try { return await operation() } catch (error) {
+      signal.throwIfAborted()
+      const code = attachments.isAttachmentError(error) ? error.code : 'SCREENSHOT_IMAGE_FAILED'
+      const summary = error instanceof Error ? error.message.slice(0, 300) : 'Image processing failed'
+      const cause = error instanceof Error && error.cause instanceof Error ? ` Cause: ${error.cause.message.slice(0, 300)}` : ''
+      throw new NativeError(code, `Screenshot ${name} failed for ${subject} `
+        + `(${capture.pixelWidth}x${capture.pixelHeight}, ${capture.data.length} encoded bytes): `
+        + `${summary}${cause} No screenshot was delivered; capture fresh state before using image coordinates.`, { cause: error })
+    }
+  }
+  const refs = await stage('image admission', () => admitEncodedImages(attachments, [{ data: capture.data, mediaType: capture.mimeType }]))
+  signal.throwIfAborted()
+  let attachment = refs[0] as ImageAttachmentRef
+  const original = attachment.originalDimensions ?? attachment
+  if (original.width !== capture.pixelWidth || original.height !== capture.pixelHeight) {
+    throw new NativeError('NATIVE_PROTOCOL', 'Native screenshot dimensions disagree with its decoded image')
+  }
+  const image = await stage('model image preparation', () => {
+    if (portion === undefined) return attachments.readImageRequest(attachment, target(attachment), signal)
+    const x = Math.floor(portion.x * attachment.width), y = Math.floor(portion.y * attachment.height)
+    const width = Math.max(1, Math.min(attachment.width - x, Math.round(portion.width * attachment.width)))
+    const height = Math.max(1, Math.min(attachment.height - y, Math.round(portion.height * attachment.height)))
+    return attachments.readImageRequest(attachment, {
+      ...target({ ...attachment, width, height }), region: { x, y, width, height },
+    }, signal)
+  })
+  signal.throwIfAborted()
+  if (image.width !== attachment.width || image.height !== attachment.height) {
+    attachment = await stage('image storage', () => attachments.saveImage({ data: image.data, mediaType: image.mediaType }))
+    signal.throwIfAborted()
+  }
+  return { image, attachment }
 }
 
 /** Window read on a session's authorized native connection. */
@@ -239,6 +290,8 @@ export interface CuaBackend {
   heldInputState?: boolean
   /** The helper reports isMinimized and accepts the Host-only minimize operation, so chat control can restore windows. */
   restoresMinimized?: boolean
+  /** The helper accepts the Host-only captureDisplay operation, which shows one display with permitted applications only. */
+  capturesDisplays?: boolean
   /** Registers a window read. The returned receipt handler sees the native reply only after Host decoding succeeds. */
   windowRead?: (read: CuaWindowRead) => (reply: JsonValue) => void
   /**
@@ -409,7 +462,7 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
       } finally { finished.resolve(reported) }
     }
     const callNative = async (request: CuaOperation, execution: Readonly<CuaExecution>, useSystemInput?: boolean,
-      followsPress = false, activationWindow?: string) => {
+      followsPress = false, host?: HostRequest) => {
       const { method, params: parsedParams } = request
       const params = execution.coordinates.parameters(request)
       const agent = execution.agent
@@ -425,8 +478,8 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
       }
       const nativeParams = method === 'findApps'
         ? { ...params, maxAppMatches: config.maxAppMatches }
-        : method === 'activate' && activationWindow !== undefined
-          ? { ...params, windowId: activationWindow }
+        : method === 'activate' && host?.activationWindow !== undefined
+          ? { ...params, windowId: host.activationWindow }
           : method === 'paste'
             ? { ...params, maxClipboardBytes: config.maxClipboardBytes, pasteReadTimeoutMs: config.pasteReadTimeoutMs,
               maxElements: config.maxElements, maxDepth: config.maxDepth }
@@ -442,35 +495,16 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
           windowId: request.params.windowId })
         : undefined
       if (method === 'screenshot') {
-        const { attachments, target } = await screenshotStore(ctx, execution, config.screenshotTarget)
+        const portion = host?.region
+          && execution.coordinates.portion(parsedParams.appHandle as CuaAppHandle, parsedParams.windowId, host.region)
+        const store = await screenshotStore(ctx, execution, config.screenshotTarget)
         const reply = await requestNative()
         const screenshot = NativeScreenshotResult.parse(reply)
         if (screenshot.windowId !== parsedParams.windowId) throw new NativeError('NATIVE_PROTOCOL', 'Native screenshot belongs to another window')
         signal.throwIfAborted()
-        const stage = async <T>(name: string, operation: () => Promise<T>): Promise<T> => {
-          try { return await operation() } catch (error) {
-            signal.throwIfAborted()
-            const code = attachments.isAttachmentError(error) ? error.code : 'SCREENSHOT_IMAGE_FAILED'
-            const summary = error instanceof Error ? error.message.slice(0, 300) : 'Image processing failed'
-            const cause = error instanceof Error && error.cause instanceof Error ? ` Cause: ${error.cause.message.slice(0, 300)}` : ''
-            throw new NativeError(code, `Screenshot ${name} failed for window ${screenshot.windowId} `
-              + `(${screenshot.pixelWidth}x${screenshot.pixelHeight}, ${screenshot.data.length} encoded bytes): `
-              + `${summary}${cause} No screenshot was delivered; capture fresh state before using image coordinates.`, { cause: error })
-          }
-        }
-        const refs = await stage('image admission', () => admitEncodedImages(attachments, [{ data: screenshot.data, mediaType: screenshot.mimeType }]))
-        signal.throwIfAborted()
-        let attachment = refs[0] as ImageAttachmentRef
-        const original = attachment.originalDimensions ?? attachment
-        if (original.width !== screenshot.pixelWidth || original.height !== screenshot.pixelHeight) {
-          throw new NativeError('NATIVE_PROTOCOL', 'Native screenshot dimensions disagree with its decoded image')
-        }
-        const image = await stage('model image preparation', () => attachments.readImageRequest(attachment, target(attachment), signal))
-        signal.throwIfAborted()
-        if (image.width !== attachment.width || image.height !== attachment.height) {
-          attachment = await stage('image storage', () => attachments.saveImage({ data: image.data, mediaType: image.mediaType }))
-          signal.throwIfAborted()
-        }
+        const { image, attachment } = await deliver(execution, store, screenshot, `window ${screenshot.windowId}`, portion)
+        if (portion) return { mimeType: image.mediaType, data: Buffer.from(image.data).toString('base64'),
+          pixelWidth: image.width, pixelHeight: image.height, attachment }
         execution.coordinates.screenshot(parsedParams.appHandle as CuaAppHandle, screenshot.windowId, screenshot.bounds, image)
         confirmRead?.(reply)
         return { ...screenshot, mimeType: image.mediaType, data: Buffer.from(image.data).toString('base64'),
@@ -529,7 +563,7 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
       description: 'Inspect desktop access, select an application and window, read accessibility state, capture screenshots or dispatch input. Use appHandle from getApp; verify actions by reading fresh state.',
       parameters: { ...z.record(z.string(), z.json()).parse(z.toJSONSchema(requestSchema)), type: 'object' },
       output: { schema: {}, render: renderResult },
-      async execute(args, execution, activationWindow?: string) {
+      async execute(args, execution, host?: HostRequest) {
         const request = parseRequest(requestSchema, args)
         const agent = executionAgent(execution)
         execution.signal.throwIfAborted()
@@ -568,7 +602,7 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
           if (route?.prepare) coordinates.parameters(request)
           const dispatch = async (signal: AbortSignal) => {
             const scoped = { ...execution, agent, signal, nativeClient, coordinates }
-            const result = await callNative(request, scoped, route?.useSystemInput, followsPress, activationWindow)
+            const result = await callNative(request, scoped, route?.useSystemInput, followsPress, host)
             signal.throwIfAborted()
             return result
           }
@@ -644,8 +678,31 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
         const unfinished = [...pending].filter(([, owner]) => owner === agent).map(([task]) => task)
         if (agent) void background.settle(agent, Promise.allSettled(unfinished))
       })
+      const captureDisplay = async (execution: Parameters<ToolDefinition['execute']>[1], display?: string) => {
+        const agent = executionAgent(execution)
+        const client = clients.get(agent)?.nativeClient
+        if (!client) throw new NativeError('NATIVE_CLOSED', 'The desktop connection closed. Observe an application again.')
+        const store = await screenshotStore(ctx, { ...execution, agent }, config.screenshotTarget)
+        const reply = await access.readSelected(client, execution.signal, (appHandles, signal) =>
+          client.request('captureDisplay', { appHandles, ...display !== undefined && { display } }, signal))
+        const { data, mimeType, pixelWidth, pixelHeight, ...shown } = DisplayResult.parse(reply)
+        if (!data || !mimeType || !pixelWidth || !pixelHeight) return shown
+        const { image, attachment } = await deliver(execution, store, { data, mimeType, pixelWidth, pixelHeight }, 'the display')
+        return { ...shown, image: { mimeType: image.mediaType, data: Buffer.from(image.data).toString('base64'),
+          pixelWidth: image.width, pixelHeight: image.height, attachment } }
+      }
       const direct = chatTools(tool, config.chatControl, systemInputControl, config.maxAppMatches, {
         subprocess: ctx.subprocess, timeoutMs: config.timeoutMs, graceMs: config.graceMs,
+        clipboard: new SessionApproval(ctx, {
+          id: 'cua-clipboard', code: 'CLIPBOARD', prompt: clipboardPrompt,
+          pending: 'Wait for the outstanding clipboard request',
+          unavailable: 'No human answerer is available for clipboard access',
+          cancelled: 'The clipboard request was dismissed. Continue without the clipboard unless the user asks to reconsider',
+          timedOut: 'The clipboard request timed out without a user response. Continue without the clipboard, and do not ask again unless the user asks.',
+          denied: 'The user declined clipboard access for this session. Continue without the clipboard.',
+        }, resolveApprovalTimeoutMs(ctx, config.approvalTimeoutMs)),
+        decisions: (agent, signal) => access.decisions(agent, signal),
+        ...backend.capturesDisplays && { captureDisplay },
       }, background)
       for (const definition of direct) yield ctx.tools.register({
         ...definition,

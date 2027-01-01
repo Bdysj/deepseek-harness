@@ -113,3 +113,15 @@ it('keeps other windows mapped during scoped observations and only removes the s
   coordinates.observe(handle, [], '7')
   expect(() => coordinates.parameters(call('click', { x: 0, y: 0 }))).toThrow('STALE_SNAPSHOT')
 })
+
+it('expresses a part of the latest screenshot as fractions and limits it to the image', () => {
+  const coordinates = new CuaCoordinates()
+  const portion = (x: number, y: number, toX: number, toY: number) => coordinates.portion(handle, '7', { x, y, toX, toY })
+  expect(() => portion(0, 0, 10, 10)).toThrow('SCREENSHOT_REQUIRED')
+  coordinates.screenshot(handle, '7', window().bounds, { width: 200, height: 100 })
+  expect(portion(50, 25, 100, 75)).toEqual({ x: 0.25, y: 0.25, width: 0.25, height: 0.5 })
+  expect(portion(100, 0, 999, 999)).toEqual({ x: 0.5, y: 0, width: 0.5, height: 1 })
+  for (const [x, y, toX, toY] of [[10, 0, 10, 50], [20, 0, 10, 50], [200, 0, 300, 50]] as const) {
+    expect(() => portion(x, y, toX, toY)).toThrow('INVALID_ARGUMENT')
+  }
+})

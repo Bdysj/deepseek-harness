@@ -35,13 +35,21 @@ Windows 和 macOS 的桌面配置启用 `chatControl: {}`。当前对话模型�
 
 操作现有窗口时，`observe` 返回快照和短控件编号。每次操作消耗一份快照，默认只返回变化的行。按像素操作时需显式请求截图。输入结果不确定时，先确认当前界面再决定是否重试。
 
+`click` 支持选择按键、双击和修饰键。`drag` 在截图的两点之间沿直线拖动。`scroll` 也可横向滚动。`zoom` 放大最近一张截图的局部，原截图继续有效。`focus` 通过辅助功能放置光标。`list_apps` 列出正在运行的应用，按名称搜索已安装的应用，并给出当前对话已可使用和用户已拒绝的应用名称。
+
+`menu` 按标题列出或执行应用菜单栏中的命令，窗口最小化时也可使用。应用在后台时可能禁用部分命令，`foreground: true` 会先将其切到前台。命令作用于焦点窗口，因此指定其他窗口时返回 `other_window`，不发送任何操作。苹果菜单会列出所有应用的最近文件，因此不提供。
+
+`batch` 依次执行 `steps` 并只返回一次界面。某一步失败、需要确认却未确认，或引用的控件已消失、无法区分时立即停止。剪贴板、文件、草稿和嵌套批量步骤会被拒绝。
+
+`read_clipboard` 和 `write_clipboard` 仅在本地主对话中可用，每个会话询问一次，不受自动允许影响。读取的文字会发送给当前对话的模型，并保留在会话记录中。密码管理器标记为隐藏的内容不会被读取。在 macOS 上，`screen` 显示一块屏幕，且只包含当前对话用过的应用窗口。`screen`、剪贴板操作和 `foreground` 不可用时，工具说明中不会出现。位于其他 macOS 桌面空间的窗口返回 `other_space`。
+
 用户最小化目标窗口后任务可以继续。读取、`setValue` 和 `invoke` 在后台使用窗口的控件。控件缺失、步骤需要像素、指针或键盘输入，或者已发出的操作无法确认时，工具会恢复窗口但不激活它。工具不会为了确认结果而重发输入。回合结束时，恢复的窗口会收回任务栏或程序坞，用户正在使用时除外。如果用户在同一回合内再次最小化该窗口，操作返回 `paused`，直到用户同意后以 `resume: true` 调用。
 
 提示词要求模型根据请求判断是否需要桌面，用户不必提到电脑操作。打开、展示内容或在应用中操作时使用本工具。只需要信息、修改代码或运行命令时，使用文件、命令行和网页工具，不在屏幕上打开任何内容。用户要求打开文件并询问其内容时两者都做：为用户打开文件，并通过读取文件来回答。
 
 在界面中开启插件时，默认同时允许跨会话访问应用和已启用的系统输入。已有的自动允许偏好会保留，关闭自动允许不会撤销当前会话已有的授权。明确的拒绝仍然生效。后台操作可能改变焦点，前台操作可能使用真实键鼠。桌面端操作期间，每块屏幕的边缘显示淡橙色微光。关闭动画后仍保留顶部提示。按一次 Esc 可取消正在操作电脑的对话轮次。停止操作无法撤回已经发出的输入。
 
-设置 `chatControl: false` 可使用编程接口。对象中的 `repaintMs`（250）、`readbacks`（6）和 `maxChars`（1800）分别限制回读间隔、尝试次数和返回的控件树文本长度。文本替换校验移植自 [Freefall 的 Windows 实现](https://github.com/walidboulanouar/freefall/blob/548a00995765f6f5c8c3d8b6a3b9ddf98026ba88/clients/windows/src/background.rs)，遵循 [MIT 许可](assets/Freefall-LICENSE.txt)。
+设置 `chatControl: false` 可使用编程接口。对象中的 `repaintMs`（250）、`readbacks`（6）、`maxChars`（1800）、`maxClipboardChars`（20000）和 `maxSteps`（20）分别限制回读间隔、尝试次数、返回的控件树文本长度、剪贴板文本长度和批量步数。文本替换校验移植自 [Freefall 的 Windows 实现](https://github.com/walidboulanouar/freefall/blob/548a00995765f6f5c8c3d8b6a3b9ddf98026ba88/clients/windows/src/background.rs)，遵循 [MIT 许可](assets/Freefall-LICENSE.txt)。
 
 挂载 [macOS 提供方](../cua-macos/README.zh.md)或 [Windows 提供方](../cua-windows/README.zh.md)以启用对应平台的原生操作。外部 PTC 宿主从 `@deepseek-ai/dsh-cua/bridge` 导入 `connectCua`，并提供当前 `tools.cua` 绑定。源码组合与原生组件准备由提供方负责。
 

@@ -57,13 +57,21 @@ function checkedInteger(value: number, name: string): number {
   return value
 }
 
-function validateTarget(target: ImageRequestTarget): void {
+function validateTarget(source: ImageAttachmentRef, target: ImageRequestTarget): void {
   checkedInteger(target.width, 'Image request width')
   checkedInteger(target.height, 'Image request height')
   checkedInteger(target.maxImageBytes, 'Image request maxImageBytes')
   checkedInteger(target.imageTargetBytes, 'Image request imageTargetBytes')
   if (target.imageTargetBytes > target.maxImageBytes) {
     throw new AttachmentError('Image request imageTargetBytes must not exceed maxImageBytes.', 'INVALID_ATTACHMENT_REF')
+  }
+  const { region } = target
+  if (region === undefined) return
+  checkedInteger(region.width, 'Image request region width')
+  checkedInteger(region.height, 'Image request region height')
+  if (!Number.isSafeInteger(region.x) || !Number.isSafeInteger(region.y) || region.x < 0 || region.y < 0
+    || region.x + region.width > source.width || region.y + region.height > source.height) {
+    throw new AttachmentError('Image request region must lie inside the stored image.', 'INVALID_ATTACHMENT_REF')
   }
 }
 
@@ -73,6 +81,7 @@ function descriptor(attachment: ImageAttachmentRef, target: ImageRequestTarget, 
     attachmentId: attachment.attachmentId,
     targetWidth: target.width,
     targetHeight: target.height,
+    region: target.region,
     maxImageBytes: target.maxImageBytes,
     imageTargetBytes: target.imageTargetBytes,
     resize: { minShrinkFactor: policy.minShrinkFactor, byteHeadroom: policy.byteHeadroom },
@@ -102,9 +111,12 @@ export function requestImageVariantId(
 }
 
 /** Resize by the source long edge only, so the encoder derives the short edge as the route predicts. */
-function pipeline(attachment: StoredImageAttachment, target: Pick<ImageRequestTarget, 'width' | 'height'>): Sharp {
-  const byWidth = attachment.ref.width >= attachment.ref.height
-  return sourcePipeline(attachment)
+function pipeline(attachment: StoredImageAttachment, target: Pick<ImageRequestTarget, 'width' | 'height' | 'region'>): Sharp {
+  const { region } = target
+  const source = region ?? attachment.ref
+  const byWidth = source.width >= source.height
+  const pixels = sourcePipeline(attachment)
+  return (region === undefined ? pixels : pixels.extract({ left: region.x, top: region.y, width: region.width, height: region.height }))
     .resize({ ...byWidth ? { width: target.width } : { height: target.height }, withoutEnlargement: true })
 }
 
@@ -120,7 +132,8 @@ async function createRequestImage(
   policy: RequestImageResizePolicy,
   signal: AbortSignal | undefined,
 ): Promise<EncodedRequestImage> {
-  if (target.width >= attachment.ref.width
+  const { region } = target
+  if (region === undefined && target.width >= attachment.ref.width
     && target.height >= attachment.ref.height
     && attachment.data.byteLength <= target.imageTargetBytes) {
     return {
@@ -130,7 +143,7 @@ async function createRequestImage(
       height: attachment.ref.height,
     }
   }
-  const source = attachment.ref
+  const source = region ?? attachment.ref
   let dimensions = longEdgeDimensions(source.width, source.height, source.width >= source.height ? target.width : target.height)
   if (dimensions.width > target.width || dimensions.height > target.height) {
     dimensions = requestImageDimensions(source.width, source.height, Infinity, target.width, target.height)
@@ -138,7 +151,7 @@ async function createRequestImage(
   for (;;) {
     signal?.throwIfAborted()
     const encoded = await encodeFirstWithinLimit(
-      encodingLadder(pipeline(attachment, dimensions), hasAlpha),
+      encodingLadder(pipeline(attachment, { ...dimensions, ...region && { region } }), hasAlpha),
       target.imageTargetBytes,
     )
     signal?.throwIfAborted()
@@ -153,7 +166,7 @@ async function createRequestImage(
     }
     const divisor = Math.max(policy.minShrinkFactor, Math.sqrt(candidate.data.byteLength / (policy.byteHeadroom * target.maxImageBytes)))
     const nextEdge = Math.max(1, Math.min(longEdge - 1, Math.floor(longEdge / divisor)))
-    dimensions = longEdgeDimensions(attachment.ref.width, attachment.ref.height, nextEdge)
+    dimensions = longEdgeDimensions(source.width, source.height, nextEdge)
   }
 }
 
@@ -226,7 +239,7 @@ export async function readRequestImageFile(
   signal?: AbortSignal,
 ): Promise<RequestImageAttachment> {
   signal?.throwIfAborted()
-  validateTarget(target)
+  validateTarget(attachment.ref, target)
   const source = await probeImage(attachment.data)
   const variantId = requestImageVariantId(attachment.ref, target, policy)
   const hash = String(variantId).slice('sha256:'.length)

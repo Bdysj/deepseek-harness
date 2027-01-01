@@ -182,6 +182,13 @@ export const NativeScreenshotResult = z.object({
 export const ScreenshotResult = NativeScreenshotResult.extend({
   mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']), coordinateSpace: z.literal('screenshot-pixels'),
 })
+/** Attached displays, and the selected one with the windows of permitted applications when any is selected. */
+export const DisplayResult = z.object({
+  displays: z.array(z.object({ id: z.string(), name: z.string(), main: z.boolean(), bounds })),
+  display: z.string().optional(),
+  data: imageBase64.optional(), mimeType: z.literal('image/png').optional(),
+  pixelWidth: pixelDimension.optional(), pixelHeight: pixelDimension.optional(),
+})
 /** Permissions are reported without opening system permission dialogs. */
 export const CapabilitiesResult = z.object({
   platform: z.string(), permissions: z.object({ accessibility: z.boolean(), screenRecording: z.boolean() }),

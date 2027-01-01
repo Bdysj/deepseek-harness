@@ -114,6 +114,27 @@ export class ApplicationAccess {
   }
 
   /**
+   * Name the applications that this Agent can use without a question, and those that the user refused.
+   * @param agent Agent whose Session decisions apply together with the saved ones.
+   * @param signal Calling tool lifetime.
+   * @returns Application names of saved and current-Session decisions.
+   */
+  decisions(agent: Agent, signal: AbortSignal): Promise<{ allowed: string[]; denied: string[] }> {
+    const sessionId = this.consentSession(agent)
+    return this.options.store.withState(AbortSignal.any([signal, this.lifetime.signal]), ({ state }) => {
+      const allowed = new Set<string>(), denied = new Set<string>()
+      for (const { always, alwaysDeny, sessions } of Object.values(state.applications)) {
+        const session = sessions[sessionId]
+        if (alwaysDeny) denied.add(alwaysDeny.name)
+        else if (always) allowed.add(always.name)
+        else if (session?.decision === 'allow') allowed.add(session.identity.name)
+        else if (session?.decision === 'deny') denied.add(session.identity.name)
+      }
+      return { allowed: [...allowed], denied: [...denied] }
+    })
+  }
+
+  /**
    * Read the native icon lookup target of one application from the decision a Session holds for it.
    * @param sessionId Session whose decision to read.
    * @param id Application the decision is stored by.
@@ -482,6 +503,30 @@ export class ApplicationAccess {
       await requireAccess()
       return this.withOperation(agent, client, selected.identity, lifetime, dispatch)
     })
+  }
+
+  /**
+   * Run one read over every application of this connection that is still permitted.
+   * @param client Helper that issued the handles.
+   * @param signal Calling tool lifetime.
+   * @param read Read-only operation, cancelled when access to an included application is revoked.
+   * @returns The result while every included grant remains valid.
+   */
+  async readSelected<T>(client: NativeClient, signal: AbortSignal,
+    read: (handles: CuaAppHandle[], signal: AbortSignal) => Promise<T>): Promise<T> {
+    const handles = this.clients.get(client)?.handles ?? new Map<CuaAppHandle, Selection>()
+    const scope = AbortSignal.any([signal, this.lifetime.signal])
+    const permitted = () => this.options.store.withState(scope, ({ state }) => [...handles]
+      .filter(([, selection]) => this.permitted(selection, state.applications[selection.identity.id])))
+    const included = await permitted()
+    const lifetime = AbortSignal.any([scope, ...included.map(([, selection]) => selection.lifetime.signal)])
+    const result = await read(included.map(([handle]) => handle), lifetime)
+    const current = new Map(await permitted())
+    if (lifetime.aborted || included.some(([handle]) => !current.has(handle))) {
+      signal.throwIfAborted()
+      throw new NativeError('APP_ACCESS_REVOKED', 'Access to an application was revoked during the read')
+    }
+    return result
   }
 
   /**

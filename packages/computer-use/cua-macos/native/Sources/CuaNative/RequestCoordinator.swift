@@ -318,6 +318,24 @@ struct AXReadDelivery {
                 interval: Double(params.integer("pollIntervalMs", in: 100...Int(Int32.max))) / 1000)
         } else if request.method == "openPermissionSettings" {
             result = try permissions.openSettings(params.string("permission"), failureMessage: params.string("settingsMessage"))
+        } else if request.method == "captureDisplay" {
+            let displays = DisplayCapture.displays()
+            let handles = try params.strings("appHandles")
+            let processes = try await worker.captureProcesses(handles)
+            var fields: [String: JSONValue] = ["displays": .array(displays.map(\.json))]
+            if !processes.isEmpty {
+                let display = try DisplayCapture.select(params.optionalString("display"), from: displays)
+                let image = try await DisplayCapture.capture(display, processes: processes, cancellation: cancellation)
+                guard try await worker.captureProcesses(handles) == processes else {
+                    throw NativeFailure(code: "STALE_APP", message: "A selected application changed during capture")
+                }
+                fields["display"] = .string(String(display.id))
+                fields["mimeType"] = .string("image/png")
+                fields["data"] = .string(image.bytes.base64EncodedString())
+                fields["pixelWidth"] = .number(Double(image.width))
+                fields["pixelHeight"] = .number(Double(image.height))
+            }
+            result = .object(fields)
         } else if request.method == "findApps" {
             let query = try (params.values["query"] == .null ? "" : params.string("query"))
             let limit = try params.integer("maxAppMatches", in: 1...1000)

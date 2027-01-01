@@ -32,11 +32,32 @@ const website = z.object({
 
 const draft = z.object({ action: z.literal('textedit_draft'), text: z.string().min(1).max(24000) }).strict()
 
+const clipboard = z.object({
+  action: z.enum(['read_clipboard', 'write_clipboard']), text: z.string().min(1).optional(), limit: z.number().int().positive(),
+}).strict()
+
 const windows = String.raw`
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 function Respond($status, $path, $matches, $focused = $null, $window = $null) {
   [Console]::Write((@{ status=$status; path=$path; focused=$focused; window=$window; matches=@($matches | Where-Object { $_ }) } | ConvertTo-Json -Compress))
+  exit 0
+}
+if ($r.action -like '*_clipboard') {
+  Add-Type -AssemblyName System.Windows.Forms
+  $board = [Windows.Forms.Clipboard]
+  if ($r.action -eq 'write_clipboard') {
+    $board::SetText($r.text)
+    if ($board::GetText() -ceq $r.text) { Respond 'verified' }
+    Respond 'unverified'
+  }
+  $data = $board::GetDataObject()
+  $formats = if ($data) { @($data.GetFormats()) } else { @() }
+  if ($formats -contains 'ExcludeClipboardContentFromMonitorProcessing' -or $formats -contains 'Clipboard Viewer Ignore') { Respond 'concealed' }
+  if (!$formats.Count) { Respond 'empty' }
+  if (!$board::ContainsText()) { Respond 'not_text' }
+  $value = $board::GetText()
+  [Console]::Write((@{ status='read'; matches=@(); characters=$value.Length; text=$value.Substring(0, [Math]::Min($value.Length, $r.limit)) } | ConvertTo-Json -Compress))
   exit 0
 }
 $shell = New-Object -ComObject Shell.Application
@@ -209,6 +230,21 @@ function run() {
   const input=$.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile
   const r=JSON.parse(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(input,$.NSUTF8StringEncoding)))
   const reply = (status,path,matches=[]) => JSON.stringify({status,path,matches})
+  if (r.action.endsWith('_clipboard')) {
+    const board=$.NSPasteboard.generalPasteboard
+    const read=()=>ObjC.unwrap(board.stringForType('public.utf8-plain-text'))
+    if (r.action==='write_clipboard') {
+      board.clearContents
+      board.setStringForType(r.text,'public.utf8-plain-text')
+      return reply(read()===r.text?'verified':'unverified',null)
+    }
+    const types=ObjC.deepUnwrap(board.types) || []
+    if (types.includes('org.nspasteboard.ConcealedType')) return reply('concealed',null)
+    if (!types.length) return reply('empty',null)
+    const value=read()
+    if (typeof value!=='string') return reply('not_text',null)
+    return JSON.stringify({status:'read',matches:[],characters:value.length,text:value.slice(0,r.limit)})
+  }
   if (r.action==='resolve_browser' || r.handler) {
     const appURL=$.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.URLWithString(r.url))
     if (!ObjC.unwrap(appURL)) return reply('unavailable',null)
@@ -280,7 +316,9 @@ function run() {
 `
 const reply = z.object({
   focused: z.boolean().nullable().optional(),
-  status: z.enum(['opened', 'handler', 'verified', 'unverified', 'dispatched', 'matches', 'wrong_kind', 'unavailable', 'not_found', 'index_unavailable']),
+  status: z.enum(['opened', 'handler', 'verified', 'unverified', 'dispatched', 'matches', 'wrong_kind', 'unavailable', 'not_found', 'index_unavailable',
+    'read', 'empty', 'concealed', 'not_text']),
+  characters: z.number().optional(), text: z.string().optional(),
   path: z.string().nullable().optional(), matches: z.array(z.string()).max(8),
   window: z.object({ id: z.string(), title: z.string(), app: z.string().nullable() }).nullable().optional(),
 })
@@ -294,10 +332,13 @@ const reply = z.object({
  */
 export async function desktopTarget(subprocess: Pick<SubprocessRuntime, 'spawn'>, args: unknown, signal: AbortSignal,
   config: { timeoutMs: number; graceMs: number; repaintMs: number; readbacks: number }) {
-  const parsed = z.union([target, website, handler, draft]).safeParse(args)
+  const parsed = z.union([target, website, handler, draft, clipboard]).safeParse(args)
   if (!parsed.success) throw new ToolArgsError(['Use a local absolute path, a known location with a single name, or a public HTTP(S) URL.'])
   const request = parsed.data
-  if (request.action === 'textedit_draft') {
+  // JSON writes one character in at most six bytes.
+  let maxBytes = 65536
+  if ('limit' in request) maxBytes += request.limit * 6
+  else if (request.action === 'textedit_draft') {
     if (process.platform !== 'darwin') throw new ToolArgsError(['TextEdit requires macOS'])
   } else if (request.action === 'open_url' || request.action === 'resolve_browser') {
     const url = URL.parse(request.url)
@@ -319,7 +360,7 @@ export async function desktopTarget(subprocess: Pick<SubprocessRuntime, 'spawn'>
       '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')]
   const stop = AbortSignal.any([signal, AbortSignal.timeout(config.timeoutMs)])
   const handle = subprocess.spawn({ argv, cwd: homedir(), signal: stop, graceMs: config.graceMs,
-    stdio: { stdin: { data: json }, stdout: { maxBytes: 65536 }, stderr: { maxBytes: 4096 } } })
+    stdio: { stdin: { data: json }, stdout: { maxBytes }, stderr: { maxBytes: 4096 } } })
   try {
     const result = await handle.done
     signal.throwIfAborted()

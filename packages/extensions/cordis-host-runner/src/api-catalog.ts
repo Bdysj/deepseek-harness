@@ -9852,8 +9852,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export class ImAgentHost {\n    constructor(readonly ctx: Context);\n    open(record: ImSessionRecord): Promise<Agent>;\n    live(sessionId: SessionId): Agent | undefined;\n    dispose(sessionId: SessionId): Promise<void>;\n    async disposeAll(): Promise<void>;\n}',
   },
   {
+    name: 'ImageRegion',
+    declaration: 'export interface ImageRegion {\n    x: number;\n    y: number;\n    width: number;\n    height: number;\n}',
+  },
+  {
     name: 'ImageRequestTarget',
-    declaration: 'export interface ImageRequestTarget {\n    width: number;\n    height: number;\n    maxImageBytes: number;\n    imageTargetBytes: number;\n}',
+    declaration: 'export interface ImageRequestTarget {\n    region?: ImageRegion;\n    width: number;\n    height: number;\n    maxImageBytes: number;\n    imageTargetBytes: number;\n}',
   },
   {
     name: 'ImageUploadValue',

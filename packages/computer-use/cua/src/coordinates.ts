@@ -48,6 +48,23 @@ export class CuaCoordinates {
   }
 
   /**
+   * Express a rectangle of the latest screenshot as fractions of that image.
+   * @param appHandle - native application selection.
+   * @param windowId - window shown in the screenshot.
+   * @param region - opposite corners in screenshot pixels.
+   * @returns left, top, width and height between 0 and 1.
+   */
+  portion(appHandle: CuaAppHandle, windowId: string, region: { x: number; y: number; toX: number; toY: number }):
+  { x: number; y: number; width: number; height: number } {
+    const image = this.applications.get(appHandle)?.get(windowId)?.image
+    if (!image) throw new NativeError('SCREENSHOT_REQUIRED', 'Take a fresh screenshot before selecting a part of it')
+    const { x, y } = region
+    const toX = Math.min(region.toX, image.width), toY = Math.min(region.toY, image.height)
+    if (toX <= x || toY <= y) throw new NativeError('INVALID_ARGUMENT', 'The region must lie inside the latest screenshot, with toX > x and toY > y')
+    return { x: x / image.width, y: y / image.height, width: (toX - x) / image.width, height: (toY - y) / image.height }
+  }
+
+  /**
    * Convert admitted coordinate arguments once, before native dispatch.
    * @param request - model request already checked by the operation schema.
    * @returns native parameters with Host-only coordinate options removed.

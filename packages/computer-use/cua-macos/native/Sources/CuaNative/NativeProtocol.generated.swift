@@ -5,6 +5,7 @@ enum NativeProtocol {
     static let fields: [String: Set<String>] = [
         "activate": ["appHandle"],
         "applicationIcons": ["paths"],
+        "captureDisplay": ["appHandles", "display"],
         "click": ["appHandle", "clickCount", "elementId", "holdMs", "modifiers", "mouseButton", "snapshotId", "useSystemInput", "windowId", "x", "y"],
         "drag": ["appHandle", "durationMs", "fromX", "fromY", "modifiers", "mouseButton", "snapshotId", "steps", "toX", "toY", "useSystemInput", "windowId"],
         "findApps": ["maxAppMatches", "query"],

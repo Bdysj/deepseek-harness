@@ -111,6 +111,27 @@ describe('local request-image cache', () => {
       .rejects.toThrow('Image request maxImageBytes must be a positive integer')
   })
 
+  it('encodes one region of the stored image at its own resolution', async () => {
+    const attachments = await store()
+    const left = await sharp({ create: { width: 40, height: 40, channels: 3, background: '#000000' } }).png().toBuffer()
+    const attachment = await attachments.saveImage({ mediaType: 'image/png', data: new Uint8Array(await sharp({
+      create: { width: 80, height: 40, channels: 3, background: '#ffffff' },
+    }).composite([{ input: left, left: 0, top: 0 }]).png().toBuffer()) })
+    const limits = { maxImageBytes: 1024 * 1024, imageTargetBytes: 1024 * 1024 }
+    const read = async (region: { x: number; y: number; width: number; height: number }, width: number, height: number) =>
+      attachments.readImageRequest(attachment, { ...limits, width, height, region })
+
+    const right = await read({ x: 50, y: 5, width: 20, height: 30 }, 1000, 1000)
+    expect(right).toMatchObject({ width: 20, height: 30 })
+    expect((await sharp(right.data).stats()).channels.map(channel => channel.min)).toEqual([255, 255, 255])
+    expect(await read({ x: 0, y: 0, width: 80, height: 40 }, 20, 10)).toMatchObject({ width: 20, height: 10 })
+    expect((await read({ x: 0, y: 5, width: 20, height: 30 }, 1000, 1000)).variantId).not.toBe(right.variantId)
+    for (const invalid of [{ x: 61 }, { x: -1 }, { width: 0 }]) {
+      const region = { x: 0, y: 0, width: 20, height: 40, ...invalid }
+      await expect(read(region, 20, 20)).rejects.toMatchObject({ code: 'INVALID_ATTACHMENT_REF' })
+    }
+  })
+
   it('resizes by the long edge to the exact target and keys the cache by target', async () => {
     const attachments = await store()
     const maxBytes = 2 * 1024 * 1024

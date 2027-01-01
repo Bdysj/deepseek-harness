@@ -35,6 +35,7 @@ export type {
   FileAttachmentRef,
   ImageAttachmentLimits,
   ImageAttachmentRef,
+  ImageRegion,
   ImageRequestTarget,
   ImageMediaType,
   PromptContentPart,

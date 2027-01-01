@@ -1182,3 +1182,29 @@ it('auto-rejects with APP_ACCESS_TIMED_OUT without persisting denial when approv
     vi.useRealTimers()
   }
 })
+
+it('names saved and current-session decisions without those of another session', async () => {
+  const f = await setup('Always allow')
+  await f.access.select(f.agent, f.client, handle, identity, signal)
+  const denied = ApplicationAuthorizationResult.parse({ ...identity, id: 'd'.repeat(64), name: 'Vault', executablePath: '/Applications/Vault.app/Contents/MacOS/Vault' })
+  const session = ApplicationAuthorizationResult.parse({ ...identity, id: 'e'.repeat(64), name: 'Notes', executablePath: '/Applications/Notes.app/Contents/MacOS/Notes' })
+  f.answer.mockResolvedValueOnce({ answers: [{ id: 'cua-app-access', selected: ['Always deny'] }] })
+  await expect(f.access.select(f.agent, f.client, 'vault' as CuaAppHandle, denied, signal)).rejects.toThrow()
+  f.answer.mockResolvedValueOnce({ answers: [{ id: 'cua-app-access', selected: ['Allow for this session'] }] })
+  await f.access.select(f.agent, f.client, 'notes' as CuaAppHandle, session, signal)
+  expect(await f.access.decisions(f.agent, signal)).toEqual({ allowed: ['Test application', 'Notes'], denied: ['Vault'] })
+  const other = await f.ctx.agents.create({ sessionId: brandString<SessionId>('cua-other-decisions') })
+  expect(await f.access.decisions(other.agent, signal)).toEqual({ allowed: ['Test application'], denied: ['Vault'] })
+})
+
+it('reads permitted applications together and withholds the result when one is revoked during the read', async () => {
+  const f = await setup('Always allow')
+  expect(await f.access.readSelected(f.client, signal, async handles => handles)).toEqual([])
+  await f.access.select(f.agent, f.client, handle, identity, signal)
+  expect(await f.access.readSelected(f.client, signal, async handles => handles)).toEqual([handle])
+  await expect(f.access.readSelected(f.client, signal, async () => {
+    await f.save([])
+    return 'withheld'
+  })).rejects.toThrow('APP_ACCESS_REVOKED')
+  expect(await f.access.readSelected(f.client, signal, async handles => handles)).toEqual([])
+})

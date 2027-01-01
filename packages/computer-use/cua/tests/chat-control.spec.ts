@@ -7,7 +7,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import { desktopTarget } from '../src/desktop-targets.ts'
-import { chatTools } from '../src/chat-control.ts'
+import { chatTools, type ChatHost, type HostRequest } from '../src/chat-control.ts'
 import { NativeError } from '../src/native-client.ts'
 import { fieldValue, replacedSelection } from '../src/readback.ts'
 import { SystemInputControl } from '../src/system-input.ts'
@@ -39,7 +39,7 @@ class ChatAdapter extends LlmAdapter {
   }
 }
 
-async function setup(platform = 'windows', system = false) {
+async function setup(platform = 'windows', system = false, services: Partial<ChatHost> = {}) {
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   await mountAgentLoopTestDependencies(ctx)
@@ -49,22 +49,22 @@ async function setup(platform = 'windows', system = false) {
   const { agent } = await ctx.agents.create({
     sessionId: brandString<SessionId>('native-chat'), agentOptions: { provider: 'test', model: 'chosen-model' },
   })
-  const calls: { method: string; params: Record<string, unknown>; activationWindow?: string | undefined }[] = []
+  const calls: { method: string; params: Record<string, unknown>; activationWindow?: string | undefined; region?: HostRequest['region'] }[] = []
   const window = {
     appName: 'Editor', windowId: '1', isOnScreen: true, onCurrentSpace: true, title: 'Draft',
     bounds: { x: 0, y: 0, width: 160, height: 100 },
   }
-  const behavior = { focus: '1', windows: [window], fail: '', locked: false, lost: false, notepad: false, browser: false, added: false, tree: '', visual: false, pixels: 'AA==', opened: false }
+  const behavior = { focus: '1', windows: [window], fail: '', locked: false, lost: false, notepad: false, browser: false, added: false, tree: '', visual: false, pixels: 'AA==', opened: false, menus: '', chosen: '' }
   let snapshot = 0
   let value = ''
   const native = {
     output: { schema: {}, render: () => [] },
-    async execute(args: unknown, _execution: object, activationWindow?: string) {
+    async execute(args: unknown, _execution: object, host?: HostRequest) {
       const { method, params } = z.object({ method: z.string(), params: z.record(z.string(), z.unknown()) }).parse(args)
-      calls.push({ method, params, activationWindow })
+      calls.push({ method, params, ...host })
       switch (method) {
         case 'getCapabilities': return {
-          platform, systemInput: system, appLevelAccessibility: false, keyboard: ['app'], sessionLocked: behavior.locked,
+          platform, systemInput: system, appLevelAccessibility: platform === 'macos', keyboard: ['app'], sessionLocked: behavior.locked,
           methods: [], browser: false, coordinateSpace: 'screenshot-pixels', permissions: { accessibility: true, screenRecording: true },
         }
         case 'listApps':
@@ -75,6 +75,10 @@ async function setup(platform = 'windows', system = false) {
         case 'listWindows': return behavior.windows
         case 'getState':
           if (behavior.lost) throw new NativeError('WINDOW_CHANGED', 'Target closed')
+          if (params.includeMenus) {
+            return { appHandle: 'handle', windowId: '1', snapshotId: `s${++snapshot}`, windows: behavior.windows,
+              focusedWindowId: behavior.focus, truncated: false, tree: `- [a] Edit "Title"\n${behavior.menus}` }
+          }
           return {
             appHandle: 'handle', windowId: '1', snapshotId: `s${++snapshot}`, windows: behavior.windows,
             focusedWindowId: behavior.focus, truncated: false,
@@ -96,10 +100,19 @@ async function setup(platform = 'windows', system = false) {
         case 'activate':
           if (behavior.fail === 'FOREGROUND_DENIED') throw new NativeError(behavior.fail, 'Not in front')
           return { dispatched: true }
+        case 'findApps': return [{ id: 'com.example.viewer', identity: null, displayName: 'Viewer', isRunning: false }]
+        case 'listActions': return ['Window.AXFocused.Set']
+        case 'performAction':
+          behavior.tree = behavior.tree.replace('AXTextField "Name"', 'AXTextField focused "Name"')
+          return { dispatched: true }
         case 'invoke':
+          if (behavior.menus) behavior.chosen = String(params.elementId)
           if (behavior.notepad) behavior.added = true
           return { dispatched: true }
         case 'click':
+        case 'drag':
+        case 'scroll':
+        case 'type':
         case 'pressKey':
           if (behavior.fail && !params.useSystemInput) throw new NativeError(behavior.fail, 'Refused')
           return { dispatched: true }
@@ -108,11 +121,10 @@ async function setup(platform = 'windows', system = false) {
     },
   }
   const control = system ? new SystemInputControl(ctx, false) : undefined
-  for (const tool of chatTools(native, { repaintMs: 1, readbacks: 2, maxChars: 256 }, control, 5, {
-    subprocess: { spawn: vi.fn() }, timeoutMs: 1000, graceMs: 50,
-  })) {
-    ctx.effect(() => ctx.tools.register(tool))
-  }
+  const tools = chatTools(native, { repaintMs: 1, readbacks: 2, maxChars: 256, maxClipboardChars: 20, maxSteps: 4 }, control, 5, {
+    subprocess: { spawn: vi.fn() }, timeoutMs: 1000, graceMs: 50, ...services,
+  })
+  for (const tool of tools) ctx.effect(() => ctx.tools.register(tool))
   let sequence = 0
   async function call(name: string, args: object) {
     const batch = await ctx.tools.execute({ agent, signal: new AbortController().signal, calls: [{
@@ -122,7 +134,7 @@ async function setup(platform = 'windows', system = false) {
   }
   const observe = () => call('deepshit_computer_use', { action: 'observe', app: 'Editor', window: '1' })
   const act = (args: object) => call('deepshit_computer_use', { snapshot: 's1', ...args })
-  return { agent, adapter, calls, observe, act, behavior, window, run: (args: object) => call('deepshit_computer_use', args) }
+  return { definition: () => tools[0], agent, adapter, calls, observe, act, behavior, window, run: (args: object) => call('deepshit_computer_use', args) }
 }
 
 it('records the text-only chat tool results under the selected model', async () => {
@@ -317,4 +329,143 @@ it('retains the map location when a menu changes, without resending unrelated br
   const view = await f.act({ action: 'hover', element: 'e1' })
   expect(view.value).toMatchObject({ tree: expect.stringContaining('学校 地图位置') })
   expect(JSON.stringify(view.value)).not.toContain('Address bar')
+})
+
+it('sends button, count, modifiers, drag end and horizontal scrolling to the native operations', async () => {
+  const f = await setup('macos', true)
+  f.behavior.visual = true
+  const at = async (args: object) => {
+    const view = z.object({ snapshot: z.string() }).parse((await f.run({ action: 'screenshot', app: 'Editor' })).value)
+    return f.run({ snapshot: view.snapshot, ...args })
+  }
+  await at({ action: 'click', x: 1, y: 2, button: 'right', modifiers: ['command'] })
+  await at({ action: 'click', x: 50, y: 2, count: 2 })
+  await at({ action: 'drag', x: 1, y: 2, toX: 30, toY: 40, foreground: true })
+  await at({ action: 'scroll', x: 1, y: 2, columns: -3 })
+  expect(f.calls.filter(c => ['click', 'drag', 'scroll'].includes(c.method)).map(({ method, params: { appHandle: _a, windowId: _w, snapshotId: _s, ...params } }) => ({ method, ...params })))
+    .toEqual([
+      { method: 'click', x: 1, y: 2, mouseButton: 'right', modifiers: ['command'] },
+      { method: 'click', x: 50, y: 2, clickCount: 2 },
+      { method: 'drag', fromX: 1, fromY: 2, toX: 30, toY: 40, useSystemInput: true },
+      { method: 'scroll', x: 1, y: 2, deltaLinesX: -3, deltaLinesY: 0 },
+    ])
+  expect((await at({ action: 'click', x: 1, y: 2, button: 'right', count: 2 })).isError).toBe(true)
+  expect((await at({ action: 'drag', x: 1, y: 2 })).isError).toBe(true)
+})
+
+it('lists application menus and chooses one command through its full path', async () => {
+  const f = await setup('macos')
+  f.behavior.menus = '- [b] AXMenuBar\n  - [1] AXMenuBarItem "Apple"\n    - [2] AXMenu\n      - [3] AXMenuItem "Recent secret"\n'
+    + '  - [4] AXMenuBarItem "File"\n    - [5] AXMenu\n      - [6] AXMenuItem "Save As…"\n      - AXMenuItem disabled "Revert"'
+  await f.observe()
+  expect((await f.run({ action: 'menu' })).value).toEqual({ status: 'listed', menu: [], items: [{ title: 'File', submenu: true }], truncated: false })
+  expect((await f.run({ action: 'menu', app: 'Editor', menu: ['file'] })).value).toMatchObject({ status: 'listed', items: ['Save As…', { title: 'Revert', disabled: true }] })
+  expect((await f.run({ action: 'menu', app: 'Editor', menu: ['File', 'Print'] })).value).toMatchObject({ status: 'not_found', missing: 'Print' })
+  expect((await f.run({ action: 'menu', app: 'Editor', menu: ['File', 'Revert'] })).value).toMatchObject({ status: 'disabled' })
+  expect((await f.run({ action: 'menu', app: 'Editor', menu: ['Apple'] })).value).toMatchObject({ status: 'not_found' })
+  expect(f.behavior.chosen).toBe('')
+  expect((await f.run({ action: 'menu', app: 'Editor', menu: ['File', 'save as...'] })).value).toMatchObject({ status: 'unverified', dispatched: true })
+  expect(f.calls.filter(c => c.method === 'invoke').map(c => c.params.elementId)).toEqual(['6'])
+})
+
+it('enlarges part of the latest screenshot and keeps that screenshot current', async () => {
+  const f = await setup()
+  f.behavior.visual = true
+  await f.observe()
+  expect((await f.run({ action: 'zoom', x: 0, y: 0, toX: 10, toY: 10 })).isError).toBe(true)
+  await f.run({ action: 'screenshot', app: 'Editor' })
+  expect((await f.run({ action: 'zoom', snapshot: 's2', x: 1, y: 2, toX: 30, toY: 40 })).value).toMatchObject({ snapshot: 's2' })
+  expect(f.calls.filter(c => c.region).map(c => [c.method, c.region])).toEqual([['screenshot', { x: 1, y: 2, toX: 30, toY: 40 }]])
+  expect((await f.run({ action: 'click', snapshot: 's2', x: 5, y: 5 })).value).toMatchObject({ dispatched: true })
+})
+
+it('focuses a control and reports whether the focus moved', async () => {
+  const f = await setup('macos')
+  f.behavior.tree = '- [1] AXTextField "Name"\n- [2] AXTextField "Title"'
+  await f.observe()
+  expect((await f.act({ action: 'focus', element: 'e1' })).value).toMatchObject({ status: 'verified', dispatched: true })
+  expect(f.calls.find(c => c.method === 'performAction')?.params).toMatchObject({ elementId: '1', action: 'Window.AXFocused.Set', argument: true })
+  expect((await f.run({ action: 'focus', element: 'e2' })).value).toMatchObject({ status: 'unverified' })
+})
+
+it('runs steps in order, stops at the first failure and refuses nested or oversized batches', async () => {
+  const f = await setup()
+  await f.observe()
+  const write = (text: string) => ({ action: 'setValue', element: 'e1', text })
+  expect((await f.act({ action: 'batch', steps: [write('a'), write('b'), { action: 'wait_for', find: '"b"' }] })).value)
+    .toMatchObject({ status: 'done', completed: 3, steps: [{ status: 'verified' }, { status: 'verified' }, { status: 'done' }] })
+  const stopped = await f.run({ action: 'batch', steps: [write('c'), { action: 'verify', find: 'missing' }, write('d')] })
+  expect(stopped.value).toMatchObject({ status: 'stopped', completed: 1, remaining: 2, reason: 'Step 2 (verify) ended as not_found.' })
+  expect(f.calls.filter(c => c.method === 'setValue').map(c => c.params.value)).toEqual(['a', 'b', 'c'])
+  for (const steps of [[], [{ action: 'batch', steps: [] }], [{ action: 'stop' }], [{ action: 'read_clipboard' }], Array(5).fill(write('e'))]) {
+    expect((await f.run({ action: 'batch', steps })).isError).toBe(true)
+  }
+  expect(f.calls.filter(c => c.method === 'setValue')).toHaveLength(3)
+})
+
+it('searches installed applications by name and adds access decisions', async () => {
+  const f = await setup('macos', false, { decisions: async () => ({ allowed: ['Editor'], denied: ['Vault'] }) })
+  expect((await f.run({ action: 'list_apps' })).value).toMatchObject({ running: [{ name: 'Editor' }], allowed: ['Editor'], denied: ['Vault'] })
+  expect((await f.run({ action: 'list_apps', name: 'view' })).value).toMatchObject({ running: [], installed: [{ name: 'Viewer', id: 'com.example.viewer' }] })
+})
+
+it('reads and writes the clipboard only after the session decision, within the configured length', async () => {
+  const require = vi.fn(async () => {})
+  const f = await setup('macos', false, { clipboard: { require } })
+  const launch = vi.mocked(desktopTarget)
+  launch.mockReset().mockResolvedValueOnce({ status: 'read', matches: [], text: 'copied', characters: 9 })
+  expect((await f.run({ action: 'read_clipboard' })).value).toMatchObject({ status: 'read', text: 'copied', truncated: true })
+  expect((await f.run({ action: 'write_clipboard', text: 'x'.repeat(21) })).isError).toBe(true)
+  require.mockRejectedValueOnce(new NativeError('CLIPBOARD_DENIED', 'Declined'))
+  expect((await f.run({ action: 'write_clipboard', text: 'note' })).isError).toBe(true)
+  expect(launch).toHaveBeenCalledTimes(1)
+})
+
+it('describes only the actions that this computer and configuration can run', async () => {
+  const describe = async (...args: Parameters<typeof setup>) => {
+    const f = await setup(...args)
+    const field = z.object({ enum: z.array(z.string()).optional() })
+    const schema = z.object({ parameters: z.object({ properties: z.record(z.string(), field) }) }).parse(f.definition())
+    return { actions: schema.parameters.properties.action?.enum ?? [], fields: Object.keys(schema.parameters.properties) }
+  }
+  const limited = await describe()
+  expect(limited.actions).not.toEqual(expect.arrayContaining(['screen']))
+  expect(limited.actions).not.toEqual(expect.arrayContaining(['read_clipboard']))
+  expect(limited.fields).not.toEqual(expect.arrayContaining(['foreground']))
+  const full = await describe('macos', true, { clipboard: { require: async () => {} }, captureDisplay: async () => ({ displays: [] }) })
+  expect(full.actions).toEqual(expect.arrayContaining(['screen', 'read_clipboard', 'write_clipboard', 'menu', 'batch', 'drag']))
+  expect(full.fields).toEqual(expect.arrayContaining(['foreground', 'display']))
+  expect(new Set(full.actions).size).toBe(full.actions.length)
+})
+
+it('accepts the requested and the reported application name for the same view', async () => {
+  const f = await setup()
+  f.window.appName = '编辑器'
+  await f.observe()
+  expect((await f.run({ action: 'setValue', element: 'e1', text: 'a', app: '编辑器' })).value).toMatchObject({ status: 'verified' })
+  expect((await f.run({ action: 'batch', app: '编辑器', steps: [{ action: 'setValue', element: 'e1', text: 'b' }] })).value).toMatchObject({ status: 'done' })
+  expect((await f.run({ action: 'setValue', element: 'e1', text: 'c', app: 'Viewer' })).isError).toBe(true)
+  expect(f.calls.filter(c => c.method === 'getApp')).toHaveLength(1)
+})
+
+it('chooses a menu command in the foreground, only for the focused window', async () => {
+  const f = await setup('macos', true)
+  f.behavior.menus = '- [b] AXMenuBar\n  - [4] AXMenuBarItem "Edit"\n    - [5] AXMenu\n      - [6] AXMenuItem "Copy"'
+  f.behavior.windows.push({ ...f.window, windowId: '2', title: 'Other' })
+  await f.observe()
+  f.behavior.focus = '2'
+  const copy = { action: 'menu', app: 'Editor', menu: ['Edit', 'Copy'] }
+  expect((await f.run({ ...copy, window: '1' })).value).toMatchObject({ status: 'other_window', dispatched: false, focused: { window: '2' } })
+  expect((await f.run({ ...copy, window: '9' })).isError).toBe(true)
+  f.behavior.focus = '1'
+  expect((await f.run({ ...copy, window: '1', foreground: true })).value).toMatchObject({ dispatched: true })
+  expect(f.calls.filter(c => ['activate', 'invoke'].includes(c.method)).map(c => c.method)).toEqual(['activate', 'invoke'])
+})
+
+it('reads the menus of a minimized macOS window from the application', async () => {
+  const f = await setup('macos')
+  f.behavior.menus = '- [b] AXMenuBar\n  - [4] AXMenuBarItem "View"\n    - [5] AXMenu\n      - [6] AXMenuItem "Zoom"'
+  Object.assign(f.window, { isMinimized: true, isOnScreen: false })
+  expect((await f.run({ action: 'menu', app: 'Editor', menu: ['View', 'Zoom'] })).value).toMatchObject({ dispatched: true })
+  expect(f.calls.filter(c => c.params.includeMenus || c.method === 'invoke').map(c => c.params.windowId)).toEqual([undefined, undefined, undefined])
 })

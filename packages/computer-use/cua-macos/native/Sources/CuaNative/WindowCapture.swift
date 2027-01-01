@@ -151,7 +151,7 @@ final class WindowCapture: @unchecked Sendable {
     private static func busy() -> NativeFailure {
         NativeFailure(code: "CAPTURE_BUSY", message: "A previous system capture is still pending; other native operations remain available")
     }
-    private static func encode(_ image: CGImage) throws -> CapturedPNG {
+    static func encode(_ image: CGImage) throws -> CapturedPNG {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, UTType.png.identifier as CFString, 1, nil) else {
             throw NativeFailure(code: "NATIVE_ERROR", message: "Cannot create PNG encoder")
@@ -160,7 +160,7 @@ final class WindowCapture: @unchecked Sendable {
         guard CGImageDestinationFinalize(destination) else { throw NativeFailure(code: "NATIVE_ERROR", message: "PNG encoding failed") }
         return CapturedPNG(bytes: Data(referencing: data), width: image.width, height: image.height)
     }
-    private static func captureFailure(_ error: (any Error)?) -> NativeFailure {
+    static func captureFailure(_ error: (any Error)?) -> NativeFailure {
         NativeFailure(code: CGPreflightScreenCaptureAccess() ? "NATIVE_ERROR" : "PERMISSION_DENIED",
                       message: error?.localizedDescription ?? "Window capture failed without an image")
     }

@@ -67,6 +67,7 @@ export class BackgroundWindows {
   }
 
   /**
+   * Check whether the user took a restored window back.
    * @param agent - Owner of the turn.
    * @param windowId - Window found minimized.
    * @returns Whether work must stop because the user minimized the window after this turn restored it.

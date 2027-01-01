@@ -171,6 +171,13 @@ actor AXWorker {
     func validateIdentity(_ handle: String) throws -> ProcessIdentity {
         try runningSelection(handle).identity
     }
+    /// Running processes of the given selections; an application that quit has no windows to capture.
+    func captureProcesses(_ handles: [String]) throws -> Set<pid_t> {
+        try cancellation.check()
+        try NativePlatform.requireUnlocked(observeSession())
+        try NativePlatform.requireScreenRecording()
+        return Set(handles.compactMap { try? validateIdentity($0).pid })
+    }
     /// Advisory lookup leaves target validation and error ordering to the requested operation.
     func activityTarget(_ params: RequestParameters) -> ActivityTarget? {
         guard !closed, let handle = params.values["appHandle"]?.string,

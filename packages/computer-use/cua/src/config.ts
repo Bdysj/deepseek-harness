@@ -44,6 +44,8 @@ export const CuaConfigFields = {
     repaintMs: Schema.number().step(1).min(1).max(5000).default(250),
     readbacks: Schema.number().step(1).min(1).max(10).default(6),
     maxChars: Schema.number().step(1).min(256).max(100000).default(1800),
+    maxClipboardChars: Schema.number().step(1).min(1).max(1000000).default(20000),
+    maxSteps: Schema.number().step(1).min(1).max(100).default(20),
   })]).default(false),
   blockSystemInput: Schema.boolean(),
   requireSystemInputApproval: Schema.boolean().default(true),

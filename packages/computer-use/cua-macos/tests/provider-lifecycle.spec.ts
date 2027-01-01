@@ -272,6 +272,8 @@ const panelApp = { id: brandString<CuaApplicationId>('a'.repeat(64)), name: 'Fix
 const panelIconPath = '/fixture/selected-icon'
 const panelIcon = 'data:image/png;base64,cG5n'
 
+const chatWindow = { windowId: '7', appName: 'Fixture', title: 'Chat', isOnScreen: true, onCurrentSpace: true, bounds: { x: 0, y: 0, width: 80, height: 40 } }
+
 async function setupDelegatedPanel() {
   const { ctx, handle } = await setup({ provider: 'panel', model: 'fixture' }, undefined, { allowedApps: [panelApp] })
   await ctx.plugin(FileSystem)
@@ -1026,6 +1028,51 @@ it.each([100_000, 300])('maps final request-image pixels to native points under 
   expect(native.request).toHaveBeenLastCalledWith('click', { appHandle: 'app-one', windowId: '7', x: 200, y: 100 }, expect.any(AbortSignal), expect.any(String), undefined)
   expect((await f.execute('click', { appHandle: 'app-one', windowId: '7', x: 999, y: 999, relative: true })).isError).toBe(false)
   expect(native.request).toHaveBeenLastCalledWith('click', { appHandle: 'app-one', windowId: '7', x: 399, y: 199 }, expect.any(AbortSignal), expect.any(String), undefined)
+})
+
+it('delivers an enlarged part of a window and a display that shows permitted applications only to the chat tool', async () => {
+  const f = await setup({ provider: 'image-fixture', model: 'vision' }, undefined, { chatControl: {}, allowedApps: [panelApp] })
+  f.ctx.llm.registerAdapter(['image-fixture'], new ImageAdapter())
+  const root = await mkdtemp(join(tmpdir(), 'dsh-cua-chat-images-'))
+  onTestFinished(async () => { await f.ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }) })
+  await f.ctx.plugin(LocalAttachmentStore, { dshHome: root })
+  const image = await sharp(Buffer.from(Array.from({ length: 80 * 40 * 3 }, (_, index) => (index * 7919) % 251)),
+    { raw: { width: 80, height: 40, channels: 3 } }).png().toBuffer()
+  const picture = { mimeType: 'image/png', data: image.toString('base64'), pixelWidth: 80, pixelHeight: 40 }
+  const displays = [{ id: '1', name: 'Built-in', main: true, bounds: { x: 0, y: 0, width: 80, height: 40 } }]
+  native.request.mockImplementation(async (method, params) => {
+    switch (method) {
+      case 'getCapabilities': return { platform: 'macos', methods: [], appLevelAccessibility: true, keyboard: ['app'], browser: false,
+        coordinateSpace: 'screenshot-pixels', sessionLocked: false, permissions: { accessibility: true, screenRecording: true } }
+      case 'listApps': return [{ id: 'fixture', bundleId: 'fixture', name: 'Fixture', identity: null, isRunning: true, pid: 7 }]
+      case 'getApp': return { appHandle: 'app-one', name: 'Fixture', running: true, authorization: panelApp }
+      case 'listWindows': return [chatWindow]
+      case 'getState': return { appHandle: 'app-one', windowId: '7', snapshotId: 'one', tree: '- [1] AXButton "Send"', truncated: false, windows: [chatWindow] }
+      case 'screenshot': return { ...imageMetadata, ...picture, bounds: chatWindow.bounds }
+      case 'captureDisplay': return { displays, ...(params.appHandles as string[]).length > 0 && { display: '1', ...picture } }
+      default: return []
+    }
+  })
+  const signal = new AbortController().signal
+  const run = (args: Record<string, unknown>) => executeToolFixture(f.ctx, { agent: f.handle.agent, signal,
+    callId: brandString<ToolCallId>(randomUUID()), name: 'deepshit_computer_use', arguments: args })
+  const images = (result: Awaited<ReturnType<typeof run>>) => result.content.filter(block => block.type === 'image').length
+
+  const empty = await run({ action: 'screen' })
+  expect(empty.value).toEqual({ displays, next: 'No application is selected in this chat. Use observe with app first.' })
+  expect(images(empty)).toBe(0)
+  const view = await run({ action: 'screenshot', app: 'Fixture' })
+  expect(view.isError, JSON.stringify(view.content)).toBe(false)
+  const zoom = await run({ action: 'zoom', x: 10, y: 5, toX: 40, toY: 25 })
+  expect(zoom.isError, JSON.stringify(zoom.content)).toBe(false)
+  expect(zoom.value).toMatchObject({ image: { pixelWidth: 30, pixelHeight: 20 } })
+  expect(images(zoom)).toBe(1)
+  expect(JSON.stringify((await run({ action: 'zoom', x: 40, y: 5, toX: 10, toY: 25 })).content)).toContain('INVALID_ARGUMENT')
+  const screen = await run({ action: 'screen', display: '1' })
+  expect(screen.value).toMatchObject({ display: '1', image: { pixelWidth: 80, pixelHeight: 40 } })
+  expect(images(screen)).toBe(1)
+  expect(native.request.mock.calls.filter(([method]) => method === 'captureDisplay').map(([, params]) => params))
+    .toEqual([{ appHandles: [] }, { appHandles: ['app-one'], display: '1' }])
 })
 
 it.each([{ appHandle: 'foreign', windowId: '7' }, { appHandle: 'app-one', windowId: null }])(

@@ -362,7 +362,7 @@ export class CuaAccess extends TypertRemoteService {
 export function installCuaAccess(
   ctx: Context,
   options: ControlOptions,
-): Pick<ApplicationAccess, 'confirmFirstUse' | 'select' | 'run' | 'readCached' | 'selectedApplication' | 'forget' | 'dispose'> {
+): Pick<ApplicationAccess, 'confirmFirstUse' | 'select' | 'run' | 'readCached' | 'readSelected' | 'decisions' | 'selectedApplication' | 'forget' | 'dispose'> {
   const policy = new ApplicationAccess(ctx, options)
   const lifetime = new AbortController()
   let client: NativeClient | undefined
@@ -397,6 +397,8 @@ export function installCuaAccess(
     select: policy.select.bind(policy),
     run: policy.run.bind(policy),
     readCached: policy.readCached.bind(policy),
+    readSelected: policy.readSelected.bind(policy),
+    decisions: policy.decisions.bind(policy),
     selectedApplication: policy.selectedApplication.bind(policy),
     forget: policy.forget.bind(policy),
     dispose,

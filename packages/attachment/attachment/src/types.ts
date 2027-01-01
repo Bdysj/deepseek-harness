@@ -138,8 +138,18 @@ export interface StoredImageAttachment {
   data: Uint8Array
 }
 
+/** Rectangle inside a stored normalized image, in whole pixels of that image. */
+export interface ImageRegion {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 /** Deterministic request-image target selected by one exact model route for one attachment. */
 export interface ImageRequestTarget {
+  /** Part of the stored image to encode. Omission encodes the complete image. */
+  region?: ImageRegion
   /** Maximum request width in pixels; byte-limit enforcement can produce a smaller image. */
   width: number
   /** Maximum request height in pixels; byte-limit enforcement can produce a smaller image. */

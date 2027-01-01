@@ -100,6 +100,13 @@ it('uses the original question cancellation and refuses late approval', async ()
   await expect(card.onAllow()).rejects.toThrow('no channel accepts an answer yet')
 })
 
+it('presents every question of this package and leaves other approvals to their renderer', () => {
+  const select = (id: string) => selectApplicationApproval(new PendingQuestion('s1' as SessionId, [{ id, question: 'Allow?',
+    intent: { kind: 'approval', approve: 'Allow', reject: 'Deny' } }]))
+  for (const id of ['cua-app-access', 'cua-system-input', 'cua-clipboard']) expect(select(id)?.item.id).toBe(id)
+  expect(select('other-approval')).toBeNull()
+})
+
 it('shows the mouse interruption and expiry with only session approval and refusal', () => {
   const display = {
     question: { en: 'Move pointer?', zh: '允许移动鼠标指针吗？' },

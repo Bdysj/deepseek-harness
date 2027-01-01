@@ -74,7 +74,8 @@ function setup(options: { frozen?: boolean; detached?: boolean; track?: boolean;
   const minimize = vi.fn(() => { window.minimized = true; return Promise.resolve() })
   const background = new BackgroundWindows(minimize, vi.fn())
   const host = { subprocess: { spawn: vi.fn<SubprocessRuntime['spawn']>() }, timeoutMs: 1000, graceMs: 50 }
-  const [tool] = chatTools(native, { repaintMs: 1, readbacks: 2, maxChars: 2000 }, undefined, 5, host,
+  const config = { repaintMs: 1, readbacks: 2, maxChars: 2000, maxClipboardChars: 20_000, maxSteps: 20 }
+  const [tool] = chatTools(native, config, undefined, 5, host,
     options.track === false ? undefined : background)
   const agent = { session: { header: {} }, cancel: vi.fn() } as unknown as Agent
   const run = async (args: object) => {
